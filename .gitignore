@@ -1,0 +1,18 @@
+# Rust
+/target/
+
+# Node / Frontend
+node_modules/
+/web/dist/
+/web/node_modules/
+/packages/*/node_modules/
+
+# Local SQLite runtime state (data/reference-bundle.json stays tracked)
+*.db
+*.db-wal
+*.db-shm
+
+# Environment & OS
+.env.local
+.DS_Store
+*.log
