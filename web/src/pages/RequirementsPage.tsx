@@ -165,7 +165,7 @@ export function RequirementsPage() {
               key={cc}
               type="button"
               onClick={() => navigate(`/controls/${encodeURIComponent(cc)}`)}
-              className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] font-medium text-foreground hover:bg-info-soft hover:text-primary cursor-pointer"
+              className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] font-medium text-foreground hover:bg-muted/80 cursor-pointer"
             >
               {cc}
             </button>
@@ -177,7 +177,7 @@ export function RequirementsPage() {
               setLinkSearch("");
               setLinkSelection(new Set(r.control_codes.map((c) => c.toUpperCase())));
             }}
-            className="rounded px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground opacity-0 transition group-hover/row:opacity-100 focus-visible:opacity-100 hover:bg-info-soft hover:text-primary cursor-pointer"
+            className="rounded px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground opacity-0 transition group-hover/row:opacity-100 focus-visible:opacity-100 hover:bg-muted hover:text-foreground cursor-pointer"
           >
             + Link
           </button>
@@ -388,7 +388,7 @@ export function RequirementsPage() {
                     className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs hover:bg-[#f7f7f9] cursor-pointer"
                   >
                     <div className="min-w-0 flex-1">
-                      <span className="font-mono font-semibold text-primary mr-2">{r.code}</span>
+                      <span className="font-mono font-medium text-muted-foreground mr-2">{r.code}</span>
                       <span className="font-medium text-foreground">{r.title}</span>
                     </div>
                     <div className="flex items-center gap-2">
@@ -438,7 +438,7 @@ export function RequirementsPage() {
                     className="cursor-pointer"
                   >
                     <TableCell className="px-4 py-2.5 whitespace-normal">
-                      <div className="font-mono font-semibold text-primary">{r.code}</div>
+                      <div className="font-mono text-xs font-medium text-muted-foreground">{r.code}</div>
                       <div className="font-medium text-foreground">{r.title}</div>
                     </TableCell>
                     <TableCell className="px-4 py-2.5 text-muted-foreground">
@@ -476,7 +476,7 @@ export function RequirementsPage() {
                 <CardContent className="space-y-2 px-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="text-sm font-semibold text-foreground">
-                      <span className="text-primary">{r.code}</span> · {r.title}
+                      <span className="font-mono text-muted-foreground">{r.code}</span> · {r.title}
                     </div>
                     <StatusBadge label={r.status} />
                   </div>
@@ -491,7 +491,7 @@ export function RequirementsPage() {
                       <AppLink
                         key={c}
                         to={`/controls/${encodeURIComponent(c)}`}
-                        className="shrink-0 whitespace-nowrap rounded-lg bg-info-soft px-2.5 py-0.5 font-mono font-semibold text-primary hover:opacity-85"
+                        className="shrink-0 whitespace-nowrap rounded-md bg-muted px-2 py-0.5 font-mono font-medium text-foreground hover:bg-muted/80"
                       >
                         {c}
                       </AppLink>
@@ -634,9 +634,9 @@ export function RequirementsPage() {
                             : [...current, c.code.toUpperCase()];
                           setControlsCsv(next.join(", "));
                         }}
-                        className={`rounded-lg px-2 py-0.5 font-mono text-[10.5px] font-semibold cursor-pointer ${
+                        className={`rounded-md px-2 py-0.5 font-mono text-[10.5px] font-semibold cursor-pointer ${
                           picked
-                            ? "bg-primary text-primary-foreground"
+                            ? "bg-foreground text-background"
                             : "bg-muted text-foreground hover:bg-accent"
                         }`}
                       >
@@ -812,7 +812,7 @@ export function RequirementsPage() {
                           })
                         }
                       />
-                      <span className="font-mono font-semibold text-primary">{c.code}</span>
+                      <span className="font-mono font-medium text-muted-foreground">{c.code}</span>
                       <span className="truncate text-foreground">{c.title}</span>
                     </div>
                     <StatusBadge label={c.implementation_status} />

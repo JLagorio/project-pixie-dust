@@ -506,7 +506,7 @@ export function ControlsPage({
               variant="secondary"
               size="xs"
               onClick={() => setSelectedResTech("")}
-              className="bg-info-soft text-primary hover:bg-info-soft/80"
+              className="bg-muted text-foreground hover:bg-muted/80"
             >
               <span>800-160v2: {activeResTechTitle}</span>
               <X className="h-3 w-3" />
@@ -712,9 +712,9 @@ export function ControlsPage({
                         <button
                           type="button"
                           onClick={() => navigate(`/systems/${encodeURIComponent(sys.id)}`)}
-                          className="text-left hover:text-primary cursor-pointer"
+                          className="text-left hover:underline cursor-pointer"
                         >
-                          <span className="font-mono font-semibold text-primary mr-1.5">
+                          <span className="font-mono font-medium text-muted-foreground mr-1.5">
                             {sys.code}
                           </span>
                           {sys.name}
@@ -741,7 +741,7 @@ export function ControlsPage({
                               className={`num inline-block rounded px-1.5 py-0.5 font-mono text-[11px] font-semibold ${
                                 allDone
                                   ? "bg-success-soft text-success"
-                                  : "bg-info-soft text-info"
+                                  : "bg-muted text-muted-foreground"
                               }`}
                             >
                               {cell.implemented}/{cell.count}
@@ -770,7 +770,7 @@ export function ControlsPage({
                   <CardContent className="space-y-2 px-4">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-semibold text-foreground">{fam}</span>
-                      <span className="num text-xs font-semibold text-primary">{pct}%</span>
+                      <span className="num text-xs font-semibold text-foreground">{pct}%</span>
                     </div>
                     <Progress value={pct} className="h-1.5" />
                     <div className="num text-[11.5px] text-muted-foreground">
@@ -803,7 +803,7 @@ export function ControlsPage({
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-semibold text-foreground">{tech.title}</span>
-                        <span className="num font-mono text-[11px] font-semibold text-primary">
+                        <span className="num font-mono text-[11px] font-semibold text-foreground">
                           {impl}/{covered.length}
                         </span>
                       </div>
@@ -818,7 +818,7 @@ export function ControlsPage({
                               prev.set("tab", "register");
                             });
                           }}
-                          className="font-medium text-primary hover:underline cursor-pointer"
+                          className="font-medium text-foreground hover:underline cursor-pointer"
                         >
                           Filter controls →
                         </button>
@@ -893,15 +893,11 @@ export function ControlsPage({
                     onClick={() => selectImpactBaseline(pr.id)}
                     className={`flex flex-col items-start rounded-lg border p-3 text-left transition cursor-pointer ${
                       selected
-                        ? "border-primary bg-info-soft/70 ring-1 ring-primary/20"
-                        : "border-border bg-card hover:border-primary/40"
+                        ? "border-foreground/35 bg-muted/40 ring-1 ring-foreground/15"
+                        : "border-border bg-card hover:border-foreground/25"
                     }`}
                   >
-                    <span
-                      className={`text-[13px] font-semibold ${
-                        selected ? "text-primary" : "text-foreground"
-                      }`}
-                    >
+                    <span className="text-[13px] font-semibold text-foreground">
                       {levelLabel}
                     </span>
                     <span className="num mt-0.5 text-[11.5px] text-muted-foreground">
@@ -926,7 +922,7 @@ export function ControlsPage({
                     <label
                       key={pr.id}
                       className={`flex items-start gap-2.5 px-3 py-2.5 text-xs cursor-pointer transition ${
-                        checked ? "bg-info-soft/50" : "hover:bg-[#f7f7f9]"
+                        checked ? "bg-muted/40" : "hover:bg-[#f7f7f9]"
                       }`}
                     >
                       <Checkbox
@@ -1045,11 +1041,11 @@ export function ControlsPage({
                   type="button"
                   onClick={() => setPickedCode(rc.code)}
                   className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs cursor-pointer ${
-                    sel ? "bg-info-soft text-primary" : "bg-card hover:bg-[#f7f7f9]"
+                    sel ? "bg-muted font-semibold text-foreground" : "bg-card hover:bg-[#f7f7f9]"
                   }`}
                 >
                   <div className="min-w-0 flex-1 truncate">
-                    <span className="font-mono font-semibold text-primary mr-2">{rc.code}</span>
+                    <span className="font-mono font-medium text-muted-foreground mr-2">{rc.code}</span>
                     <span className="font-medium text-foreground">{rc.title}</span>
                   </div>
                   <Badge variant="outline" className="shrink-0 text-[11px] font-normal">

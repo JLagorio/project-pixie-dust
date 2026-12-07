@@ -329,7 +329,7 @@ export function HomePage() {
       className: "max-w-[260px]",
       render: (r) => (
         <div className="flex min-w-0 items-center gap-2">
-          <span className="shrink-0 rounded-full border border-info-border/70 bg-primary-soft px-2 py-0.5 font-mono text-[11px] font-semibold text-primary">
+          <span className="shrink-0 font-mono text-xs font-medium text-muted-foreground">
             {r.program.code}
           </span>
           <span className="truncate font-medium text-foreground">{r.program.name}</span>
@@ -347,7 +347,7 @@ export function HomePage() {
           {(r.adopted_products || []).slice(0, 2).map((ap) => (
             <span
               key={ap.code}
-              className="rounded-full bg-secondary px-2 py-0.5 font-mono text-[10.5px] font-medium text-muted-foreground"
+              className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-muted-foreground"
             >
               {ap.code}
             </span>
@@ -377,9 +377,9 @@ export function HomePage() {
           r.posture.total > 0 ? Math.round((r.posture.satisfied / r.posture.total) * 100) : 0;
         return (
           <div className="flex items-center gap-2.5 whitespace-nowrap">
-            <div className="h-1.5 w-20 overflow-hidden rounded-full bg-[#e6ecf5]">
+            <div className="h-1.5 w-20 overflow-hidden rounded-full bg-muted">
               <div
-                className="h-full rounded-full bg-primary"
+                className="h-full rounded-full bg-success"
                 style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
               />
             </div>
@@ -450,10 +450,10 @@ export function HomePage() {
     return (
       <div className="space-y-4">
         <div className="flex items-center justify-between">
-          <Skeleton className="h-8 w-40 rounded-full" />
-          <Skeleton className="h-9 w-32 rounded-full" />
+          <Skeleton className="h-8 w-40 rounded-lg" />
+          <Skeleton className="h-9 w-32 rounded-lg" />
         </div>
-        <Skeleton className="h-9 w-full max-w-xl rounded-full" />
+        <Skeleton className="h-9 w-full max-w-xl rounded-lg" />
         <Skeleton className="h-[420px] w-full rounded-xl" />
       </div>
     );
@@ -465,7 +465,7 @@ export function HomePage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
           <h1>Home</h1>
-          <span className="num rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
+          <span className="num rounded-md bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
             {filteredPrograms.length}
             {progFilter !== "all" ? ` of ${programs.length}` : ""} programs
           </span>
@@ -484,11 +484,11 @@ export function HomePage() {
         </Alert>
       )}
 
-      {/* Zoom View & Axis Controls Bar */}
+      {/* View & Axis Controls Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex flex-wrap items-center gap-2">
-          {/* View switcher pills */}
-          <div className="inline-flex items-center gap-1">
+          {/* View switcher segmented control */}
+          <div className="inline-flex items-center rounded-lg border border-border bg-muted/50 p-0.5">
             {(
               [
                 { id: "matrix", label: "Matrix", icon: Grid2X2 },
@@ -504,10 +504,10 @@ export function HomePage() {
                   type="button"
                   onClick={() => setView(v.id)}
                   className={cn(
-                    "inline-flex h-8 items-center gap-1.5 rounded-full border px-3.5 text-[13px] transition cursor-pointer whitespace-nowrap",
+                    "inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[12.5px] transition cursor-pointer whitespace-nowrap",
                     active
-                      ? "border-info-border bg-primary-soft font-semibold text-primary"
-                      : "border-transparent font-medium text-muted-foreground hover:bg-accent hover:text-foreground",
+                      ? "bg-card font-semibold text-foreground shadow-2xs"
+                      : "font-medium text-muted-foreground hover:text-foreground",
                   )}
                 >
                   <Icon className="h-3.5 w-3.5" />
@@ -519,7 +519,7 @@ export function HomePage() {
 
           <span className="hidden h-4 w-px bg-border sm:inline-block" aria-hidden="true" />
 
-          {/* Status filter pills */}
+          {/* Status filter segmented chips */}
           <div className="flex flex-wrap items-center gap-1.5">
             {(
               [
@@ -543,10 +543,10 @@ export function HomePage() {
                   type="button"
                   onClick={() => setProgFilter(chip.id)}
                   className={cn(
-                    "inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[12.5px] font-medium transition cursor-pointer whitespace-nowrap",
+                    "inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-[12.5px] font-medium transition cursor-pointer whitespace-nowrap",
                     active
-                      ? "border-info-border bg-primary-soft text-primary"
-                      : "border-border bg-background text-muted-foreground hover:border-info-border/70 hover:text-foreground",
+                      ? "border-foreground/25 bg-muted/80 font-semibold text-foreground"
+                      : "border-border bg-card text-muted-foreground hover:bg-muted/50 hover:text-foreground",
                   )}
                 >
                   <span>{chip.label}</span>
@@ -561,8 +561,8 @@ export function HomePage() {
         <div className="flex flex-wrap items-center gap-2">
           {view === "matrix" && (
             <>
-              <div className="inline-flex items-center gap-1 rounded-full border border-border bg-secondary/70 p-0.5">
-                <span className="pl-2.5 pr-1 text-[11.5px] font-medium text-muted-foreground">
+              <div className="inline-flex items-center gap-0.5 rounded-lg border border-border bg-muted/50 p-0.5">
+                <span className="pl-2 pr-1 text-[11.5px] font-medium text-muted-foreground">
                   Rows:
                 </span>
                 {(
@@ -578,10 +578,10 @@ export function HomePage() {
                       type="button"
                       onClick={() => setYAxis(opt.id)}
                       className={cn(
-                        "h-7 rounded-full border px-2.5 text-[12px] transition cursor-pointer whitespace-nowrap",
+                        "h-7 rounded-md px-2.5 text-[12px] transition cursor-pointer whitespace-nowrap",
                         active
-                          ? "border-info-border bg-primary-soft font-semibold text-primary"
-                          : "border-transparent font-medium text-muted-foreground hover:text-foreground",
+                          ? "bg-card font-semibold text-foreground shadow-2xs"
+                          : "font-medium text-muted-foreground hover:text-foreground",
                       )}
                     >
                       {opt.label}
@@ -590,8 +590,8 @@ export function HomePage() {
                 })}
               </div>
 
-              <div className="inline-flex items-center gap-1 rounded-full border border-border bg-secondary/70 p-0.5">
-                <span className="pl-2.5 pr-1 text-[11.5px] font-medium text-muted-foreground">
+              <div className="inline-flex items-center gap-0.5 rounded-lg border border-border bg-muted/50 p-0.5">
+                <span className="pl-2 pr-1 text-[11.5px] font-medium text-muted-foreground">
                   Stages:
                 </span>
                 {(
@@ -607,10 +607,10 @@ export function HomePage() {
                       type="button"
                       onClick={() => setXAxis(opt.id)}
                       className={cn(
-                        "h-7 rounded-full border px-2.5 text-[12px] transition cursor-pointer whitespace-nowrap",
+                        "h-7 rounded-md px-2.5 text-[12px] transition cursor-pointer whitespace-nowrap",
                         active
-                          ? "border-info-border bg-primary-soft font-semibold text-primary"
-                          : "border-transparent font-medium text-muted-foreground hover:text-foreground",
+                          ? "bg-card font-semibold text-foreground shadow-2xs"
+                          : "font-medium text-muted-foreground hover:text-foreground",
                       )}
                     >
                       {opt.label}
@@ -622,7 +622,7 @@ export function HomePage() {
           )}
 
           {view === "table" && (
-            <div className="flex h-8 items-center gap-2 rounded-full border border-border bg-card px-3">
+            <div className="flex h-8 items-center gap-2 rounded-lg border border-border bg-card px-3">
               <Switch
                 id="show-archived"
                 size="sm"
@@ -657,7 +657,7 @@ export function HomePage() {
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="truncate">{col.label}</span>
-                      <span className="num rounded-full bg-secondary px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                      <span className="num rounded-md bg-muted px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
                         {colTotals.get(col.key) || 0}
                       </span>
                     </div>
@@ -685,7 +685,7 @@ export function HomePage() {
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
                           {mRow.codeBadge && (
-                            <span className="mb-1 inline-block rounded-full border border-info-border/70 bg-primary-soft px-2 py-0.5 font-mono text-[10.5px] font-semibold text-primary">
+                            <span className="mb-1 inline-block rounded bg-muted px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-muted-foreground">
                               {mRow.codeBadge}
                             </span>
                           )}
@@ -695,7 +695,7 @@ export function HomePage() {
                               onClick={() =>
                                 navigate(`/products/${encodeURIComponent(mRow.productId!)}`)
                               }
-                              className="block truncate text-left text-[13.5px] font-semibold text-foreground hover:text-primary hover:underline cursor-pointer"
+                              className="block truncate text-left text-[13.5px] font-semibold text-foreground hover:underline cursor-pointer"
                             >
                               {mRow.title}
                             </button>
@@ -745,7 +745,7 @@ export function HomePage() {
                                     key={row.program.id}
                                     type="button"
                                     onClick={() => openProgram(row)}
-                                    className="group block w-full rounded-xl border border-border bg-card px-3 py-2.5 text-left transition hover:border-info-border hover:bg-primary-soft/25 cursor-pointer"
+                                    className="group block w-full rounded-xl border border-border bg-card px-3 py-2.5 text-left transition hover:border-foreground/25 hover:bg-muted/20 cursor-pointer"
                                   >
                                     <div className="flex items-center justify-between gap-2">
                                       <span className="flex min-w-0 items-center gap-1.5">
@@ -753,20 +753,20 @@ export function HomePage() {
                                           className={cn("h-2 w-2 shrink-0 rounded-full", dotClass)}
                                           aria-hidden="true"
                                         />
-                                        <span className="truncate text-[13px] font-semibold text-foreground group-hover:text-primary">
+                                        <span className="truncate text-[13px] font-semibold text-foreground">
                                           {row.program.code}
                                         </span>
                                       </span>
-                                      <span className="num shrink-0 text-[12px] font-semibold text-primary">
+                                      <span className="num shrink-0 text-[12px] font-semibold text-foreground">
                                         {pct}%
                                       </span>
                                     </div>
                                     <div className="mt-0.5 truncate text-[11.5px] text-muted-foreground">
                                       {row.program.name}
                                     </div>
-                                    <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#e6ecf5]">
+                                    <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-muted">
                                       <div
-                                        className="h-full rounded-full bg-primary transition-all"
+                                        className="h-full rounded-full bg-success transition-all"
                                         style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
                                       />
                                     </div>
@@ -855,7 +855,7 @@ export function HomePage() {
                 </span>
                 <div className="flex items-center gap-4">
                   <span className="inline-flex items-center gap-1.5">
-                    <span className="h-2 w-2 rounded-full bg-primary" />
+                    <span className="h-2 w-2 rounded-full bg-foreground/60" />
                     Upcoming
                   </span>
                   <span className="inline-flex items-center gap-1.5">
@@ -872,7 +872,7 @@ export function HomePage() {
                   <div className="relative h-5">
                     <span
                       style={{ left: `${gateSwimlanes.todayPct.toFixed(1)}%` }}
-                      className="absolute top-0 -translate-x-0.5 border-l border-primary pl-1.5 font-semibold text-primary whitespace-nowrap"
+                      className="absolute top-0 -translate-x-0.5 border-l border-foreground/40 pl-1.5 font-semibold text-foreground whitespace-nowrap"
                     >
                       Today
                     </span>
@@ -898,10 +898,10 @@ export function HomePage() {
                           if (program) setActiveProgramId(program.id, program.code);
                           navigate("/lifecycle", { programCode: program?.code });
                         }}
-                        className="grid h-11 w-full cursor-pointer grid-cols-[230px_minmax(0,1fr)] items-center gap-3 rounded-lg px-2 text-left transition hover:bg-primary-soft/25"
+                        className="grid h-11 w-full cursor-pointer grid-cols-[230px_minmax(0,1fr)] items-center gap-3 rounded-lg px-2 text-left transition hover:bg-muted/40"
                       >
                         <span className="min-w-0 truncate text-[13px] font-medium text-foreground">
-                          <span className="mr-1.5 font-mono text-xs font-semibold text-primary">
+                          <span className="mr-1.5 font-mono text-xs font-medium text-muted-foreground">
                             {program?.code || gate.program_id}
                           </span>
                           <span className="truncate">{program ? program.name : gate.program_id}</span>
@@ -909,14 +909,14 @@ export function HomePage() {
                         <span
                           className="relative h-full min-w-0"
                           style={{
-                            backgroundImage: `linear-gradient(var(--primary), var(--primary))`,
+                            backgroundImage: `linear-gradient(var(--border), var(--border))`,
                             backgroundRepeat: "no-repeat",
                             backgroundPosition: `${gateSwimlanes.todayPct.toFixed(1)}% 0`,
                             backgroundSize: "1px 100%",
                           }}
                         >
                           {beforeWindow ? (
-                            <span className="absolute top-1/2 left-0 -translate-y-1/2 rounded-full border border-danger-border bg-danger-soft px-2.5 py-0.5 text-xs font-medium text-danger whitespace-nowrap">
+                            <span className="absolute top-1/2 left-0 -translate-y-1/2 rounded-md border border-danger-border bg-danger-soft px-2 py-0.5 text-xs font-medium text-danger whitespace-nowrap">
                               {gate.code} overdue · {formatShortMonthDay(gate.due_date)}
                             </span>
                           ) : (
@@ -926,16 +926,16 @@ export function HomePage() {
                             >
                               <span
                                 className={cn(
-                                  "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium",
+                                  "inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-medium",
                                   overdue
                                     ? "border-danger-border bg-danger-soft text-danger"
-                                    : "border-info-border bg-primary-soft text-primary",
+                                    : "border-border bg-muted text-foreground",
                                 )}
                               >
                                 <span
                                   className={cn(
                                     "h-1.5 w-1.5 shrink-0 rounded-full",
-                                    overdue ? "bg-danger" : "bg-primary",
+                                    overdue ? "bg-danger" : "bg-foreground/60",
                                   )}
                                 />
                                 {gate.code} · {formatShortMonthDay(gate.due_date)}

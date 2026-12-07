@@ -451,9 +451,9 @@ export function DataTable<T>({
           }
         }}
         className={cn(
-          "group/row border-border bg-card transition-colors focus:outline-none focus-visible:bg-primary-soft/40",
+          "group/row border-border bg-card transition-colors focus:outline-none focus-visible:bg-muted/60",
           compact ? "h-[38px]" : "h-[48px]",
-          isActive ? "bg-[#ebebee] hover:bg-[#ebebee]" : "hover:bg-[#f7f7f9]",
+          isActive ? "bg-muted hover:bg-muted" : "hover:bg-[#f7f7f9]",
           onRowClick && "cursor-pointer",
         )}
       >
@@ -490,9 +490,9 @@ export function DataTable<T>({
                       onPreview(row);
                     }}
                     className={cn(
-                      "h-7 w-7 shrink-0 rounded-full text-muted-foreground hover:bg-primary-soft hover:text-primary",
+                      "h-7 w-7 shrink-0 rounded-md text-muted-foreground hover:bg-muted hover:text-foreground",
                       isActive
-                        ? "opacity-100 bg-primary-soft text-primary"
+                        ? "opacity-100 bg-muted text-foreground"
                         : "opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100",
                     )}
                   >
@@ -526,7 +526,7 @@ export function DataTable<T>({
                   setPage(0);
                 }}
                 placeholder={searchPlaceholder}
-                className="h-8 w-56 max-w-full rounded-full border-input bg-background pr-3 pl-8 text-[13px] focus-visible:border-primary sm:w-64 md:text-[13px]"
+                className="h-8 w-56 max-w-full rounded-lg border-input bg-background pr-3 pl-8 text-[13px] focus-visible:border-ring sm:w-64 md:text-[13px]"
               />
             </div>
           )}
@@ -543,8 +543,8 @@ export function DataTable<T>({
                 className={cn(
                   "h-8 px-3 text-[13px] font-medium whitespace-nowrap",
                   activeSavedView
-                    ? "border-info-border bg-primary-soft text-primary hover:bg-primary-soft/80 hover:text-primary"
-                    : "border-border bg-background text-foreground hover:border-info-border/80 hover:bg-primary-soft/35 hover:text-primary",
+                    ? "border-foreground/25 bg-muted/70 text-foreground hover:bg-muted"
+                    : "border-border bg-card text-foreground hover:bg-muted/50",
                 )}
               >
                 <Bookmark className="h-3.5 w-3.5 shrink-0 opacity-75" />
@@ -585,7 +585,7 @@ export function DataTable<T>({
                     className={cn(
                       "flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12.5px] transition-colors cursor-pointer",
                       !activeSavedView && !hasFilters
-                        ? "bg-primary-soft font-medium text-primary"
+                        ? "bg-muted font-medium text-foreground"
                         : "text-popover-foreground hover:bg-accent",
                     )}
                   >
@@ -603,7 +603,7 @@ export function DataTable<T>({
                             className={cn(
                               "group flex items-center gap-1 rounded-lg px-2 py-1 text-[12.5px]",
                               isSel
-                                ? "bg-primary-soft font-medium text-primary"
+                                ? "bg-muted font-medium text-foreground"
                                 : "text-popover-foreground hover:bg-accent",
                             )}
                           >
@@ -718,8 +718,8 @@ export function DataTable<T>({
                 className={cn(
                   "h-8 px-3 text-[13px] font-medium whitespace-nowrap",
                   activeGroupDef
-                    ? "border-info-border bg-primary-soft text-primary hover:bg-primary-soft/80 hover:text-primary"
-                    : "border-border bg-background text-foreground",
+                    ? "border-foreground/25 bg-muted/70 text-foreground hover:bg-muted"
+                    : "border-border bg-card text-foreground hover:bg-muted/50",
                 )}
               >
                 <span
@@ -749,7 +749,7 @@ export function DataTable<T>({
                     className={cn(
                       "flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12.5px] cursor-pointer",
                       groupBy === "none"
-                        ? "bg-primary-soft font-medium text-primary"
+                        ? "bg-muted font-medium text-foreground"
                         : "text-popover-foreground hover:bg-accent",
                     )}
                   >
@@ -770,7 +770,7 @@ export function DataTable<T>({
                         className={cn(
                           "flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12.5px] cursor-pointer",
                           isSel
-                            ? "bg-primary-soft font-medium text-primary"
+                            ? "bg-muted font-medium text-foreground"
                             : "text-popover-foreground hover:bg-accent",
                         )}
                       >
@@ -787,7 +787,7 @@ export function DataTable<T>({
                           setCollapsedGroups(new Set());
                           setGroupMenuOpen(false);
                         }}
-                        className="flex-1 rounded-md px-2 py-1 text-center text-[12px] font-medium text-primary hover:bg-primary-soft cursor-pointer"
+                        className="flex-1 rounded-md px-2 py-1 text-center text-[12px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
                       >
                         Expand all
                       </button>
@@ -797,7 +797,7 @@ export function DataTable<T>({
                           setCollapsedGroups(new Set(groupedSections.map(([k]) => k)));
                           setGroupMenuOpen(false);
                         }}
-                        className="flex-1 rounded-md px-2 py-1 text-center text-[12px] font-medium text-primary hover:bg-primary-soft cursor-pointer"
+                        className="flex-1 rounded-md px-2 py-1 text-center text-[12px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
                       >
                         Collapse all
                       </button>
@@ -873,8 +873,8 @@ export function DataTable<T>({
               className={cn(
                 "h-8 w-8",
                 displayMenuOpen || compact
-                  ? "border-info-border bg-primary-soft text-primary hover:bg-primary-soft/80 hover:text-primary"
-                  : "border-border bg-background text-muted-foreground hover:text-primary",
+                  ? "border-foreground/25 bg-muted/70 text-foreground hover:bg-muted"
+                  : "border-border bg-card text-muted-foreground hover:text-foreground",
               )}
             >
               <SlidersHorizontal className="h-3.5 w-3.5" />
@@ -979,9 +979,9 @@ export function DataTable<T>({
                           {c.header}
                           {sortKey === c.key &&
                             (sortDir === "asc" ? (
-                              <ArrowUp className="h-3 w-3 text-primary" />
+                              <ArrowUp className="h-3 w-3 text-foreground" />
                             ) : (
-                              <ArrowDown className="h-3 w-3 text-primary" />
+                              <ArrowDown className="h-3 w-3 text-foreground" />
                             ))}
                         </button>
                       ) : (
@@ -1097,7 +1097,7 @@ export function DataTable<T>({
                 disabled={safePage === 0}
                 onClick={() => setPage((p) => Math.max(0, p - 1))}
                 aria-label="Previous page"
-                className="h-8 w-8 rounded-full border-border bg-card text-muted-foreground hover:text-primary"
+                className="h-8 w-8 rounded-lg border-border bg-card text-muted-foreground hover:text-foreground"
               >
                 <ChevronLeft className="h-3.5 w-3.5" />
               </Button>
@@ -1108,7 +1108,7 @@ export function DataTable<T>({
                 disabled={safePage >= totalPages - 1}
                 onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
                 aria-label="Next page"
-                className="h-8 w-8 rounded-full border-border bg-card text-muted-foreground hover:text-primary"
+                className="h-8 w-8 rounded-lg border-border bg-card text-muted-foreground hover:text-foreground"
               >
                 <ChevronRight className="h-3.5 w-3.5" />
               </Button>

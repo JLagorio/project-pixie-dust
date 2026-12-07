@@ -345,7 +345,7 @@ export function AssessmentsFindingsPage({
         return (
           <div className="flex items-center gap-1.5 truncate">
             {sys && (
-              <span className="shrink-0 rounded-full border border-info-border bg-primary-soft px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-primary">
+              <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-muted-foreground">
                 {sys.code}
               </span>
             )}
@@ -460,7 +460,7 @@ export function AssessmentsFindingsPage({
             {ts.map((s) => (
               <span
                 key={s.system_id}
-                className="rounded-full border border-info-border bg-primary-soft px-2 py-0.5 font-mono text-[10.5px] font-medium text-primary"
+                className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-muted-foreground"
                 title={`${s.system_name} (${s.status})`}
               >
                 {s.system_code}
@@ -533,7 +533,6 @@ export function AssessmentsFindingsPage({
             type="button"
             variant="outline"
             size="sm"
-            className="rounded-full"
             onClick={() => {
               setASystemIds(rootSystems.map((s) => s.id));
               setNewAsmtOpen(true);
@@ -544,7 +543,6 @@ export function AssessmentsFindingsPage({
           <Button
             type="button"
             size="sm"
-            className="rounded-full"
             onClick={() => {
               setFOwner(actor);
               setFSystemId(systemFilter !== "all" ? systemFilter : "");
@@ -584,9 +582,9 @@ export function AssessmentsFindingsPage({
             type="button"
             onClick={() => setSystemFilter("all")}
             className={cn(
-              "rounded-full border px-3 py-1 text-[12px] font-medium transition-colors",
+              "rounded-lg border px-3 py-1 text-[12px] font-medium transition-colors cursor-pointer",
               systemFilter === "all"
-                ? "border-info-border bg-primary-soft text-primary"
+                ? "border-foreground/25 bg-muted font-semibold text-foreground"
                 : "border-border bg-card text-muted-foreground hover:text-foreground",
             )}
           >
@@ -600,9 +598,9 @@ export function AssessmentsFindingsPage({
                 type="button"
                 onClick={() => setSystemFilter(sys.id)}
                 className={cn(
-                  "rounded-full border px-3 py-1 font-mono text-[11.5px] font-medium transition-colors",
+                  "rounded-lg border px-3 py-1 font-mono text-[11.5px] font-medium transition-colors cursor-pointer",
                   active
-                    ? "border-info-border bg-primary-soft text-primary"
+                    ? "border-foreground/25 bg-muted font-semibold text-foreground"
                     : "border-border bg-card text-muted-foreground hover:text-foreground",
                 )}
               >
@@ -794,9 +792,9 @@ export function AssessmentsFindingsPage({
                           <button
                             type="button"
                             onClick={() => navigate(`/systems/${encodeURIComponent(sys.id)}`)}
-                            className="text-left hover:text-primary hover:underline"
+                            className="text-left hover:underline cursor-pointer"
                           >
-                            <div className="font-mono text-[11px] font-semibold text-primary">
+                            <div className="font-mono text-[11px] font-medium text-muted-foreground">
                               {sys.code}
                             </div>
                             <div className="max-w-[160px] truncate text-[11px] font-normal text-muted-foreground">
@@ -826,7 +824,7 @@ export function AssessmentsFindingsPage({
                               onClick={() =>
                                 navigate(`/assessments/${encodeURIComponent(asmt.id)}`)
                               }
-                              className="text-left font-medium text-foreground hover:text-primary hover:underline"
+                              className="text-left font-medium text-foreground hover:underline cursor-pointer"
                             >
                               <div>{asmt.title}</div>
                               <div className="text-[11px] text-muted-foreground">
@@ -921,11 +919,11 @@ export function AssessmentsFindingsPage({
                       key={step.key}
                       className={`rounded-lg border p-3 text-xs ${
                         matched
-                          ? "border-primary/30 bg-info-soft/50"
+                          ? "border-foreground/30 bg-muted/30"
                           : "border-border bg-card"
                       }`}
                     >
-                      <div className="font-mono text-[10.5px] font-semibold text-primary">
+                      <div className="font-mono text-[10.5px] font-medium text-muted-foreground">
                         {step.key}
                       </div>
                       <div className="mt-0.5 font-semibold text-foreground">{step.name}</div>
@@ -974,7 +972,7 @@ export function AssessmentsFindingsPage({
                   <CardContent className="space-y-3 px-5">
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <div className="text-xs font-semibold text-primary">
+                        <div className="font-mono text-xs font-medium text-muted-foreground">
                           {ev.code} · {ev.event_type}
                         </div>
                         <div className="mt-0.5 text-sm font-semibold text-foreground">
@@ -1070,7 +1068,7 @@ export function AssessmentsFindingsPage({
                   <CardContent className="flex flex-wrap items-center justify-between gap-3 px-5">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono text-xs font-semibold text-primary">
+                        <span className="font-mono text-xs font-medium text-muted-foreground">
                           {chk.code}
                         </span>
                         <span className="text-sm font-semibold text-foreground">{chk.title}</span>
@@ -1123,7 +1121,7 @@ export function AssessmentsFindingsPage({
                   <TableBody>
                     {conmonRuns.map((run) => (
                       <TableRow key={run.id}>
-                        <TableCell className="px-2 py-2 font-mono font-semibold text-primary">
+                        <TableCell className="px-2 py-2 font-mono font-medium text-muted-foreground">
                           {run.check_code}
                         </TableCell>
                         <TableCell className="px-2 py-2 text-muted-foreground">
@@ -1356,7 +1354,7 @@ export function AssessmentsFindingsPage({
                         : rootSystems.map((s) => s.id),
                     )
                   }
-                  className="text-[11.5px] font-medium text-primary hover:underline"
+                  className="text-[11.5px] font-medium text-muted-foreground hover:text-foreground hover:underline cursor-pointer"
                 >
                   {aSystemIds.length === rootSystems.length ? "Clear all" : "Select all"}
                 </button>
@@ -1367,7 +1365,7 @@ export function AssessmentsFindingsPage({
                   return (
                     <label
                       key={sys.id}
-                      className="flex cursor-pointer items-center gap-2 rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs hover:border-info-border"
+                      className="flex cursor-pointer items-center gap-2 rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs hover:border-foreground/25"
                     >
                       <Checkbox
                         checked={checked}
@@ -1379,7 +1377,7 @@ export function AssessmentsFindingsPage({
                           );
                         }}
                       />
-                      <span className="font-mono text-[11px] font-semibold text-primary">
+                      <span className="font-mono text-[11px] font-medium text-muted-foreground">
                         {sys.code}
                       </span>
                       <span className="truncate text-foreground">{sys.name}</span>

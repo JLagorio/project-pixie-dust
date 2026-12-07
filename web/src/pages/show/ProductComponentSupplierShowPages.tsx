@@ -500,7 +500,7 @@ export function ProductShowPage({ id }: { id: string }) {
                               style={{ paddingLeft: `${16 + depth * 22}px` }}
                             >
                               <div className="flex items-center gap-2">
-                                <span className="font-mono text-xs font-semibold text-primary">
+                                <span className="font-mono text-xs font-medium text-muted-foreground">
                                   {el.code}
                                 </span>
                                 <span
@@ -536,7 +536,7 @@ export function ProductShowPage({ id }: { id: string }) {
                                   {extraCtls > 0 && (
                                     <Badge
                                       variant="secondary"
-                                      className="bg-primary-soft font-mono text-[11px] text-primary"
+                                      className="bg-muted font-mono text-[11px] text-muted-foreground"
                                     >
                                       +{extraCtls} more
                                     </Badge>
@@ -570,7 +570,6 @@ export function ProductShowPage({ id }: { id: string }) {
                                   size="xs"
                                   variant="outline"
                                   disabled={extractingId === el.id}
-                                  className="border-info-border bg-primary-soft text-primary hover:bg-primary-soft/80"
                                   onClick={() => void handleExtractPart(el.id)}
                                 >
                                   <PackagePlus className="h-3.5 w-3.5" />
@@ -654,7 +653,7 @@ export function ProductShowPage({ id }: { id: string }) {
                     {filteredAsmt.map((a) => (
                       <TableRow key={a.id}>
                         <TableCell className="px-4 py-2.5 align-top">
-                          <span className="mr-2 font-mono text-xs font-semibold text-primary">
+                          <span className="mr-2 font-mono text-xs font-medium text-muted-foreground">
                             {a.control_code}
                           </span>
                           <span className="text-[13px] font-medium text-foreground">
@@ -725,7 +724,7 @@ export function ProductShowPage({ id }: { id: string }) {
                     className="cursor-pointer"
                   >
                     <TableCell className="px-4 py-3 text-[13px] font-medium text-foreground">
-                      <span className="mr-2 font-mono text-xs font-semibold text-primary">
+                      <span className="mr-2 font-mono text-xs font-medium text-muted-foreground">
                         {p.program_code}
                       </span>
                       {p.program_name}
@@ -1155,7 +1154,7 @@ export function ComponentShowPage({ id }: { id: string }) {
                       claims.map((cl) => (
                         <TableRow key={cl.control_code}>
                           <TableCell className="px-4 py-2.5">
-                            <span className="mr-2 font-mono text-xs font-semibold text-primary">
+                            <span className="mr-2 font-mono text-xs font-medium text-muted-foreground">
                               {cl.control_code}
                             </span>
                             <span className="text-[13px] font-medium text-foreground">

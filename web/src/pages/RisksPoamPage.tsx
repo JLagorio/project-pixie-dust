@@ -532,7 +532,7 @@ export function RisksPoamPage({ initialTab = "poam" }: { initialTab?: RiskTab })
                     variant="outline"
                     size="xs"
                     onClick={() => setMatrixFilter(null)}
-                    className="border-primary/30 bg-info-soft text-primary hover:bg-info-soft/80"
+                    className="border-foreground/25 bg-muted font-semibold text-foreground hover:bg-muted/80"
                   >
                     <X className="h-3 w-3" />
                     Clear matrix filter ({matrixFilter.likelihood} × {matrixFilter.impact})
@@ -559,7 +559,7 @@ export function RisksPoamPage({ initialTab = "poam" }: { initialTab?: RiskTab })
                   if (score >= 9)
                     return "bg-warning-soft border-warning/30 text-warning hover:bg-warning-soft/80";
                   if (score >= 4)
-                    return "bg-info-soft border-info/30 text-info hover:bg-info-soft/80";
+                    return "bg-muted/50 border-border text-foreground hover:bg-muted";
                   return "bg-success-soft border-success/30 text-success hover:bg-success-soft/80";
                 };
                 return (
@@ -723,7 +723,7 @@ export function RisksPoamPage({ initialTab = "poam" }: { initialTab?: RiskTab })
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <ShieldAlert className="h-4 w-4 text-warning" />
-                      <span className="font-mono text-xs font-semibold text-primary">
+                      <span className="font-mono text-xs font-medium text-muted-foreground">
                         {thr.mitre_id}
                       </span>
                       <span className="text-sm font-semibold text-foreground">{thr.name}</span>
@@ -1018,7 +1018,7 @@ export function RisksPoamPage({ initialTab = "poam" }: { initialTab?: RiskTab })
                   >
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="font-mono font-semibold text-primary">
+                        <span className="font-mono font-medium text-muted-foreground">
                           {t.technique_id}
                         </span>
                         <span className="font-semibold text-foreground">{t.name}</span>

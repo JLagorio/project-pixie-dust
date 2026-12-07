@@ -687,7 +687,7 @@ export function SystemDecompositionTree({
             <Button
               type="button"
               size="sm"
-              className="ml-1 rounded-full"
+              className="ml-1"
               onClick={() => setSysOpen(true)}
             >
               <Plus className="mr-1 h-3.5 w-3.5" />
@@ -930,7 +930,6 @@ export function SystemDecompositionTree({
                 type="button"
                 variant="outline"
                 size="xs"
-                className="rounded-full"
                 disabled={busyId === `sbom:${activeSw.id}`}
                 onClick={() => handleGenerateSbom(activeSw)}
               >
@@ -945,7 +944,7 @@ export function SystemDecompositionTree({
               <a
                 href={api.softwareSbomDownloadUrl(activeSw.id)}
                 download={`${activeSw.code}-sbom.cdx.json`}
-                className="inline-flex h-7 items-center gap-1 rounded-full bg-primary px-3 text-[12px] font-medium text-primary-foreground hover:bg-primary/90"
+                className="inline-flex h-7 items-center gap-1 rounded-lg bg-primary px-3 text-[12px] font-medium text-primary-foreground hover:bg-primary/90"
               >
                 <Download className="h-3.5 w-3.5" />
                 Download .cdx.json
@@ -1002,7 +1001,6 @@ export function SystemDecompositionTree({
                 type="button"
                 variant="outline"
                 size="xs"
-                className="rounded-full"
                 onClick={() => setPkgFormOpen((v) => !v)}
               >
                 <Plus className="mr-1 h-3 w-3" />
@@ -1090,7 +1088,7 @@ export function SystemDecompositionTree({
                   </div>
                 </div>
                 <div className="flex justify-end">
-                  <Button type="submit" size="xs" className="rounded-full" disabled={savingPkg}>
+                  <Button type="submit" size="xs" disabled={savingPkg}>
                     {savingPkg ? "Adding…" : "Save component"}
                   </Button>
                 </div>
@@ -1151,7 +1149,7 @@ export function SystemDecompositionTree({
                               setActiveSwId(null);
                               navigate(`/findings/${encodeURIComponent(pkg.finding_id)}`);
                             }}
-                            className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/40 px-2.5 py-1 text-[11.5px] font-medium text-foreground hover:underline"
+                            className="inline-flex items-center gap-1 rounded-md border border-border bg-muted/40 px-2.5 py-1 text-[11.5px] font-medium text-foreground hover:underline"
                           >
                             Finding {pkg.finding_id}
                             <ExternalLink className="h-3 w-3" />
@@ -1161,7 +1159,7 @@ export function SystemDecompositionTree({
                             type="button"
                             variant="outline"
                             size="xs"
-                            className="rounded-full border-danger/40 text-danger hover:bg-danger-soft"
+                            className="border-danger/40 text-danger hover:bg-danger-soft"
                             disabled={busyId === `promote:${pkg.id}`}
                             onClick={() => handlePromoteCve(pkg.id)}
                           >
@@ -1197,14 +1195,14 @@ export function SystemDecompositionTree({
         wide
       >
         <form onSubmit={handleCreateSystem} className="space-y-4">
-          <div className="inline-flex rounded-full border border-border bg-muted/40 p-1">
+          <div className="inline-flex rounded-lg border border-border bg-muted/50 p-0.5">
             <button
               type="button"
               onClick={() => setSysMode("product")}
               className={cn(
-                "rounded-full px-3.5 py-1 text-[12.5px] font-medium transition-colors",
+                "rounded-md px-3 py-1 text-[12.5px] font-medium transition-colors cursor-pointer",
                 sysMode === "product"
-                  ? "bg-primary text-primary-foreground"
+                  ? "bg-card text-foreground shadow-2xs"
                   : "text-muted-foreground hover:text-foreground",
               )}
             >
@@ -1214,9 +1212,9 @@ export function SystemDecompositionTree({
               type="button"
               onClick={() => setSysMode("custom")}
               className={cn(
-                "rounded-full px-3.5 py-1 text-[12.5px] font-medium transition-colors",
+                "rounded-md px-3 py-1 text-[12.5px] font-medium transition-colors cursor-pointer",
                 sysMode === "custom"
-                  ? "bg-primary text-primary-foreground"
+                  ? "bg-card text-foreground shadow-2xs"
                   : "text-muted-foreground hover:text-foreground",
               )}
             >
@@ -1314,12 +1312,11 @@ export function SystemDecompositionTree({
             <Button
               type="button"
               variant="outline"
-              className="rounded-full"
               onClick={() => setSysOpen(false)}
             >
               Cancel
             </Button>
-            <Button type="submit" className="rounded-full" disabled={savingSys}>
+            <Button type="submit" disabled={savingSys}>
               {savingSys ? "Adding…" : "Add to boundary"}
             </Button>
           </div>
@@ -1375,12 +1372,11 @@ export function SystemDecompositionTree({
             <Button
               type="button"
               variant="outline"
-              className="rounded-full"
               onClick={() => setSubParentId(null)}
             >
               Cancel
             </Button>
-            <Button type="submit" className="rounded-full" disabled={savingSub}>
+            <Button type="submit" disabled={savingSub}>
               {savingSub ? "Adding…" : "Create subsystem"}
             </Button>
           </div>
@@ -1459,12 +1455,11 @@ export function SystemDecompositionTree({
             <Button
               type="button"
               variant="outline"
-              className="rounded-full"
               onClick={() => setLruTargetSysId(null)}
             >
               Cancel
             </Button>
-            <Button type="submit" className="rounded-full" disabled={savingLru}>
+            <Button type="submit" disabled={savingLru}>
               {savingLru ? "Adding…" : "Add LRU"}
             </Button>
           </div>
@@ -1544,12 +1539,11 @@ export function SystemDecompositionTree({
             <Button
               type="button"
               variant="outline"
-              className="rounded-full"
               onClick={() => setSwTargetAsset(null)}
             >
               Cancel
             </Button>
-            <Button type="submit" className="rounded-full" disabled={savingSw}>
+            <Button type="submit" disabled={savingSw}>
               {savingSw ? "Saving…" : "Add firmware"}
             </Button>
           </div>

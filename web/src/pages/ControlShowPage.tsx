@@ -114,7 +114,7 @@ function StatementWithParams({
               compact ? "text-[11.5px]" : ""
             } ${
               assigned
-                ? "border-info-border bg-primary-soft text-primary hover:bg-primary-soft/80"
+                ? "border-border bg-muted/60 text-foreground hover:bg-muted"
                 : "border-warning-border bg-warning-soft text-warning hover:bg-warning-soft/80"
             }`}
           >
@@ -538,9 +538,9 @@ export function ControlShowPage({ id }: { id: string }) {
                               setActiveParam(p);
                               setParamDraft(p.value_text || "");
                             }}
-                            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1 text-left text-[11.5px] hover:border-primary cursor-pointer"
+                            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1 text-left text-[11.5px] hover:border-foreground/30 cursor-pointer"
                           >
-                            <span className="font-mono font-semibold text-primary">
+                            <span className="font-mono font-medium text-muted-foreground">
                               {p.param_id}
                             </span>
                             <span className="max-w-[260px] truncate text-muted-foreground">
@@ -566,7 +566,7 @@ export function ControlShowPage({ id }: { id: string }) {
                               <Badge
                                 key={`${rl.technique_code}-${rl.approach_code}`}
                                 variant="secondary"
-                                className="bg-primary-soft text-[11px] text-primary"
+                                className="bg-muted text-[11px] text-muted-foreground"
                               >
                                 {rl.technique_title} · {rl.approach_title}
                               </Badge>
@@ -596,11 +596,11 @@ export function ControlShowPage({ id }: { id: string }) {
                 </Card>
 
                 {isInherited && (
-                  <Card className="border-info-border bg-info-soft/50 py-4 gap-0">
+                  <Card className="border-border bg-muted/20 py-4 gap-0">
                     <CardContent className="px-4 space-y-2.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
-                          <Layers className="h-4 w-4 text-primary" />
+                          <Layers className="h-4 w-4 text-muted-foreground" />
                           <span className="text-[13.5px] font-semibold text-foreground">
                             Common Control Provider Inheritance ({ctl.responsibility})
                           </span>
@@ -658,9 +658,9 @@ export function ControlShowPage({ id }: { id: string }) {
                     <div className="flex flex-wrap items-center gap-2">
                       <Button
                         type="button"
-                        variant="secondary"
+                        variant="outline"
                         size="sm"
-                        className="h-8 border border-info-border bg-primary-soft text-xs text-primary hover:bg-primary-soft/80"
+                        className="h-8 text-xs"
                         disabled={draftingNarr}
                         onClick={async () => {
                           setDraftingNarr(true);
@@ -679,7 +679,7 @@ export function ControlShowPage({ id }: { id: string }) {
                           }
                         }}
                       >
-                        <Sparkles className="h-3.5 w-3.5" />
+                        <Sparkles className="h-3.5 w-3.5 text-muted-foreground" />
                         {draftingNarr ? "Drafting…" : "AI Draft Narrative"}
                       </Button>
                       <Button
@@ -689,7 +689,7 @@ export function ControlShowPage({ id }: { id: string }) {
                         className="h-8 text-xs"
                         onClick={() => openComponentModal()}
                       >
-                        <Cpu className="h-3.5 w-3.5 text-primary" />
+                        <Cpu className="h-3.5 w-3.5 text-muted-foreground" />
                         Add @component narrative
                       </Button>
                     </div>
@@ -715,7 +715,7 @@ export function ControlShowPage({ id }: { id: string }) {
                           >
                             <div className="min-w-0 flex-1 space-y-1">
                               <div className="flex flex-wrap items-center gap-2">
-                                <span className="rounded bg-primary-soft px-2 py-0.5 font-mono text-[11px] font-semibold text-primary">
+                                <span className="rounded bg-muted px-2 py-0.5 font-mono text-[11px] font-medium text-muted-foreground">
                                   @{ci.system_code || ci.system_id}
                                 </span>
                                 <span className="text-[13px] font-semibold text-foreground">
@@ -811,7 +811,7 @@ export function ControlShowPage({ id }: { id: string }) {
                                 <button
                                   type="button"
                                   onClick={() => navigate(`/evidence/${encodeURIComponent(ev.id)}`)}
-                                  className="truncate text-left text-[13px] font-medium text-foreground hover:text-primary cursor-pointer"
+                                  className="truncate text-left text-[13px] font-medium text-foreground hover:underline cursor-pointer"
                                 >
                                   {ev.title}
                                 </button>
@@ -888,7 +888,7 @@ export function ControlShowPage({ id }: { id: string }) {
                                   onClick={() =>
                                     navigate(`/requirements/${encodeURIComponent(r.id)}`)
                                   }
-                                  className="truncate text-left text-[13px] font-medium text-foreground hover:text-primary cursor-pointer"
+                                  className="truncate text-left text-[13px] font-medium text-foreground hover:underline cursor-pointer"
                                 >
                                   {r.title}
                                 </button>
@@ -956,7 +956,7 @@ export function ControlShowPage({ id }: { id: string }) {
                             {objectives.map((obj) => (
                               <TableRow key={obj.part_id}>
                                 <TableCell className="px-3 py-2.5 align-top whitespace-normal">
-                                  <div className="font-mono text-[11px] font-semibold text-primary">
+                                  <div className="font-mono text-[11px] font-medium text-muted-foreground">
                                     {obj.label}
                                   </div>
                                   <div className="mt-0.5">
@@ -1010,7 +1010,6 @@ export function ControlShowPage({ id }: { id: string }) {
                                         setFedOpen(true);
                                       }}
                                       title={`Search federated evidence for ${obj.label}`}
-                                      className="border-info-border bg-primary-soft text-primary hover:bg-primary-soft/80"
                                     >
                                       Pull Ev
                                     </Button>
@@ -1465,7 +1464,7 @@ export function ControlShowPage({ id }: { id: string }) {
                 type="button"
                 size="xs"
                 variant={reqTab === k ? "secondary" : "ghost"}
-                className={reqTab === k ? "bg-primary-soft text-primary" : "text-muted-foreground"}
+                className={reqTab === k ? "bg-muted font-semibold text-foreground" : "text-muted-foreground"}
                 onClick={() => setReqTab(k)}
               >
                 {lbl}
@@ -1504,7 +1503,7 @@ export function ControlShowPage({ id }: { id: string }) {
                         >
                           <div className="min-w-0">
                             <div className="truncate font-semibold text-foreground">
-                              <span className="font-mono text-primary">{r.code}</span> · {r.title}
+                              <span className="font-mono text-muted-foreground">{r.code}</span> · {r.title}
                             </div>
                             <div className="text-[11px] text-muted-foreground">
                               Controls: {r.control_codes.join(", ") || "—"}
@@ -1641,7 +1640,7 @@ export function ControlShowPage({ id }: { id: string }) {
                 type="button"
                 size="xs"
                 variant={evTab === k ? "secondary" : "ghost"}
-                className={evTab === k ? "bg-primary-soft text-primary" : "text-muted-foreground"}
+                className={evTab === k ? "bg-muted font-semibold text-foreground" : "text-muted-foreground"}
                 onClick={() => setEvTab(k)}
               >
                 {lbl}
@@ -1686,7 +1685,7 @@ export function ControlShowPage({ id }: { id: string }) {
                         >
                           <div className="min-w-0">
                             <div className="truncate font-semibold text-foreground">
-                              <span className="font-mono text-primary">{ev.code}</span> · {ev.title}
+                              <span className="font-mono text-muted-foreground">{ev.code}</span> · {ev.title}
                             </div>
                             <div className="text-[11px] text-muted-foreground">
                               Controls: {ev.control_code || "—"} · Status: {ev.status}

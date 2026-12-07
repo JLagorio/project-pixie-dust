@@ -183,7 +183,7 @@ export function DatePicker({
             e.stopPropagation();
             onChange("");
           }}
-          className="absolute right-1.5 inline-grid h-5 w-5 place-items-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer"
+          className="absolute right-1.5 inline-grid h-5 w-5 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer"
         >
           <X className="h-3.5 w-3.5" />
         </button>
@@ -246,7 +246,7 @@ export function DatePicker({
                       btnRef.current?.focus();
                     }}
                     className={cn(
-                      "rounded-full py-1.5 text-xs font-medium transition-colors cursor-pointer",
+                      "rounded-md py-1.5 text-xs font-medium transition-colors cursor-pointer",
                       active
                         ? "bg-primary text-primary-foreground"
                         : "text-foreground hover:bg-accent",
@@ -273,7 +273,7 @@ export function DatePicker({
                       setOpen(false);
                       btnRef.current?.focus();
                     }}
-                    className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground hover:bg-primary-soft hover:text-primary cursor-pointer"
+                    className="rounded-md bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground hover:bg-muted/80 hover:text-foreground cursor-pointer"
                   >
                     {preset.label}
                   </button>

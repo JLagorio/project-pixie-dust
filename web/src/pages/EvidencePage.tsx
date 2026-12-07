@@ -385,7 +385,7 @@ export function EvidencePage({
                 <CardContent className="space-y-2 px-4">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
-                      <Plug className="h-4 w-4 shrink-0 text-primary" />
+                      <Plug className="h-4 w-4 shrink-0 text-muted-foreground" />
                       <div className="text-sm font-semibold text-foreground truncate">
                         {src.name}
                       </div>

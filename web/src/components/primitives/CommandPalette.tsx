@@ -162,8 +162,8 @@ export function CommandPalette() {
                     className={cn(
                       "flex items-center justify-between rounded-[10px] px-3 py-2 text-left text-[13px] font-medium transition-colors cursor-pointer",
                       idx === activeIdx
-                        ? "bg-primary-soft text-primary"
-                        : "text-foreground hover:bg-primary-soft hover:text-primary",
+                        ? "bg-muted text-foreground"
+                        : "text-foreground hover:bg-muted/60",
                     )}
                   >
                     <span>{item.label}</span>
@@ -193,7 +193,7 @@ export function CommandPalette() {
                   }}
                   className={cn(
                     "flex w-full items-center justify-between gap-3 rounded-[10px] px-3 py-2.5 text-left transition-colors cursor-pointer",
-                    idx === activeIdx ? "bg-primary-soft/80" : "hover:bg-primary-soft/60",
+                    idx === activeIdx ? "bg-muted" : "hover:bg-muted/60",
                   )}
                 >
                   <div className="min-w-0">

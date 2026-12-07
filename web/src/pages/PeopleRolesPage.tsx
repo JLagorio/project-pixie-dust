@@ -351,7 +351,7 @@ export function PeopleRolesPage() {
                   <TableCell className="px-4 py-0 font-medium text-foreground">{cap}</TableCell>
                   <TableCell className="px-4 py-0 font-medium text-success">{o}</TableCell>
                   <TableCell className="px-4 py-0 text-foreground">{ed}</TableCell>
-                  <TableCell className="px-4 py-0 font-medium text-primary">{sc}</TableCell>
+                  <TableCell className="px-4 py-0 font-medium text-foreground">{sc}</TableCell>
                   <TableCell className="px-4 py-0 text-muted-foreground">{vw}</TableCell>
                 </TableRow>
               ))}

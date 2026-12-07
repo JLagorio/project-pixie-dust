@@ -149,7 +149,7 @@ export function AiAgentsPage() {
                     <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-2 px-5">
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="shrink-0 whitespace-nowrap font-mono text-xs font-semibold text-primary">
+                          <span className="shrink-0 whitespace-nowrap font-mono text-xs font-medium text-muted-foreground">
                             {d.program_id} · {d.target_type.toUpperCase()} {d.target_code}
                           </span>
                           <StatusBadge label={d.status} />
@@ -250,7 +250,7 @@ export function AiAgentsPage() {
                 <Card key={ag.id} className="min-w-0 gap-3 py-5">
                   <CardHeader className="flex flex-row items-start justify-between gap-2 px-5">
                     <div className="min-w-0">
-                      <div className="font-mono text-xs font-semibold text-primary">
+                      <div className="font-mono text-xs font-medium text-muted-foreground">
                         {ag.code} · {ag.model_name}
                       </div>
                       <CardTitle className="mt-0.5 text-sm">{ag.name}</CardTitle>

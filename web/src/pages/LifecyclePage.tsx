@@ -150,10 +150,10 @@ export function LifecyclePage() {
                         }}
                         className={`min-w-[145px] flex-1 rounded-lg border px-3 py-2 text-left transition cursor-pointer ${
                           done
-                            ? "border-success/30 bg-success-soft/60 hover:border-success/60"
+                            ? "border-success/30 bg-success-soft/50 hover:border-success/60"
                             : inReview
-                              ? "border-info/30 bg-info-soft/50 hover:border-info/60"
-                              : "border-border bg-card hover:border-primary/50"
+                              ? "border-foreground/30 bg-muted/40 hover:border-foreground/50"
+                              : "border-border bg-card hover:border-foreground/25"
                         }`}
                       >
                         <div className="flex items-center justify-between gap-1 text-[10.5px] font-mono text-muted-foreground">
@@ -412,7 +412,7 @@ function GateRoleSignOffPanel({ gateId, onSigned }: { gateId: string; onSigned: 
                 className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-2 text-xs"
               >
                 <div>
-                  <span className="font-mono font-semibold text-primary">{a.rmf_role}</span> ·{" "}
+                  <span className="font-mono font-medium text-muted-foreground">{a.rmf_role}</span> ·{" "}
                   <span className="font-medium text-foreground">{a.approver}</span>
                   {a.comment && <span className="text-muted-foreground"> — {a.comment}</span>}
                 </div>

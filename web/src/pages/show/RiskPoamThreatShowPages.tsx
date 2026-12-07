@@ -833,7 +833,7 @@ export function ThreatShowPage({ id }: { id: string }) {
                           type="button"
                           variant="outline"
                           size="xs"
-                          className="border-info-border bg-primary-soft font-mono text-primary hover:bg-primary-soft/80"
+                          className="border-border bg-muted font-mono text-foreground hover:bg-muted/80"
                           onClick={() => navigate(`/controls/${encodeURIComponent(cc)}`)}
                         >
                           <ShieldAlert className="h-3 w-3" />

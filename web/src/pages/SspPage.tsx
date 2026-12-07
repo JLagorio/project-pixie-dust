@@ -242,7 +242,7 @@ export function SspPage({ embedded = false }: { embedded?: boolean }) {
                 onClick={() => setMode(m)}
                 className={`rounded-md px-2.5 py-1 transition cursor-pointer ${
                   mode === m
-                    ? "bg-info-soft font-semibold text-primary"
+                    ? "bg-muted font-semibold text-foreground"
                     : "text-muted-foreground hover:text-foreground"
                 }`}
               >
@@ -318,7 +318,7 @@ export function SspPage({ embedded = false }: { embedded?: boolean }) {
                       type="button"
                       onClick={() => selectSection(s)}
                       className={`flex w-full items-center justify-between gap-2 px-4 py-2.5 text-left text-xs transition-colors cursor-pointer ${
-                        active ? "bg-info-soft/70 font-semibold text-primary" : "hover:bg-[#f7f7f9]"
+                        active ? "bg-muted font-semibold text-foreground" : "hover:bg-[#f7f7f9]"
                       }`}
                     >
                       <span className="truncate">{s.title}</span>
@@ -434,9 +434,9 @@ export function SspPage({ embedded = false }: { embedded?: boolean }) {
                             setDrafting(false);
                           }
                         }}
-                        className="border-primary/30 bg-info-soft text-primary hover:bg-info-soft/80"
+                        className="text-foreground"
                       >
-                        <Sparkles className="h-3.5 w-3.5" />
+                        <Sparkles className="h-3.5 w-3.5 text-muted-foreground" />
                         Draft from live data
                       </Button>
                       <div className="w-36">
@@ -473,7 +473,7 @@ export function SspPage({ embedded = false }: { embedded?: boolean }) {
 
                   {/* Live Bound System Blocks by Section Key */}
                   {activeSec.section_key === "s2" && live && (
-                    <div className="rounded-lg border border-info/30 bg-info-soft/40 p-4 text-xs space-y-1.5">
+                    <div className="rounded-lg border border-border bg-muted/25 p-4 text-xs space-y-1.5">
                       <div className="font-semibold text-foreground">
                         Live Bound FIPS 199 / CNSSI 1253 Categorization
                       </div>
@@ -522,7 +522,7 @@ export function SspPage({ embedded = false }: { embedded?: boolean }) {
                         <button
                           type="button"
                           onClick={() => navigate("/boundary")}
-                          className="font-semibold text-primary hover:underline cursor-pointer"
+                          className="font-medium text-foreground hover:underline cursor-pointer"
                         >
                           Open interactive diagram →
                         </button>
@@ -530,7 +530,7 @@ export function SspPage({ embedded = false }: { embedded?: boolean }) {
                       <div className="grid gap-2 sm:grid-cols-3">
                         {live.systems.map((s) => (
                           <div key={s.id} className="rounded border border-border bg-card p-2">
-                            <div className="font-mono font-semibold text-primary">{s.code}</div>
+                            <div className="font-mono font-medium text-muted-foreground">{s.code}</div>
                             <div className="truncate font-medium text-foreground">{s.name}</div>
                             <div className="text-[11px] text-muted-foreground">
                               {s.kind} · {s.status}
@@ -644,9 +644,9 @@ export function SspPage({ embedded = false }: { embedded?: boolean }) {
                                   onClick={() =>
                                     navigate(`/controls/${encodeURIComponent(c.code)}`)
                                   }
-                                  className="font-semibold text-primary hover:underline cursor-pointer text-left"
+                                  className="font-semibold text-foreground hover:underline cursor-pointer text-left"
                                 >
-                                  <span className="font-mono mr-1.5">{c.code}</span>
+                                  <span className="font-mono mr-1.5 text-muted-foreground">{c.code}</span>
                                   {c.title}
                                 </button>
                                 <div className="flex items-center gap-1.5">
@@ -668,7 +668,7 @@ export function SspPage({ embedded = false }: { embedded?: boolean }) {
                                 </div>
                               </div>
                               {c.parameter_values && (
-                                <div className="font-mono text-[11px] text-primary">
+                                <div className="font-mono text-[11px] text-muted-foreground">
                                   ODPs: {c.parameter_values}
                                 </div>
                               )}

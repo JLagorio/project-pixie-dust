@@ -392,7 +392,7 @@ export function AuthorizationPage({ initialTab = "decision" }: { initialTab?: Au
                   <CardHeader className="px-5 pb-3">
                     <div className="flex items-center justify-between gap-2">
                       <CardTitle className="text-sm">Authorization Readiness</CardTitle>
-                      <span className="num text-sm font-bold text-primary">
+                      <span className="num text-sm font-bold text-foreground">
                         {bundle.package.readiness_pct}%
                       </span>
                     </div>
@@ -571,7 +571,7 @@ export function AuthorizationPage({ initialTab = "decision" }: { initialTab?: Au
                             >
                               <div className="min-w-0">
                                 <div className="flex flex-wrap items-center gap-1.5">
-                                  <span className="font-mono font-semibold text-primary">
+                                  <span className="font-mono font-medium text-muted-foreground">
                                     {c.code}
                                   </span>
                                   {c.poam_code && (
@@ -686,7 +686,7 @@ export function AuthorizationPage({ initialTab = "decision" }: { initialTab?: Au
                           <div key={d.id} className="py-2.5 text-xs space-y-1">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <div className="flex items-center gap-2">
-                                <span className="font-mono font-semibold text-primary">
+                                <span className="font-mono font-medium text-muted-foreground">
                                   {d.decision_type}
                                 </span>
                                 <span className="font-medium text-foreground">
@@ -753,7 +753,7 @@ export function AuthorizationPage({ initialTab = "decision" }: { initialTab?: Au
                   <div className="flex items-center justify-between gap-2">
                     <Badge
                       variant="secondary"
-                      className="bg-info-soft text-primary font-mono text-[10.5px]"
+                      className="bg-muted text-muted-foreground font-mono text-[10.5px]"
                     >
                       {art.badge}
                     </Badge>
@@ -767,7 +767,7 @@ export function AuthorizationPage({ initialTab = "decision" }: { initialTab?: Au
           </div>
           <Card className="py-3">
             <CardContent className="flex items-center gap-2 px-4 text-xs text-muted-foreground">
-              <Lock className="h-4 w-4 text-primary" />
+              <Lock className="h-4 w-4 text-muted-foreground" />
               Controlled external access for AO Boards, Independent SCAs, and Partner Program
               Offices.
             </CardContent>

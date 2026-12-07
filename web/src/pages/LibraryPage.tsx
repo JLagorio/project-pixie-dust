@@ -263,7 +263,7 @@ export function LibraryPage({ initialTab = "frameworks" }: { initialTab?: LibTab
             e.stopPropagation();
             void handleApplyFramework(f);
           }}
-          className="text-primary hover:bg-primary-soft hover:text-primary"
+          className="text-foreground hover:bg-muted"
         >
           Apply to {activeProgram?.program.code || "program"}
         </Button>
@@ -481,7 +481,7 @@ export function LibraryPage({ initialTab = "frameworks" }: { initialTab?: LibTab
                   <Card key={rep.id} className="min-w-0 gap-3 py-5">
                     <CardHeader className="flex flex-row items-start justify-between gap-2 px-5">
                       <div className="min-w-0">
-                        <div className="font-mono text-xs font-semibold text-primary">{rep.code}</div>
+                        <div className="font-mono text-xs font-medium text-muted-foreground">{rep.code}</div>
                         <CardTitle className="mt-0.5 text-sm">{rep.title}</CardTitle>
                       </div>
                       <StatusBadge label={rep.format} />

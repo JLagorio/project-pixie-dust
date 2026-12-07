@@ -147,14 +147,14 @@ export function WizardStepStart({
               onClick={() => applyStartSelection(opt.id)}
               className={`grid grid-cols-[40px_minmax(0,1fr)_18px] items-start gap-x-3 gap-y-1 rounded-xl border p-4 text-left transition cursor-pointer ${
                 selected
-                  ? "border-primary bg-primary-soft/50 ring-1 ring-primary"
-                  : "border-border bg-card hover:border-primary/40"
+                  ? "border-foreground/35 bg-muted/40 ring-1 ring-foreground/20"
+                  : "border-border bg-card hover:border-foreground/25"
               }`}
             >
               <span
                 className={`row-span-2 grid h-10 w-10 place-items-center rounded-[10px] ${
                   selected
-                    ? "bg-primary-soft text-primary"
+                    ? "bg-foreground text-background"
                     : "bg-muted text-muted-foreground ring-1 ring-inset ring-border"
                 }`}
               >
@@ -163,7 +163,7 @@ export function WizardStepStart({
               <span className="flex flex-wrap items-center gap-2">
                 <span className="text-[14.5px] font-semibold text-foreground">{opt.title}</span>
                 {"badge" in opt && opt.badge && (
-                  <Badge variant="secondary" className="bg-primary-soft text-[11px] text-primary">
+                  <Badge variant="secondary" className="bg-muted text-[11px] text-muted-foreground">
                     {opt.badge}
                   </Badge>
                 )}
@@ -211,8 +211,8 @@ export function WizardStepStart({
                         }}
                         className={`flex w-full items-center gap-3 rounded-xl border px-4 py-3 text-left transition cursor-pointer ${
                           checked
-                            ? "border-primary bg-primary-soft/50 ring-1 ring-primary"
-                            : "border-border bg-card hover:border-primary/40"
+                            ? "border-foreground/35 bg-muted/40 ring-1 ring-foreground/20"
+                            : "border-border bg-card hover:border-foreground/25"
                         }`}
                       >
                         <span
@@ -265,8 +265,8 @@ export function WizardStepStart({
                           }
                           className={`flex w-full items-center gap-3 rounded-xl border px-4 py-3 text-left transition cursor-pointer ${
                             checked
-                              ? "border-primary bg-primary-soft/50 ring-1 ring-primary"
-                              : "border-border bg-card hover:border-primary/40"
+                              ? "border-foreground/35 bg-muted/40 ring-1 ring-foreground/20"
+                              : "border-border bg-card hover:border-foreground/25"
                           }`}
                         >
                           <span
@@ -335,7 +335,7 @@ export function WizardStepStart({
               <CardContent className="space-y-3 px-4">
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3">
-                    <Upload className="h-4.5 w-4.5 text-primary" />
+                    <Upload className="h-4.5 w-4.5 text-muted-foreground" />
                     <div>
                       <div className="text-[13.5px] font-semibold text-foreground">
                         {importedMeta.name}
@@ -381,7 +381,7 @@ export function WizardStepStart({
             <button
               type="button"
               onClick={() => itcscInputRef.current?.click()}
-              className="flex w-full flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-input bg-card px-6 py-8 text-center transition hover:border-primary hover:bg-primary-soft/40 cursor-pointer"
+              className="flex w-full flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-input bg-card px-6 py-8 text-center transition hover:border-foreground/30 hover:bg-muted/30 cursor-pointer"
             >
               <Upload className="h-5 w-5 text-muted-foreground" />
               <span className="text-[14px] font-semibold text-foreground">
@@ -432,7 +432,7 @@ export function WizardStepStart({
             <Card className="py-4 gap-0">
               <CardContent className="flex items-center justify-between gap-3 px-4">
                 <div className="flex items-center gap-3">
-                  <Upload className="h-4.5 w-4.5 text-primary" />
+                  <Upload className="h-4.5 w-4.5 text-muted-foreground" />
                   <div>
                     <div className="text-[13.5px] font-semibold text-foreground">
                       {importedMeta.name}
@@ -451,7 +451,7 @@ export function WizardStepStart({
             <button
               type="button"
               onClick={() => sspInputRef.current?.click()}
-              className="flex w-full flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-input bg-card px-6 py-8 text-center transition hover:border-primary hover:bg-primary-soft/40 cursor-pointer"
+              className="flex w-full flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-input bg-card px-6 py-8 text-center transition hover:border-foreground/30 hover:bg-muted/30 cursor-pointer"
             >
               <Upload className="h-5 w-5 text-muted-foreground" />
               <span className="text-[14px] font-semibold text-foreground">
@@ -546,7 +546,7 @@ export function WizardStepDetails({
           Name
           <span className="text-[11.5px] font-normal text-muted-foreground">Required</span>
           {isItcsc && name === DEMO_ITCSC.name && (
-            <Badge variant="secondary" className="rounded bg-primary-soft text-[11px] text-primary">
+            <Badge variant="secondary" className="rounded bg-muted text-[11px] text-muted-foreground">
               From the ITCSC §1
             </Badge>
           )}
@@ -600,7 +600,7 @@ export function WizardStepDetails({
           Mission
           <span className="text-[11.5px] font-normal text-muted-foreground">Required</span>
           {isItcsc && mission === DEMO_ITCSC.mission && (
-            <Badge variant="secondary" className="rounded bg-primary-soft text-[11px] text-primary">
+            <Badge variant="secondary" className="rounded bg-muted text-[11px] text-muted-foreground">
               From the ITCSC §2
             </Badge>
           )}
@@ -886,7 +886,7 @@ export function WizardStepSystems({
                       className={`flex flex-wrap items-center justify-between gap-2 rounded-lg px-3 py-2 text-[12.5px] ${
                         matchesSug
                           ? "border border-success-border bg-success-soft text-success"
-                          : "border border-info-border bg-primary-soft text-primary"
+                          : "border border-border bg-muted/40 text-foreground"
                       }`}
                     >
                       <span className="flex items-center gap-2">
@@ -964,7 +964,7 @@ export function WizardStepSystems({
                         });
                       }}
                     >
-                      <Sparkles className="h-3.5 w-3.5 text-primary" />
+                      <Sparkles className="h-3.5 w-3.5 text-muted-foreground" />
                       Draft with Assist
                     </Button>
                   </div>
@@ -976,7 +976,7 @@ export function WizardStepSystems({
                     rows={3}
                     value={sys.rationale}
                     onChange={(e) => updateSys({ rationale: e.target.value, aiDrafted: false })}
-                    className={sys.aiDrafted ? "border-primary bg-primary-soft/40" : undefined}
+                    className={sys.aiDrafted ? "border-foreground/30 bg-muted/30" : undefined}
                   />
                 </div>
               </div>
@@ -1006,7 +1006,7 @@ export function WizardStepSystems({
                       size="xs"
                       onClick={() => onOpenLibModal(sysIdx)}
                     >
-                      <Layers className="h-3.5 w-3.5 text-primary" />
+                      <Layers className="h-3.5 w-3.5 text-muted-foreground" />
                       Add from library
                     </Button>
                   </div>
@@ -1078,7 +1078,7 @@ export function WizardStepSystems({
                             {el.library_pin && (
                               <Badge
                                 variant="secondary"
-                                className="bg-primary-soft text-[11px] text-primary"
+                                className="bg-muted text-[11px] text-muted-foreground"
                               >
                                 Library · v{el.library_pin_version || 1}
                               </Badge>
@@ -1226,7 +1226,7 @@ export function WizardStepSystems({
       <button
         type="button"
         onClick={onAddBlankSystem}
-        className="inline-flex items-center gap-2 rounded-xl border border-dashed border-input px-4 py-3 text-[13.5px] font-medium text-foreground hover:border-primary hover:bg-primary-soft/40 cursor-pointer"
+        className="inline-flex items-center gap-2 rounded-xl border border-dashed border-input px-4 py-3 text-[13.5px] font-medium text-foreground hover:border-foreground/30 hover:bg-muted/30 cursor-pointer"
       >
         <Plus className="h-4 w-4 text-muted-foreground" />
         Add another system
@@ -1310,7 +1310,7 @@ export function WizardStepBaseline({
         <CardContent className="space-y-3 px-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex items-start gap-2.5">
-              <Sparkles className="mt-0.5 h-4.5 w-4.5 shrink-0 text-primary" />
+              <Sparkles className="mt-0.5 h-4.5 w-4.5 shrink-0 text-muted-foreground" />
               <div>
                 <div className="text-[14px] font-semibold text-foreground">
                   Suggested: {suggestion.label} baseline ·{" "}
@@ -1363,8 +1363,8 @@ export function WizardStepBaseline({
                         onClick={() => setOverrideBase(bp.id)}
                         className={`flex items-center gap-2.5 rounded-xl border p-3 text-left cursor-pointer ${
                           checked
-                            ? "border-primary bg-primary-soft/50 ring-1 ring-primary"
-                            : "border-border hover:border-primary/40"
+                            ? "border-foreground/35 bg-muted/40 ring-1 ring-foreground/20"
+                            : "border-border hover:border-foreground/25"
                         }`}
                       >
                         <span
@@ -1570,7 +1570,7 @@ export function WizardStepBaseline({
                       variant="secondary"
                       className={
                         t.act === "add"
-                          ? "bg-primary-soft text-primary"
+                          ? "bg-muted text-foreground"
                           : "bg-warning-soft text-warning"
                       }
                     >

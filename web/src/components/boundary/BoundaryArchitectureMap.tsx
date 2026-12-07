@@ -187,7 +187,6 @@ export function BoundaryArchitectureMap({
             <Button
               type="button"
               size="sm"
-              className="rounded-full"
               disabled={approving}
               onClick={handleApprove}
             >
@@ -227,7 +226,7 @@ export function BoundaryArchitectureMap({
                     <span className="truncate font-semibold text-foreground">
                       {ic.code} · {ic.partner_system}
                     </span>
-                    <ArrowRight className="h-3 w-3 shrink-0 text-primary" />
+                    <ArrowRight className="h-3 w-3 shrink-0 text-muted-foreground" />
                   </div>
                   <p className="truncate text-[11.5px] text-muted-foreground">
                     {ic.classification} · Owner: {ic.owner || "Unassigned"}
@@ -298,14 +297,14 @@ export function BoundaryArchitectureMap({
                 return (
                   <div
                     key={sys.id}
-                    className="flex flex-col justify-between rounded-xl border border-border bg-card p-3.5 shadow-[0_1px_2px_rgba(16,24,40,0.04)] transition-colors hover:border-info-border"
+                    className="flex flex-col justify-between rounded-xl border border-border bg-card p-3.5 shadow-[0_1px_2px_rgba(16,24,40,0.04)] transition-colors hover:border-foreground/25"
                   >
                     <div>
                       <div className="flex flex-wrap items-start justify-between gap-2">
                         <button
                           type="button"
                           onClick={() => onSelectSystem?.(sys.id)}
-                          className="text-left hover:text-primary"
+                          className="text-left hover:underline cursor-pointer"
                         >
                           <div className="flex items-center gap-1.5">
                             <Layers className="h-3.5 w-3.5 text-muted-foreground" />
@@ -322,7 +321,7 @@ export function BoundaryArchitectureMap({
 
                       <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                         {rollup?.product_code && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[10.5px] font-medium text-muted-foreground">
+                          <span className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-0.5 text-[10.5px] font-medium text-muted-foreground">
                             <Box className="h-2.5 w-2.5" />
                             {rollup.product_code}
                           </span>
@@ -330,7 +329,7 @@ export function BoundaryArchitectureMap({
                         {(rollup?.active_assessments ?? []).slice(0, 1).map((aTitle) => (
                           <span
                             key={aTitle}
-                            className="max-w-[180px] truncate rounded-full bg-muted px-2 py-0.5 text-[10.5px] text-muted-foreground"
+                            className="max-w-[180px] truncate rounded-md bg-muted px-2 py-0.5 text-[10.5px] text-muted-foreground"
                             title={aTitle}
                           >
                             {aTitle}

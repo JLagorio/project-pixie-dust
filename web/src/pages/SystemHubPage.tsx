@@ -25,6 +25,7 @@ import { Dialog } from "../components/primitives/Dialog";
 import { EditableProse, EditableSelect } from "../components/primitives/Editable";
 import { LineTabs } from "../components/primitives/LineTabs";
 import { PreviewTarget, RecordPreviewDrawer } from "../components/primitives/RecordPreviewDrawer";
+import { RowActionsMenu } from "../components/primitives/RowActionsMenu";
 import { Select } from "../components/primitives/Select";
 import { StatusBadge } from "../components/primitives/StatusBadge";
 import { DonutSummaryCard, ProgressSummaryCard } from "../components/primitives/Visualizations";
@@ -172,7 +173,7 @@ export function SystemHubPage({ initialTab = "decomposition" }: { initialTab?: S
       key: "code",
       header: "Code",
       sortValue: (s) => s.code,
-      render: (s) => <span className="font-mono text-xs font-semibold text-primary">{s.code}</span>,
+      render: (s) => <span className="font-mono text-xs font-medium text-muted-foreground">{s.code}</span>,
     },
     {
       key: "name",
@@ -556,23 +557,22 @@ export function SystemHubPage({ initialTab = "decomposition" }: { initialTab?: S
     },
     {
       key: "act",
-      header: "Actions",
+      header: "",
       align: "right",
       nowrap: true,
       render: (a) => (
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-xs"
-          onClick={(e) => {
-            e.stopPropagation();
-            setDeleteTarget({ kind: "asset", id: a.id, label: `${a.code} (${a.name})` });
-          }}
-          aria-label={`Remove ${a.code}`}
-          className="text-muted-foreground hover:bg-danger-soft hover:text-danger"
-        >
-          <Trash2 className="h-3.5 w-3.5" />
-        </Button>
+        <RowActionsMenu
+          ariaLabel={`Actions for ${a.name}`}
+          items={[
+            {
+              label: "Remove asset",
+              icon: <Trash2 className="h-3.5 w-3.5" />,
+              danger: true,
+              onClick: () =>
+                setDeleteTarget({ kind: "asset", id: a.id, label: `${a.code} (${a.name})` }),
+            },
+          ]}
+        />
       ),
     },
   ];
@@ -623,38 +623,31 @@ export function SystemHubPage({ initialTab = "decomposition" }: { initialTab?: S
     },
     {
       key: "act",
-      header: "Actions",
+      header: "",
       align: "right",
       nowrap: true,
       render: (i) => (
-        <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            onClick={() => openEditInterconnection(i)}
-            aria-label={`Edit ${i.partner_system}`}
-            className="text-muted-foreground hover:text-foreground"
-          >
-            <Pencil className="h-3.5 w-3.5" />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            onClick={() =>
-              setDeleteTarget({
-                kind: "interconnection",
-                id: i.id,
-                label: `${i.code} (${i.partner_system})`,
-              })
-            }
-            aria-label={`Delete ${i.partner_system}`}
-            className="text-muted-foreground hover:bg-danger-soft hover:text-danger"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-          </Button>
-        </div>
+        <RowActionsMenu
+          ariaLabel={`Actions for ${i.partner_system}`}
+          items={[
+            {
+              label: "Edit",
+              icon: <Pencil className="h-3.5 w-3.5" />,
+              onClick: () => openEditInterconnection(i),
+            },
+            {
+              label: "Delete",
+              icon: <Trash2 className="h-3.5 w-3.5" />,
+              danger: true,
+              onClick: () =>
+                setDeleteTarget({
+                  kind: "interconnection",
+                  id: i.id,
+                  label: `${i.code} (${i.partner_system})`,
+                }),
+            },
+          ]}
+        />
       ),
     },
   ];
@@ -718,38 +711,31 @@ export function SystemHubPage({ initialTab = "decomposition" }: { initialTab?: S
     },
     {
       key: "act",
-      header: "Actions",
+      header: "",
       align: "right",
       nowrap: true,
       render: (p) => (
-        <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            onClick={() => openEditPpsm(p)}
-            aria-label={`Edit port ${p.port}`}
-            className="text-muted-foreground hover:text-foreground"
-          >
-            <Pencil className="h-3.5 w-3.5" />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            onClick={() =>
-              setDeleteTarget({
-                kind: "ppsm",
-                id: p.id,
-                label: `PPSM ${p.protocol}/${p.port}`,
-              })
-            }
-            aria-label={`Delete port ${p.port}`}
-            className="text-muted-foreground hover:bg-danger-soft hover:text-danger"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-          </Button>
-        </div>
+        <RowActionsMenu
+          ariaLabel={`Actions for port ${p.port}`}
+          items={[
+            {
+              label: "Edit",
+              icon: <Pencil className="h-3.5 w-3.5" />,
+              onClick: () => openEditPpsm(p),
+            },
+            {
+              label: "Delete",
+              icon: <Trash2 className="h-3.5 w-3.5" />,
+              danger: true,
+              onClick: () =>
+                setDeleteTarget({
+                  kind: "ppsm",
+                  id: p.id,
+                  label: `PPSM ${p.protocol}/${p.port}`,
+                }),
+            },
+          ]}
+        />
       ),
     },
   ];
@@ -986,7 +972,6 @@ export function SystemHubPage({ initialTab = "decomposition" }: { initialTab?: S
                 type="button"
                 variant="outline"
                 size="xs"
-                className="rounded-full"
                 onClick={() => switchTab("decomposition")}
               >
                 Open 4-tier SBOM explorer →
@@ -1004,7 +989,7 @@ export function SystemHubPage({ initialTab = "decomposition" }: { initialTab?: S
                   header: "Code",
                   sortValue: (sw) => sw.code,
                   render: (sw) => (
-                    <span className="font-mono text-xs font-semibold text-primary">{sw.code}</span>
+                    <span className="font-mono text-xs font-medium text-muted-foreground">{sw.code}</span>
                   ),
                 },
                 {
@@ -1070,7 +1055,7 @@ export function SystemHubPage({ initialTab = "decomposition" }: { initialTab?: S
                       href={api.softwareSbomDownloadUrl(sw.id)}
                       download={`${sw.code}-sbom.cdx.json`}
                       onClick={(e) => e.stopPropagation()}
-                      className="inline-flex h-6 items-center gap-1 rounded-full border border-border bg-card px-2.5 text-[11px] font-medium text-foreground hover:border-info-border hover:bg-primary-soft hover:text-primary"
+                      className="inline-flex h-7 items-center gap-1 rounded-lg border border-border bg-card px-2.5 text-[11px] font-medium text-foreground hover:bg-muted/60"
                     >
                       <Download className="h-3 w-3" />
                       .cdx.json
@@ -1167,7 +1152,7 @@ export function SystemHubPage({ initialTab = "decomposition" }: { initialTab?: S
                 <CardContent className="space-y-3 px-5">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <div className="whitespace-nowrap text-xs font-semibold text-primary">
+                      <div className="whitespace-nowrap font-mono text-xs font-medium text-muted-foreground">
                         {prv.code}
                       </div>
                       <div className="truncate text-sm font-semibold text-foreground">
@@ -1267,8 +1252,8 @@ export function SystemHubPage({ initialTab = "decomposition" }: { initialTab?: S
                   }}
                   className={`rounded-lg border px-3 py-2 text-left text-xs font-medium cursor-pointer ${
                     pullKind === k
-                      ? "border-primary bg-info-soft text-primary"
-                      : "border-border bg-card text-muted-foreground hover:bg-muted"
+                      ? "border-foreground/30 bg-muted font-semibold text-foreground"
+                      : "border-border bg-card text-muted-foreground hover:bg-muted/60"
                   }`}
                 >
                   {k === "product" ? "Assessed product" : "Reusable component"}

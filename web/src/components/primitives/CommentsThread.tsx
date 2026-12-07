@@ -78,7 +78,7 @@ export function CommentsThread({ entityType, entityId }: { entityType: string; e
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex min-w-0 items-center gap-2">
                     <Avatar size="sm" className="h-6 w-6">
-                      <AvatarFallback className="bg-primary text-[10px] font-semibold text-primary-foreground">
+                      <AvatarFallback className="bg-muted text-[10px] font-semibold text-foreground">
                         {initials}
                       </AvatarFallback>
                     </Avatar>

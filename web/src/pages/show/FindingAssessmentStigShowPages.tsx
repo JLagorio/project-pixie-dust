@@ -591,7 +591,7 @@ function AssessmentWorkspacePanel({
                   <button
                     type="button"
                     onClick={() => navigate(`/controls/${encodeURIComponent(pc.control_code)}`)}
-                    className="rounded bg-primary-soft px-1.5 py-0.5 font-mono text-[11.5px] font-semibold text-primary hover:underline cursor-pointer"
+                    className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11.5px] font-medium text-foreground hover:underline cursor-pointer"
                   >
                     {pc.control_code}
                   </button>
@@ -814,7 +814,7 @@ export function StigShowPage({ id }: { id: string }) {
                   <button
                     type="button"
                     onClick={() => navigate(`/controls/${encodeURIComponent(rule.control_code)}`)}
-                    className="font-mono text-primary hover:underline cursor-pointer"
+                    className="font-mono text-foreground hover:underline cursor-pointer"
                   >
                     {rule.control_code}
                   </button>

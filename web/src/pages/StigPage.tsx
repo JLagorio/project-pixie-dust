@@ -230,7 +230,7 @@ export function StigPage() {
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-semibold text-foreground truncate">{chk.title}</span>
-                      <span className="font-mono text-[11px] font-medium text-primary">
+                      <span className="font-mono text-[11px] font-medium text-muted-foreground">
                         {chk.asset_code}
                       </span>
                     </div>

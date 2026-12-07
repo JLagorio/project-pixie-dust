@@ -808,14 +808,14 @@ export function SctmWorkbookPage() {
                 <button
                   type="button"
                   onClick={() => navigate("/controls")}
-                  className="inline-flex items-center gap-1 rounded-lg px-3 py-1 text-xs font-medium text-muted-foreground hover:text-foreground cursor-pointer"
+                  className="inline-flex items-center gap-1 rounded-md px-3 py-1 text-xs font-medium text-muted-foreground hover:text-foreground cursor-pointer"
                 >
                   <List className="h-3.5 w-3.5" />
                   List
                 </button>
                 <button
                   type="button"
-                  className="inline-flex items-center gap-1 rounded-md bg-info-soft px-3 py-1 text-xs font-semibold text-primary"
+                  className="inline-flex items-center gap-1 rounded-md bg-muted px-3 py-1 text-xs font-semibold text-foreground"
                 >
                   <Table2 className="h-3.5 w-3.5" />
                   Workbook
@@ -953,7 +953,7 @@ export function SctmWorkbookPage() {
                 <button
                   type="button"
                   onClick={() => jumpFind(1)}
-                  className="text-[11px] font-medium text-primary px-1 cursor-pointer"
+                  className="text-[11px] font-medium text-foreground hover:underline px-1 cursor-pointer"
                 >
                   Next
                 </button>
@@ -992,7 +992,7 @@ export function SctmWorkbookPage() {
                     >
                       <span className="truncate">
                         {col.label}
-                        {col.editable && <span className="ml-1 text-primary">•</span>}
+                        {col.editable && <span className="ml-1 text-muted-foreground">•</span>}
                       </span>
                       <button
                         type="button"
@@ -1001,7 +1001,7 @@ export function SctmWorkbookPage() {
                         }
                         title={`Filter ${col.label}`}
                         className={`rounded p-0.5 hover:bg-background cursor-pointer ${
-                          hasFilter ? "text-primary" : "text-muted-foreground"
+                          hasFilter ? "text-foreground" : "text-muted-foreground"
                         }`}
                       >
                         <Filter className="h-3 w-3" />
@@ -1035,7 +1035,7 @@ export function SctmWorkbookPage() {
                       <div
                         key={row.rowId}
                         style={{ height: ROW_HEIGHT }}
-                        className="flex border-b border-border bg-card hover:bg-info-soft/30"
+                        className="flex border-b border-border bg-card hover:bg-muted/30"
                       >
                         <div className="w-[46px] shrink-0 border-r border-border bg-muted/40 px-2 flex items-center justify-center font-mono text-[11px] text-muted-foreground">
                           {ri + 2}
@@ -1048,7 +1048,7 @@ export function SctmWorkbookPage() {
                                 setPreviewTarget({ kind: row.previewKind!, id: row.previewId! })
                               }
                               title="Inspect record"
-                              className="inline-grid h-6 w-6 place-items-center rounded text-muted-foreground hover:bg-info-soft hover:text-primary cursor-pointer"
+                              className="inline-grid h-6 w-6 place-items-center rounded text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
                             >
                               <Eye className="h-3.5 w-3.5" />
                             </button>
@@ -1089,9 +1089,9 @@ export function SctmWorkbookPage() {
                               }}
                               className={`relative shrink-0 border-r border-border px-2 flex items-center text-[12px] overflow-hidden ${
                                 isCursor
-                                  ? "ring-2 ring-inset ring-primary bg-info-soft/40"
+                                  ? "ring-2 ring-inset ring-primary bg-primary-soft/20"
                                   : inRange
-                                    ? "bg-info-soft/60"
+                                    ? "bg-muted/60"
                                     : isStaged
                                       ? "bg-warning-soft/70"
                                       : ""
@@ -1212,7 +1212,7 @@ export function SctmWorkbookPage() {
                     }}
                     className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs transition cursor-pointer ${
                       active
-                        ? "bg-card font-semibold text-primary shadow-xs"
+                        ? "bg-card font-semibold text-foreground shadow-xs"
                         : "font-medium text-muted-foreground hover:bg-card/60"
                     }`}
                   >

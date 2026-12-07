@@ -139,22 +139,22 @@ export function Select({
   const btnClasses =
     variant === "filter"
       ? cn(
-          "inline-flex max-w-full h-8 items-center gap-1.5 rounded-full border px-3 text-[13px] font-medium transition-colors cursor-pointer whitespace-nowrap",
+          "inline-flex max-w-full h-8 items-center gap-1.5 rounded-lg border px-3 text-[13px] font-medium transition-colors cursor-pointer whitespace-nowrap",
           isFilterActive
-            ? "border-info-border bg-primary-soft text-primary hover:bg-primary-soft/80 pr-7"
-            : "border-border bg-background text-[#474e5c] hover:border-info-border hover:bg-primary-soft/35 hover:text-primary",
+            ? "border-foreground/25 bg-muted/70 text-foreground hover:bg-muted pr-7"
+            : "border-border bg-card text-foreground hover:bg-muted/50",
         )
       : variant === "compact"
         ? cn(
-            isFullWidth ? "flex w-full rounded-xl" : "inline-flex rounded-full",
-            "max-w-full h-8 items-center justify-between gap-2 border border-border bg-background px-3 text-xs font-medium text-foreground hover:border-info-border/80 hover:bg-accent cursor-pointer whitespace-nowrap",
+            isFullWidth ? "flex w-full rounded-lg" : "inline-flex rounded-lg",
+            "max-w-full h-8 items-center justify-between gap-2 border border-border bg-background px-3 text-xs font-medium text-foreground hover:border-foreground/25 hover:bg-accent cursor-pointer whitespace-nowrap",
           )
         : variant === "inline"
           ? cn(
               isFullWidth ? "flex w-full" : "inline-flex",
               "max-w-full min-h-[28px] items-center justify-between gap-1.5 rounded-md border border-transparent bg-transparent px-1.5 py-0.5 text-[13px] font-medium text-foreground transition-colors hover:border-border hover:bg-accent focus:border-ring focus:bg-background focus:outline-none cursor-pointer",
             )
-          : "flex h-9 w-full max-w-full items-center justify-between gap-2 rounded-xl border border-input bg-background px-3 py-2 text-sm text-foreground hover:border-info-border/80 hover:bg-accent/50 focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring/20 cursor-pointer";
+          : "flex h-9 w-full max-w-full items-center justify-between gap-2 rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground hover:border-foreground/25 hover:bg-accent/50 focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring/20 cursor-pointer";
 
   return (
     <div
@@ -194,8 +194,8 @@ export function Select({
           {variant === "filter" ? (
             isFilterActive ? (
               <>
-                <span className="text-primary">{label || placeholder}:</span>{" "}
-                <span className="font-semibold">{selected?.label || value}</span>
+                <span className="text-muted-foreground">{label || placeholder}:</span>{" "}
+                <span className="font-semibold text-foreground">{selected?.label || value}</span>
               </>
             ) : (
               label || placeholder
@@ -220,7 +220,7 @@ export function Select({
             onChange("");
             setOpen(false);
           }}
-          className="absolute right-1.5 inline-grid h-5 w-5 place-items-center rounded-full text-primary hover:bg-info-border/50 cursor-pointer"
+          className="absolute right-1.5 inline-grid h-5 w-5 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
         >
           <X className="h-3 w-3" />
         </button>
@@ -289,9 +289,9 @@ export function Select({
                           btnRef.current?.focus();
                         }}
                         className={cn(
-                          "flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm transition-colors cursor-pointer",
+                          "flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-sm transition-colors cursor-pointer",
                           isSel
-                            ? "bg-primary-soft font-medium text-primary"
+                            ? "bg-muted font-medium text-foreground"
                             : isActive
                               ? "bg-accent text-accent-foreground"
                               : "text-popover-foreground hover:bg-accent",

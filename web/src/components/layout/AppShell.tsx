@@ -267,7 +267,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <button
             type="button"
             onClick={() => navigate("/home")}
-            className="mb-1.5 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-medium text-muted-foreground transition hover:bg-accent hover:text-primary cursor-pointer"
+            className="mb-1.5 inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[12px] font-medium text-muted-foreground transition hover:bg-muted hover:text-foreground cursor-pointer"
           >
             <ChevronLeft className="h-3.5 w-3.5" />
             <span>Workspace</span>
@@ -314,17 +314,17 @@ export function AppShell({ children }: { children: ReactNode }) {
                     type="button"
                     onClick={() => navigate(item.route)}
                     className={cn(
-                      "flex h-9 w-full items-center justify-between gap-2 rounded-xl px-3 text-left text-[13.5px] transition cursor-pointer",
+                      "flex h-9 w-full items-center justify-between gap-2 rounded-lg px-3 text-left text-[13.5px] transition cursor-pointer",
                       active
-                        ? "bg-sidebar-accent font-semibold text-sidebar-accent-foreground"
-                        : "font-normal text-[#474e5c] hover:bg-accent hover:text-foreground",
+                        ? "bg-muted font-semibold text-foreground"
+                        : "font-normal text-[#474e5c] hover:bg-muted/60 hover:text-foreground",
                     )}
                   >
                     <span className="flex min-w-0 items-center gap-2.5">
                       <Icon
                         className={cn(
                           "h-4 w-4 shrink-0",
-                          active ? "text-sidebar-accent-foreground" : "text-[#666d7c]",
+                          active ? "text-foreground" : "text-[#666d7c]",
                         )}
                       />
                       <span className="truncate whitespace-nowrap">{item.label}</span>
@@ -333,7 +333,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                       <span
                         className={cn(
                           "num shrink-0 whitespace-nowrap text-[12px] font-medium",
-                          active ? "text-sidebar-accent-foreground" : "text-muted-foreground",
+                          active ? "text-foreground" : "text-muted-foreground",
                         )}
                       >
                         {item.badge}
@@ -393,13 +393,13 @@ export function AppShell({ children }: { children: ReactNode }) {
         <button
           type="button"
           onClick={() => setSearchOpen(true)}
-          className="hidden h-9 w-full max-w-[520px] items-center justify-between gap-2 rounded-full border border-input bg-background px-4 text-[13px] text-muted-foreground transition hover:border-info-border hover:bg-primary-soft/20 cursor-pointer sm:flex"
+          className="hidden h-9 w-full max-w-[520px] items-center justify-between gap-2 rounded-lg border border-border bg-muted/35 px-3.5 text-[13px] text-muted-foreground transition hover:border-foreground/20 hover:bg-muted/60 cursor-pointer sm:flex"
         >
           <span className="flex min-w-0 items-center gap-2">
             <Search className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
             <span className="truncate">Search programs, controls, evidence, findings…</span>
           </span>
-          <kbd className="shrink-0 whitespace-nowrap rounded-full bg-secondary px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+          <kbd className="shrink-0 whitespace-nowrap rounded-md border border-border/70 bg-background px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
             ⌘K
           </kbd>
         </button>
@@ -424,7 +424,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             onClick={() => navigate("/review-queue")}
             aria-label="Review queue"
             title="Review queue"
-            className="relative h-8 w-8 shrink-0 rounded-full border-border text-muted-foreground hover:border-info-border hover:text-primary"
+            className="relative h-8 w-8 shrink-0 rounded-lg border-border text-muted-foreground hover:text-foreground"
           >
             <Inbox className="h-4 w-4" />
             {reviewCount > 0 && (
@@ -438,9 +438,9 @@ export function AppShell({ children }: { children: ReactNode }) {
               aria-haspopup="menu"
               aria-expanded={userMenuOpen}
               onClick={() => setUserMenuOpen((v) => !v)}
-              className="flex h-8 items-center gap-2 whitespace-nowrap rounded-full border border-border bg-background pr-2.5 pl-1.5 text-[12.5px] font-medium text-foreground transition hover:border-info-border hover:bg-primary-soft/30 cursor-pointer"
+              className="flex h-8 items-center gap-2 whitespace-nowrap rounded-lg border border-border bg-card pr-2.5 pl-1.5 text-[12.5px] font-medium text-foreground transition hover:bg-muted/60 cursor-pointer"
             >
-              <span className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full bg-primary-soft text-[11px] font-bold text-primary">
+              <span className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-md bg-muted text-[11px] font-semibold text-foreground">
                 {initials || "PD"}
               </span>
               <span className="hidden max-w-[130px] truncate md:inline">{actor}</span>
@@ -462,7 +462,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                     setUserMenuOpen(false);
                     setSwitchUserOpen(true);
                   }}
-                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[13px] font-medium text-popover-foreground hover:bg-primary-soft hover:text-primary cursor-pointer"
+                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[13px] font-medium text-popover-foreground hover:bg-muted cursor-pointer"
                 >
                   <Users className="h-4 w-4 shrink-0" />
                   <span>Switch user…</span>
@@ -474,7 +474,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                     setUserMenuOpen(false);
                     navigate("/my-work");
                   }}
-                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[13px] font-medium text-popover-foreground hover:bg-primary-soft hover:text-primary cursor-pointer"
+                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[13px] font-medium text-popover-foreground hover:bg-muted cursor-pointer"
                 >
                   <ListChecks className="h-4 w-4 shrink-0" />
                   <span>My work</span>
@@ -486,7 +486,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                     setUserMenuOpen(false);
                     navigate("/settings/deadlines");
                   }}
-                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[13px] font-medium text-popover-foreground hover:bg-primary-soft hover:text-primary cursor-pointer"
+                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[13px] font-medium text-popover-foreground hover:bg-muted cursor-pointer"
                 >
                   <Settings className="h-4 w-4 shrink-0" />
                   <span>Workspace settings</span>
@@ -562,7 +562,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 className={cn(
                   "flex w-full items-center justify-between gap-3 rounded-[10px] border px-3.5 py-2.5 text-left transition cursor-pointer",
                   active
-                    ? "border-primary bg-primary-soft"
+                    ? "border-foreground/30 bg-muted/60"
                     : "border-border bg-card hover:bg-accent",
                 )}
               >
@@ -574,7 +574,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                     {u.dod_8140_role && (
                       <Badge
                         variant="secondary"
-                        className="rounded bg-primary-soft px-1.5 py-0.5 font-mono text-[10px] font-semibold text-primary"
+                        className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-[10px] font-semibold text-muted-foreground"
                       >
                         {u.dod_8140_role}
                       </Badge>
@@ -585,7 +585,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   </div>
                 </div>
                 {active && (
-                  <Badge className="shrink-0 whitespace-nowrap px-2.5 py-0.5 text-[11px] font-semibold">
+                  <Badge variant="secondary" className="shrink-0 whitespace-nowrap bg-foreground px-2.5 py-0.5 text-[11px] font-semibold text-background">
                     Active
                   </Badge>
                 )}

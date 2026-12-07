@@ -192,8 +192,8 @@ export function WizardModals({
                   key={t.id}
                   className={`flex w-full items-center justify-between gap-3 rounded-lg border px-3 py-2 text-left text-[13px] cursor-pointer ${
                     on
-                      ? "border-primary bg-primary-soft/60"
-                      : "border-border hover:border-primary/40"
+                      ? "border-foreground/30 bg-muted/50"
+                      : "border-border hover:border-foreground/20"
                   }`}
                 >
                   <span className="flex items-center gap-2.5">
@@ -462,7 +462,7 @@ export function WizardModals({
                     size="xs"
                     variant={on ? "secondary" : "outline"}
                     className={
-                      on ? "border-primary bg-primary-soft text-primary" : "text-muted-foreground"
+                      on ? "border-foreground/25 bg-muted font-semibold text-foreground" : "text-muted-foreground"
                     }
                     onClick={() =>
                       setModKinds((prev) =>

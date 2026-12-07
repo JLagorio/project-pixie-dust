@@ -217,7 +217,7 @@ export function RecordPageHeader({
                         className={cn(
                           "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1 text-xs font-medium transition cursor-pointer",
                           active
-                            ? "bg-primary-soft font-semibold text-primary"
+                            ? "bg-muted font-semibold text-foreground"
                             : "text-muted-foreground hover:bg-accent hover:text-foreground",
                         )}
                       >
@@ -290,7 +290,7 @@ export function TraceBand({
               className={cn(
                 "inline-flex items-center gap-1.5 rounded-[4px] px-2 py-0.5 text-[12px]",
                 isCurrent
-                  ? "bg-primary-soft font-semibold text-primary"
+                  ? "bg-muted font-semibold text-foreground ring-1 ring-foreground/15"
                   : isReached
                     ? "bg-[#f1f0f3] font-medium text-foreground"
                     : "text-muted-foreground",
@@ -300,7 +300,7 @@ export function TraceBand({
               <span
                 className={cn(
                   "num text-[11.5px]",
-                  isCurrent ? "text-primary" : "text-muted-foreground",
+                  isCurrent ? "text-foreground" : "text-muted-foreground",
                 )}
               >
                 {stage.count}
@@ -326,27 +326,16 @@ export function NextStepBanner({
   actionLabel?: string;
   onAction?: () => void;
 }) {
-  const styles =
-    tone === "warning"
-      ? "border-warning-border bg-warning-soft text-warning"
-      : tone === "success"
-        ? "border-success-border bg-success-soft text-success"
-        : "border-info-border bg-info-soft text-info";
   const dotClass =
-    tone === "warning" ? "bg-warning" : tone === "success" ? "bg-success" : "bg-info";
+    tone === "warning" ? "bg-warning" : tone === "success" ? "bg-success" : "bg-primary";
 
   return (
-    <div
-      className={cn(
-        "flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3",
-        styles,
-      )}
-    >
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-muted/25 px-4 py-3 text-foreground">
       <div className="flex min-w-0 items-start gap-2.5">
         <span className={cn("mt-1.5 h-2 w-2 shrink-0 rounded-full", dotClass)} aria-hidden="true" />
         <div className="min-w-0">
-          <div className="text-[13px] font-semibold">{title}</div>
-          <div className="text-[12.5px] opacity-90">{description}</div>
+          <div className="text-[13px] font-semibold text-foreground">{title}</div>
+          <div className="text-[12.5px] text-muted-foreground">{description}</div>
         </div>
       </div>
       {actionLabel && onAction && (

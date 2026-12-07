@@ -196,10 +196,10 @@ export function ReviewQueuePage() {
               type="button"
               onClick={() => setKindFilter(chip.value)}
               className={cn(
-                "inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-[13px] font-medium transition cursor-pointer",
+                "inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-[12.5px] font-medium transition cursor-pointer",
                 active
-                  ? "bg-primary-soft text-primary"
-                  : "bg-[#f1f0f3] text-[#51525a] hover:bg-[#e7e6eb] hover:text-foreground",
+                  ? "border-foreground/25 bg-muted font-semibold text-foreground"
+                  : "border-border bg-card text-muted-foreground hover:bg-muted/50 hover:text-foreground",
               )}
             >
               <span>{chip.label}</span>

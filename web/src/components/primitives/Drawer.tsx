@@ -97,7 +97,7 @@ export function Drawer({
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
             {(onPrev || onNext) && (
-              <div className="inline-flex items-center rounded-full border border-border bg-background p-0.5">
+              <div className="inline-flex items-center rounded-lg border border-border bg-background p-0.5">
                 <Button
                   type="button"
                   variant="ghost"
@@ -125,10 +125,10 @@ export function Drawer({
             {onOpenFull && (
               <Button
                 type="button"
-                variant="ghost"
+                variant="outline"
                 size="sm"
                 onClick={onOpenFull}
-                className="h-8 bg-primary-soft px-3 text-xs font-semibold text-primary hover:bg-primary-soft/80 hover:text-primary whitespace-nowrap"
+                className="h-8 px-3 text-xs font-medium whitespace-nowrap"
               >
                 <span>{openFullLabel}</span>
                 <ArrowUpRight className="h-3.5 w-3.5" />

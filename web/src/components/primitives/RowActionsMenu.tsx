@@ -79,15 +79,15 @@ export function RowActionsMenu({
           setOpen((v) => !v);
         }}
         className={cn(
-          "rounded-full",
+          "rounded-md",
           triggerVariant === "header"
             ? cn(
-                "h-8 w-8 border-border bg-background text-muted-foreground hover:border-info-border hover:bg-primary-soft/35 hover:text-primary",
-                open && "border-info-border bg-primary-soft text-primary",
+                "h-8 w-8 border-border bg-card text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+                open && "bg-muted text-foreground",
               )
             : cn(
-                "h-7 w-7 hover:bg-primary-soft/50 hover:text-primary",
-                open ? "bg-primary-soft text-primary" : "text-muted-foreground group-hover/row:text-foreground",
+                "h-7 w-7 hover:bg-muted hover:text-foreground",
+                open ? "bg-muted text-foreground" : "text-muted-foreground group-hover/row:text-foreground",
               ),
         )}
       >

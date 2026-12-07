@@ -352,15 +352,15 @@ export function FederatedEvidenceExplorer({
                   className={cn(
                     "flex w-full items-center justify-between rounded-md border px-2.5 py-1.5 text-left text-[12.5px] transition-colors cursor-pointer",
                     active
-                      ? "border-primary/30 bg-primary-soft font-semibold text-primary"
-                      : "border-transparent font-medium text-muted-foreground hover:bg-muted hover:text-foreground",
+                      ? "border-border bg-muted font-semibold text-foreground"
+                      : "border-transparent font-medium text-muted-foreground hover:bg-muted/60 hover:text-foreground",
                   )}
                 >
                   <span className="truncate">{src === "All" ? "All Sources" : src}</span>
                   <span
                     className={cn(
                       "font-mono text-[11px] tabular-nums",
-                      active ? "text-primary" : "text-muted-foreground",
+                      active ? "text-foreground" : "text-muted-foreground",
                     )}
                   >
                     {count}
@@ -390,15 +390,15 @@ export function FederatedEvidenceExplorer({
                   className={cn(
                     "flex w-full items-center justify-between rounded-md border px-2.5 py-1.5 text-left text-[12.5px] transition-colors cursor-pointer",
                     active
-                      ? "border-primary/30 bg-primary-soft font-semibold text-primary"
-                      : "border-transparent font-medium text-muted-foreground hover:bg-muted hover:text-foreground",
+                      ? "border-border bg-muted font-semibold text-foreground"
+                      : "border-transparent font-medium text-muted-foreground hover:bg-muted/60 hover:text-foreground",
                   )}
                 >
                   <span className="truncate">{opt.label}</span>
                   <span
                     className={cn(
                       "font-mono text-[11px] tabular-nums",
-                      active ? "text-primary" : "text-muted-foreground",
+                      active ? "text-foreground" : "text-muted-foreground",
                     )}
                   >
                     {opt.count}
@@ -466,7 +466,7 @@ export function FederatedEvidenceExplorer({
                       className={cn(
                         "group flex cursor-pointer items-start gap-3 px-4 py-3 transition-colors",
                         selected
-                          ? "bg-primary-soft/60 shadow-[inset_2px_0_0_var(--primary)]"
+                          ? "bg-muted/70 shadow-[inset_2px_0_0_var(--foreground)]"
                           : "hover:bg-[#f7f7f9]",
                       )}
                     >
@@ -584,7 +584,7 @@ export function FederatedEvidenceExplorer({
                     className={cn(
                       "h-8 rounded-md px-2.5 text-xs font-medium",
                       configOpen
-                        ? "border-primary bg-primary-soft text-primary hover:bg-primary-soft/80 hover:text-primary"
+                        ? "border-foreground/25 bg-muted text-foreground hover:bg-muted"
                         : "border-input text-foreground",
                     )}
                   >

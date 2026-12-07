@@ -353,7 +353,7 @@ export function ProgramSettingsPage() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <CardTitle className="flex items-center gap-2 text-base">
-                <Shield className="h-4 w-4 text-primary" />
+                <Shield className="h-4 w-4 text-muted-foreground" />
                 Baseline &amp; overlays
               </CardTitle>
               <CardDescription className="mt-1">
@@ -396,8 +396,8 @@ export function ProgramSettingsPage() {
                   key={p.id}
                   className={`flex items-start gap-2.5 rounded-xl border p-3 text-xs transition cursor-pointer ${
                     checked
-                      ? "border-info-border bg-primary-soft/60"
-                      : "border-border bg-card hover:border-info-border/70"
+                      ? "border-foreground/35 bg-muted/40"
+                      : "border-border bg-card hover:border-foreground/25"
                   }`}
                 >
                   <Checkbox
@@ -437,11 +437,11 @@ export function ProgramSettingsPage() {
         <CardContent className="flex flex-wrap items-center justify-between gap-3 px-5 text-xs">
           <div className="flex flex-wrap items-center gap-4 text-muted-foreground">
             <span className="inline-flex items-center gap-1.5">
-              <Layers className="h-3.5 w-3.5 text-primary" />
+              <Layers className="h-3.5 w-3.5 text-muted-foreground" />
               <strong className="num text-foreground">{systemsCount}</strong> subsystems in boundary
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <Users className="h-3.5 w-3.5 text-primary" />
+              <Users className="h-3.5 w-3.5 text-muted-foreground" />
               <strong className="num text-foreground">{rolesCount}</strong> RMF role assignments
             </span>
           </div>

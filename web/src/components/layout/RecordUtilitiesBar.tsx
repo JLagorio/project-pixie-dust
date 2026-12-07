@@ -677,7 +677,7 @@ export function RecordUtilitiesBar() {
               {identity.code && (
                 <Badge
                   variant="secondary"
-                  className="shrink-0 rounded-full border border-info-border/80 bg-primary-soft px-2.5 py-0.5 font-mono text-[11px] font-semibold text-primary"
+                  className="shrink-0 rounded-md bg-muted px-2 py-0.5 font-mono text-[11px] font-medium text-muted-foreground"
                 >
                   {identity.code}
                 </Badge>
@@ -773,7 +773,7 @@ export function RecordUtilitiesBar() {
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2">
                       <Avatar size="sm" className="h-6 w-6">
-                        <AvatarFallback className="bg-primary-soft text-[10.5px] font-bold text-primary">
+                        <AvatarFallback className="bg-muted text-[10.5px] font-semibold text-foreground">
                           {initialsOf(c.author)}
                         </AvatarFallback>
                       </Avatar>
@@ -846,7 +846,7 @@ export function RecordUtilitiesBar() {
               {identity.code && (
                 <Badge
                   variant="secondary"
-                  className="shrink-0 rounded-full border border-info-border/80 bg-primary-soft px-2.5 py-0.5 font-mono text-[11px] font-semibold text-primary"
+                  className="shrink-0 rounded-md bg-muted px-2 py-0.5 font-mono text-[11px] font-medium text-muted-foreground"
                 >
                   {identity.code}
                 </Badge>
@@ -871,7 +871,7 @@ export function RecordUtilitiesBar() {
                 }}
                 className="h-8 text-xs font-medium"
               >
-                <Plus className="h-3.5 w-3.5 text-primary" />
+                <Plus className="h-3.5 w-3.5 text-muted-foreground" />
                 Log finding
               </Button>
               <Button
@@ -900,7 +900,7 @@ export function RecordUtilitiesBar() {
                   {issueFormKind === "finding" ? "Log finding in context" : "New POA&M item"}
                 </span>
                 {identity.controlCode && (
-                  <span className="font-mono text-[11px] font-semibold text-primary">
+                  <span className="font-mono text-[11px] font-medium text-muted-foreground">
                     {identity.controlCode}
                   </span>
                 )}
@@ -977,8 +977,8 @@ export function RecordUtilitiesBar() {
 
           {findings.length === 0 && poamItems.length === 0 ? (
             <div className="rounded-[10px] border border-border bg-card p-5">
-              <div className="flex h-11 w-11 items-center justify-center rounded-full bg-primary-soft text-primary">
-                <Ticket className="h-5 w-5" />
+              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+                <Ticket className="h-4 w-4" />
               </div>
               <div className="mt-3 text-[14.5px] font-semibold text-foreground">
                 Coordinate remediation across teams
@@ -993,7 +993,7 @@ export function RecordUtilitiesBar() {
                   variant="outline"
                   size="sm"
                   onClick={() => setIssueFormKind("finding")}
-                  className="mt-3.5 h-8 rounded-lg border-primary text-xs font-semibold text-primary hover:bg-primary-soft hover:text-primary"
+                  className="mt-3.5 h-8 rounded-lg text-xs font-medium"
                 >
                   Log finding
                 </Button>
@@ -1011,13 +1011,13 @@ export function RecordUtilitiesBar() {
                       key={f.id}
                       type="button"
                       onClick={() => navigate(`/findings/${encodeURIComponent(f.id)}`)}
-                      className="group flex w-full flex-col gap-1.5 rounded-[10px] border border-border bg-card p-3 text-left transition hover:border-info-border hover:bg-primary-soft/30 cursor-pointer"
+                      className="group flex w-full flex-col gap-1.5 rounded-[10px] border border-border bg-card p-3 text-left transition hover:border-foreground/25 hover:bg-muted/30 cursor-pointer"
                     >
                       <div className="flex items-start justify-between gap-2">
-                        <span className="text-[13px] font-semibold text-foreground group-hover:text-primary">
+                        <span className="text-[13px] font-semibold text-foreground">
                           {f.title}
                         </span>
-                        <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground group-hover:text-primary" />
+                        <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground group-hover:text-foreground" />
                       </div>
                       <div className="flex flex-wrap items-center gap-1.5">
                         <StatusBadge label={f.severity} />
@@ -1050,15 +1050,15 @@ export function RecordUtilitiesBar() {
                       key={p.id}
                       type="button"
                       onClick={() => navigate(`/poam/${encodeURIComponent(p.id)}`)}
-                      className="group flex w-full flex-col gap-1.5 rounded-[10px] border border-border bg-card p-3 text-left transition hover:border-info-border hover:bg-primary-soft/30 cursor-pointer"
+                      className="group flex w-full flex-col gap-1.5 rounded-[10px] border border-border bg-card p-3 text-left transition hover:border-foreground/25 hover:bg-muted/30 cursor-pointer"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-[11px] font-semibold text-primary">
+                        <span className="font-mono text-[11px] font-medium text-muted-foreground">
                           {p.code}
                         </span>
                         <StatusBadge label={p.status} />
                       </div>
-                      <div className="text-[13px] font-semibold text-foreground group-hover:text-primary">
+                      <div className="text-[13px] font-semibold text-foreground">
                         {p.title}
                       </div>
                       <div className="flex items-center justify-between text-[11.5px] text-muted-foreground">
@@ -1110,7 +1110,7 @@ export function RecordUtilitiesBar() {
                   Assign task in context
                 </span>
                 {identity.code && (
-                  <span className="font-mono text-[11px] font-semibold text-primary">
+                  <span className="font-mono text-[11px] font-medium text-muted-foreground">
                     {identity.code}
                   </span>
                 )}
@@ -1235,7 +1235,7 @@ export function RecordUtilitiesBar() {
 
           {filteredTasks.length === 0 ? (
             <div className="rounded-[10px] border border-border bg-card p-5">
-              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary-soft text-primary">
+              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-muted text-muted-foreground">
                 <Flag className="h-4 w-4" />
               </div>
               <div className="mt-3 text-[14.5px] font-semibold text-foreground">
@@ -1252,7 +1252,7 @@ export function RecordUtilitiesBar() {
                   variant="outline"
                   size="sm"
                   onClick={openNewTaskForm}
-                  className="mt-3.5 h-8 rounded-lg border-primary text-xs font-semibold text-primary hover:bg-primary-soft hover:text-primary"
+                  className="mt-3.5 h-8 rounded-lg text-xs font-medium"
                 >
                   Create task
                 </Button>
@@ -1290,7 +1290,7 @@ export function RecordUtilitiesBar() {
                             type="button"
                             onClick={() => navigate(`/tasks/${encodeURIComponent(t.id)}`)}
                             className={cn(
-                              "text-left text-[13px] font-semibold transition hover:text-primary cursor-pointer",
+                              "text-left text-[13px] font-semibold transition hover:underline cursor-pointer",
                               isDone ? "line-through text-muted-foreground" : "text-foreground",
                             )}
                           >
@@ -1362,7 +1362,7 @@ export function RecordUtilitiesBar() {
               {identity.code && (
                 <Badge
                   variant="secondary"
-                  className="shrink-0 rounded-full border border-info-border/80 bg-primary-soft px-2.5 py-0.5 font-mono text-[11px] font-semibold text-primary"
+                  className="shrink-0 rounded-md bg-muted px-2 py-0.5 font-mono text-[11px] font-medium text-muted-foreground"
                 >
                   {identity.code}
                 </Badge>
@@ -1386,7 +1386,7 @@ export function RecordUtilitiesBar() {
                     key={ws.route}
                     type="button"
                     onClick={() => navigate(ws.route)}
-                    className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-border bg-card px-2.5 py-1 text-[11.5px] font-medium text-foreground transition hover:border-info-border hover:bg-primary-soft/50 hover:text-primary"
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-border bg-card px-2.5 py-1 text-[11.5px] font-medium text-foreground transition hover:bg-muted/60"
                   >
                     <span>{ws.label}</span>
                     <ArrowUpRight className="h-3 w-3 text-muted-foreground" />
@@ -1402,9 +1402,9 @@ export function RecordUtilitiesBar() {
                 type="button"
                 onClick={() => setRelatedGroupFilter("all")}
                 className={cn(
-                  "cursor-pointer rounded-full border px-2.5 py-1 text-[11px] font-medium transition",
+                  "cursor-pointer rounded-lg border px-2.5 py-1 text-[11px] font-medium transition",
                   relatedGroupFilter === "all"
-                    ? "border-info-border bg-primary-soft font-semibold text-primary"
+                    ? "border-foreground/25 bg-muted font-semibold text-foreground"
                     : "border-border bg-card text-muted-foreground hover:text-foreground",
                 )}
               >
@@ -1416,9 +1416,9 @@ export function RecordUtilitiesBar() {
                   type="button"
                   onClick={() => setRelatedGroupFilter(g.key)}
                   className={cn(
-                    "cursor-pointer rounded-full border px-2.5 py-1 text-[11px] font-medium transition",
+                    "cursor-pointer rounded-lg border px-2.5 py-1 text-[11px] font-medium transition",
                     relatedGroupFilter === g.key
-                      ? "border-info-border bg-primary-soft font-semibold text-primary"
+                      ? "border-foreground/25 bg-muted font-semibold text-foreground"
                       : "border-border bg-card text-muted-foreground hover:text-foreground",
                   )}
                 >
@@ -1450,16 +1450,16 @@ export function RecordUtilitiesBar() {
                         key={`${group.key}-${item.id}`}
                         type="button"
                         onClick={() => navigate(item.route)}
-                        className="group flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl border border-border bg-card px-3 py-2.5 text-left transition hover:border-info-border hover:bg-primary-soft/30"
+                        className="group flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl border border-border bg-card px-3 py-2.5 text-left transition hover:border-foreground/25 hover:bg-muted/30"
                       >
                         <div className="min-w-0 flex-1 space-y-1">
                           <div className="flex items-center gap-1.5">
                             {item.code && (
-                              <span className="shrink-0 rounded-full border border-info-border/70 bg-primary-soft px-2 py-0.5 font-mono text-[10.5px] font-semibold text-primary">
+                              <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-muted-foreground">
                                 {item.code}
                               </span>
                             )}
-                            <span className="truncate text-[12.5px] font-semibold text-foreground group-hover:text-primary">
+                            <span className="truncate text-[12.5px] font-semibold text-foreground">
                               {item.title}
                             </span>
                           </div>
@@ -1469,7 +1469,7 @@ export function RecordUtilitiesBar() {
                             </div>
                           )}
                         </div>
-                        <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground group-hover:text-primary" />
+                        <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground group-hover:text-foreground" />
                       </button>
                     ))}
                     {group.items.length > 12 && (
@@ -1553,7 +1553,7 @@ export function RecordUtilitiesBar() {
               const dotTone = isApproval
                 ? "bg-success-soft text-success ring-background"
                 : isNote
-                  ? "bg-primary-soft text-primary ring-background"
+                  ? "bg-muted text-foreground ring-background"
                   : isTask
                     ? "bg-warning-soft text-warning ring-background"
                     : "bg-muted text-muted-foreground ring-background";
@@ -1654,12 +1654,12 @@ export function RecordUtilitiesBar() {
           onClick={() => setPane(isOpen ? null : lastPane)}
           aria-label={isOpen ? "Collapse utilities panel" : "Expand utilities panel"}
           title={isOpen ? "Collapse utilities panel" : "Open record utilities"}
-          className="h-8 w-8 rounded-lg hover:bg-primary-soft active:scale-95"
+          className="h-8 w-8 rounded-lg hover:bg-muted active:scale-95"
         >
           <ChevronsLeft
             className={cn(
               "h-[17px] w-[17px] transition-[transform,color] duration-240 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
-              isOpen ? "rotate-180 text-primary" : "rotate-0 text-muted-foreground hover:text-primary",
+              isOpen ? "rotate-180 text-foreground" : "rotate-0 text-muted-foreground hover:text-foreground",
             )}
           />
         </Button>
@@ -1672,14 +1672,14 @@ export function RecordUtilitiesBar() {
           aria-label="Record tools"
           className="relative flex w-full flex-col items-center gap-[4px]"
         >
-          {/* Sliding 3px left-edge primary indicator (exact 44px = 40px slot + 4px gap stride) */}
+          {/* Sliding 3px left-edge indicator (exact 44px = 40px slot + 4px gap stride) */}
           <span
             aria-hidden="true"
             style={{
               transform: `translateY(${indicatorIdx * 44}px) scaleY(${isOpen ? 1 : 0.35})`,
               opacity: isOpen ? 1 : 0,
             }}
-            className="pointer-events-none absolute top-[4px] left-0 h-[32px] w-[3px] origin-center rounded-r-full bg-primary transition-[transform,opacity] duration-220 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+            className="pointer-events-none absolute top-[4px] left-0 h-[32px] w-[3px] origin-center rounded-r-full bg-foreground transition-[transform,opacity] duration-220 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
           />
 
           {railItems.map((item) => {
@@ -1700,8 +1700,8 @@ export function RecordUtilitiesBar() {
                   className={cn(
                     "relative flex h-[36px] w-[36px] items-center justify-center rounded-lg transition-all duration-150 active:scale-95 cursor-pointer",
                     isSelected
-                      ? "bg-primary-soft text-primary ring-1 ring-info-border"
-                      : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                      ? "bg-muted text-foreground ring-1 ring-border"
+                      : "text-muted-foreground hover:bg-muted/70 hover:text-foreground",
                   )}
                 >
                   <Icon className="h-[17px] w-[17px]" strokeWidth={1.85} />
@@ -1711,7 +1711,7 @@ export function RecordUtilitiesBar() {
                         "num pointer-events-none absolute -top-1 -right-1 inline-flex min-w-[16px] items-center justify-center rounded-full px-1 text-[9.5px] font-bold leading-[15px] ring-2 ring-background transition-transform duration-150",
                         item.badgeTone === "warning"
                           ? "bg-warning-soft text-warning"
-                          : "bg-primary-soft text-primary",
+                          : "bg-muted text-foreground",
                       )}
                     >
                       {item.badge > 99 ? "99+" : item.badge}

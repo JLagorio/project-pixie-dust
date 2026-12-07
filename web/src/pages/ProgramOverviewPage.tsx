@@ -658,7 +658,7 @@ export function ProgramOverviewPage() {
 
                     <div className="mt-3 h-2 overflow-hidden rounded-full bg-muted">
                       <div
-                        className="h-full rounded-full bg-primary transition-all"
+                        className="h-full rounded-full bg-success transition-all"
                         style={{ width: `${Math.min(100, Math.max(0, gateReadinessPct))}%` }}
                       />
                     </div>
@@ -955,7 +955,7 @@ export function ProgramOverviewPage() {
                             data-preview-btn="true"
                             onClick={() => setSysPreview({ kind: "system", id: s.id })}
                             aria-label={`Preview ${s.name}`}
-                            className="rounded-full text-muted-foreground hover:text-foreground"
+                            className="rounded-md text-muted-foreground hover:text-foreground"
                           >
                             <Eye className="h-3.5 w-3.5" />
                           </Button>
@@ -1245,18 +1245,18 @@ export function ProgramOverviewPage() {
                   key={billet}
                   className={cn(
                     "flex flex-col justify-between rounded-xl border bg-card p-3.5",
-                    holders.length > 0 ? "border-info-border/70" : "border-dashed border-border",
+                    holders.length > 0 ? "border-border" : "border-dashed border-border",
                   )}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-xs font-semibold text-primary">{billet}</span>
+                    <span className="font-mono text-xs font-semibold text-muted-foreground">{billet}</span>
                     {holders.length > 0 ? (
                       <CheckCircle2 className="h-3.5 w-3.5 text-success" />
                     ) : (
                       <button
                         type="button"
                         onClick={() => setRoleName(billet)}
-                        className="cursor-pointer rounded-full border border-border px-2 py-0.5 text-[10.5px] font-medium text-muted-foreground hover:border-info-border hover:bg-primary-soft hover:text-primary"
+                        className="cursor-pointer rounded-md border border-border px-2 py-0.5 text-[10.5px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
                       >
                         + Select
                       </button>
@@ -1275,7 +1275,7 @@ export function ProgramOverviewPage() {
           <Card className="gap-4 py-5">
             <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 px-5">
               <CardTitle className="flex items-center gap-2 text-[15px]">
-                <Users className="h-4 w-4 text-primary" />
+                <Users className="h-4 w-4 text-muted-foreground" />
                 <span>Program RMF roles ({roles.length})</span>
               </CardTitle>
               <Button variant="link" size="sm" onClick={() => navigate("/people")} className="px-0">
@@ -1314,7 +1314,7 @@ export function ProgramOverviewPage() {
                     <div key={r.id} className="flex items-center justify-between gap-3 px-4 py-3">
                       <div className="flex min-w-0 items-center gap-3">
                         <Avatar size="sm" className="h-8 w-8">
-                          <AvatarFallback className="bg-primary-soft text-[11px] font-bold text-primary">
+                          <AvatarFallback className="bg-muted text-[11px] font-semibold text-foreground">
                             {initialsOf(r.user_name)}
                           </AvatarFallback>
                         </Avatar>
@@ -1333,7 +1333,7 @@ export function ProgramOverviewPage() {
                       <div className="flex shrink-0 items-center gap-2">
                         <Badge
                           variant="secondary"
-                          className="rounded-full border border-info-border/70 bg-primary-soft px-2.5 py-0.5 font-semibold text-primary"
+                          className="rounded-md bg-muted px-2 py-0.5 font-medium text-foreground"
                         >
                           {r.rmf_role}
                         </Badge>
@@ -1354,7 +1354,7 @@ export function ProgramOverviewPage() {
                             }
                           }}
                           aria-label={`Remove ${r.user_name}`}
-                          className="rounded-full text-muted-foreground hover:bg-danger-soft hover:text-danger"
+                          className="rounded-md text-muted-foreground hover:bg-danger-soft hover:text-danger"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </Button>
@@ -1390,14 +1390,14 @@ export function ProgramOverviewPage() {
         }
       >
         <form id="add-sys-form" onSubmit={addSystem} className="space-y-4">
-          <div className="inline-flex rounded-full border border-border bg-muted/40 p-1">
+          <div className="inline-flex rounded-lg border border-border bg-muted/50 p-0.5">
             <button
               type="button"
               onClick={() => setSysMode("product")}
               className={cn(
-                "rounded-full px-3.5 py-1 text-[12px] font-medium transition-colors",
+                "rounded-md px-3 py-1 text-[12px] font-medium transition-colors cursor-pointer",
                 sysMode === "product"
-                  ? "bg-primary text-primary-foreground"
+                  ? "bg-card text-foreground shadow-2xs"
                   : "text-muted-foreground hover:text-foreground",
               )}
             >
@@ -1407,9 +1407,9 @@ export function ProgramOverviewPage() {
               type="button"
               onClick={() => setSysMode("custom")}
               className={cn(
-                "rounded-full px-3.5 py-1 text-[12px] font-medium transition-colors",
+                "rounded-md px-3 py-1 text-[12px] font-medium transition-colors cursor-pointer",
                 sysMode === "custom"
-                  ? "bg-primary text-primary-foreground"
+                  ? "bg-card text-foreground shadow-2xs"
                   : "text-muted-foreground hover:text-foreground",
               )}
             >
@@ -1418,7 +1418,7 @@ export function ProgramOverviewPage() {
           </div>
 
           {sysMode === "product" && (
-            <div className="space-y-2.5 rounded-xl border border-info-border bg-primary-soft/20 p-3">
+            <div className="space-y-2.5 rounded-xl border border-border bg-muted/30 p-3">
               <div className="space-y-1">
                 <Label className="text-xs">Product template</Label>
                 <Select

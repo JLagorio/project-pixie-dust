@@ -1092,7 +1092,7 @@ export function ProgramWizardPage() {
                 <Upload className="h-4 w-4 shrink-0" />
                 <span>
                   Pre-filled from <strong>{DEMO_ITCSC.file}</strong> · fields marked{" "}
-                  <Badge variant="secondary" className="rounded bg-primary-soft text-[11px] text-primary">
+                  <Badge variant="secondary" className="rounded bg-muted text-[11px] text-foreground">
                     From the ITCSC
                   </Badge>
                 </span>

@@ -71,7 +71,7 @@ export function RelatedRecordsCard({
           <h4 className="truncate text-[13px] font-semibold text-foreground">{title}</h4>
           <Badge
             variant="secondary"
-            className="num rounded-full bg-[#f0eff2] px-2 py-0.5 text-[11px] font-medium text-[#51525a]"
+            className="num rounded-md bg-[#f0eff2] px-2 py-0.5 text-[11px] font-medium text-[#51525a]"
           >
             {items.length}
           </Badge>
@@ -112,7 +112,7 @@ export function RelatedRecordsCard({
                     {item.code}
                   </span>
                 )}
-                <span className="truncate text-[13px] font-medium text-foreground group-hover:text-primary">
+                <span className="truncate text-[13px] font-medium text-foreground">
                   {item.title}
                 </span>
               </button>
@@ -130,7 +130,7 @@ export function RelatedRecordsCard({
                       e.stopPropagation();
                       onPreviewRecord(item);
                     }}
-                    className="h-7 w-7 rounded-md text-muted-foreground hover:bg-primary-soft hover:text-primary"
+                    className="h-7 w-7 rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
                   >
                     <Eye className="h-3.5 w-3.5" />
                   </Button>

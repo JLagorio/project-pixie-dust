@@ -349,7 +349,7 @@ export function DocumentsHubPage({ initialTab = "ssp" }: { initialTab?: DocTab }
                   <button
                     type="button"
                     onClick={() => navigate("/interconnections")}
-                    className="text-xs font-semibold text-primary hover:underline cursor-pointer"
+                    className="text-xs font-medium text-foreground hover:underline cursor-pointer"
                   >
                     Manage connections →
                   </button>

@@ -245,9 +245,8 @@ export function RequirementShowPage({ id }: { id: string }) {
                       </Button>
                       <Button
                         type="button"
-                        variant="secondary"
+                        variant="outline"
                         size="xs"
-                        className="border border-info-border bg-primary-soft text-primary hover:bg-primary-soft/80"
                         onClick={() => setFedModalOpen(true)}
                       >
                         <Search className="h-3.5 w-3.5" />
@@ -265,7 +264,7 @@ export function RequirementShowPage({ id }: { id: string }) {
                       {req.control_codes.map((cc) => (
                         <span
                           key={cc}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-info-border bg-primary-soft pl-3 pr-2 py-1 font-mono text-xs font-semibold text-primary"
+                          className="inline-flex items-center gap-1 rounded-md border border-border bg-muted/60 pl-2.5 pr-1.5 py-0.5 font-mono text-xs font-medium text-foreground"
                         >
                           <button
                             type="button"
@@ -283,7 +282,7 @@ export function RequirementShowPage({ id }: { id: string }) {
                                 `Unlinked ${cc}`,
                               )
                             }
-                            className="rounded-md px-1 text-primary/80 hover:bg-primary/15 hover:text-primary cursor-pointer"
+                            className="rounded px-1 text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
                           >
                             ×
                           </button>
@@ -447,7 +446,7 @@ export function RequirementShowPage({ id }: { id: string }) {
                       className="mt-0.5"
                     />
                     <span className="leading-relaxed text-foreground">
-                      <strong className="font-mono text-primary">{o.label}</strong> · {o.prose}
+                      <strong className="font-mono text-foreground">{o.label}</strong> · {o.prose}
                     </span>
                   </label>
                 );
@@ -518,7 +517,7 @@ export function RequirementShowPage({ id }: { id: string }) {
                         })
                       }
                     />
-                    <span className="font-mono font-semibold text-primary">{c.code}</span>
+                    <span className="font-mono font-medium text-muted-foreground">{c.code}</span>
                     <span className="truncate text-foreground">{c.title}</span>
                   </label>
                 );
@@ -549,7 +548,7 @@ export function RequirementShowPage({ id }: { id: string }) {
                 <div key={e.id} className="flex items-center justify-between gap-2 px-3 py-2.5">
                   <div className="min-w-0">
                     <div className="truncate font-semibold text-foreground">
-                      <span className="font-mono text-primary">{e.code}</span> · {e.title}
+                      <span className="font-mono text-muted-foreground">{e.code}</span> · {e.title}
                     </div>
                     <div className="text-[11px] text-muted-foreground">
                       Control: {e.control_code || "—"} · Req: {e.requirement_code || "—"}
@@ -1022,7 +1021,7 @@ function EvidenceGovernancePanel({
               <div key={v.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    <span className="rounded bg-primary-soft px-1.5 py-0.5 font-mono text-[11px] font-semibold text-primary">
+                    <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] font-medium text-foreground">
                       v{v.version_num}
                     </span>
                     <span className="truncate text-[13px] font-medium text-foreground">
@@ -1083,7 +1082,7 @@ function EvidenceGovernancePanel({
                     {c.control_code}
                   </span>
                   {c.objective_id && (
-                    <span className="font-mono text-[11px] text-primary">{c.objective_id}</span>
+                    <span className="font-mono text-[11px] text-muted-foreground">{c.objective_id}</span>
                   )}
                   <span className="font-medium text-foreground">{c.locator}</span>
                 </div>

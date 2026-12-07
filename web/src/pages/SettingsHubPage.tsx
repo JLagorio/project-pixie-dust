@@ -709,7 +709,7 @@ export function SettingsHubPage({ initialTab = "deadlines" }: { initialTab?: Set
         <div className="space-y-4 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card px-3.5 py-2.5">
             <div className="flex items-center gap-2 font-medium text-foreground">
-              <Mail className="h-4 w-4 text-primary" />
+              <Mail className="h-4 w-4 text-muted-foreground" />
               <span>To: {notifs.channel_email}</span>
             </div>
             <Badge variant="secondary">{notifs.digest_frequency}</Badge>

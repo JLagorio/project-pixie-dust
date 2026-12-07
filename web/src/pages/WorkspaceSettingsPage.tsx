@@ -75,7 +75,7 @@ export function WorkspaceSettingsPage() {
       <Card className="gap-5 py-6">
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
           <div className="flex items-center gap-2.5">
-            <Database className="h-5 w-5 text-primary" />
+            <Database className="h-5 w-5 text-muted-foreground" />
             <div>
               <CardTitle className="text-sm">Local SQLite Engine</CardTitle>
               <CardDescription className="text-xs">

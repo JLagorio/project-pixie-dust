@@ -115,7 +115,7 @@ function CodeChip({ children }: { children: ReactNode }) {
   return (
     <Badge
       variant="secondary"
-      className="shrink-0 rounded-md bg-primary-soft px-2 py-0.5 font-mono text-[11.5px] font-semibold text-primary"
+      className="shrink-0 rounded-md bg-muted px-2 py-0.5 font-mono text-[11.5px] font-medium text-muted-foreground"
     >
       {children}
     </Badge>
@@ -1512,7 +1512,7 @@ export function RecordPreviewDrawer({
                       "max-w-[140px] truncate",
                       idx === stack.length - 1
                         ? "font-semibold text-foreground"
-                        : "text-primary hover:underline cursor-pointer",
+                        : "text-muted-foreground hover:text-foreground hover:underline cursor-pointer",
                     )}
                   >
                     {s.label || s.id}

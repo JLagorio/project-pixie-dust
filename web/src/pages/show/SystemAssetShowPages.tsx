@@ -92,7 +92,7 @@ export function SystemShowPage({ id }: { id: string }) {
       key: "code",
       header: "Control",
       sortValue: (c) => c.code,
-      render: (c) => <span className="font-mono text-xs font-semibold text-primary">{c.code}</span>,
+      render: (c) => <span className="font-mono text-xs font-medium text-muted-foreground">{c.code}</span>,
     },
     { key: "title", header: "Title", sortValue: (c) => c.title, render: (c) => c.title },
     {
@@ -326,7 +326,7 @@ export function SystemShowPage({ id }: { id: string }) {
             <StatusBadge label={sys.assessment_status || "In Progress"} />
             <StatusBadge label={sys.kind} />
             {linkedProduct && (
-              <span className="rounded-full border border-info-border bg-primary-soft px-2.5 py-0.5 text-[11px] font-medium text-primary">
+              <span className="rounded-md bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
                 Product {linkedProduct.code}
               </span>
             )}
@@ -337,7 +337,7 @@ export function SystemShowPage({ id }: { id: string }) {
             <a
               href={api.systemSbomDownloadUrl(sys.id)}
               download={`${sys.code}-system-sbom.cdx.json`}
-              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border bg-card px-3 text-xs font-medium text-foreground hover:border-info-border hover:bg-primary-soft hover:text-primary"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-xs font-medium text-foreground hover:bg-muted/60"
             >
               <Download className="h-3.5 w-3.5" />
               System SBOM (.cdx.json)
@@ -345,7 +345,6 @@ export function SystemShowPage({ id }: { id: string }) {
             <Button
               type="button"
               size="sm"
-              className="rounded-full"
               onClick={() => setAssetOpen(true)}
             >
               <Plus className="h-3.5 w-3.5" />
@@ -791,7 +790,7 @@ export function AssetShowPage({ id }: { id: string }) {
                       >
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-mono text-xs font-semibold text-primary">
+                            <span className="font-mono text-xs font-medium text-muted-foreground">
                               {sw.code}
                             </span>
                             <span className="text-[13.5px] font-semibold text-foreground">
@@ -813,7 +812,6 @@ export function AssetShowPage({ id }: { id: string }) {
                             type="button"
                             variant="outline"
                             size="xs"
-                            className="rounded-full"
                             onClick={async () => {
                               try {
                                 await api.generateSoftwareSbom(sw.id);
@@ -832,7 +830,7 @@ export function AssetShowPage({ id }: { id: string }) {
                           <a
                             href={api.softwareSbomDownloadUrl(sw.id)}
                             download={`${sw.code}-sbom.cdx.json`}
-                            className="inline-flex h-6 items-center gap-1 rounded-full border border-border bg-card px-2.5 text-[11.5px] font-medium text-foreground hover:border-info-border hover:bg-primary-soft hover:text-primary"
+                            className="inline-flex h-6 items-center gap-1 rounded-md border border-border bg-card px-2.5 text-[11.5px] font-medium text-foreground hover:bg-muted/60"
                           >
                             <Download className="h-3 w-3" />
                             .cdx.json
