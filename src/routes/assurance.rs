@@ -5,14 +5,14 @@ use axum::{
     routing::{get, patch, post},
     Json, Router,
 };
-use rusqlite::{params, OptionalExtension};
+use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
 use crate::error::{AppError, AppResult};
 use crate::models::{
-    Assessment, CreateAssessmentReq, CreateFindingReq, CreatePoamReq, CreateRiskReq, Finding,
-    ImportStigReq, PoamItem, PromoteFindingReq, Risk, StigRule, UpdateAssessmentReq,
-    UpdateFindingReq, UpdatePoamReq, UpdateRiskReq, UpdateStigReq,
+    Assessment, AssessmentSystemScope, CreateAssessmentReq, CreateFindingReq, CreatePoamReq,
+    CreateRiskReq, Finding, ImportStigReq, PoamItem, PromoteFindingReq, Risk, StigRule,
+    UpdateAssessmentReq, UpdateFindingReq, UpdatePoamReq, UpdateRiskReq, UpdateStigReq,
 };
 use crate::services::assurance::{
     map_finding, map_poam, map_risk, map_stig, sla_days_from_db,
@@ -58,6 +58,142 @@ pub fn router() -> Router<AppState> {
         .route("/api/poam/milestones/{mid}", patch(update_poam_milestone))
 }
 
+pub(crate) fn load_assessment_scopes(
+    conn: &Connection,
+    assessment_id: &str,
+) -> Vec<AssessmentSystemScope> {
+    let Ok(mut st) = conn.prepare(
+        "SELECT a.system_id, s.code, s.name, a.status, a.controls_assessed, a.controls_satisfied, a.open_findings
+         FROM assessment_systems a
+         JOIN systems s ON s.id = a.system_id
+         WHERE a.assessment_id = ?1
+         ORDER BY s.code ASC",
+    ) else {
+        return vec![];
+    };
+    st.query_map([assessment_id], |r| {
+        Ok(AssessmentSystemScope {
+            system_id: r.get(0)?,
+            system_code: r.get(1)?,
+            system_name: r.get(2)?,
+            status: r.get(3)?,
+            controls_assessed: r.get(4)?,
+            controls_satisfied: r.get(5)?,
+            open_findings: r.get(6)?,
+        })
+    })
+    .map(|rows| rows.filter_map(|x| x.ok()).collect())
+    .unwrap_or_default()
+}
+
+fn sync_assessment_systems(
+    conn: &Connection,
+    assessment_id: &str,
+    program_id: &str,
+    system_ids: &[String],
+    asmt_status: &str,
+) -> AppResult<()> {
+    conn.execute(
+        "DELETE FROM assessment_systems WHERE assessment_id = ?1",
+        [assessment_id],
+    )?;
+    for raw_sid in system_ids {
+        let sid = raw_sid.trim();
+        if sid.is_empty() {
+            continue;
+        }
+        let open_findings: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM findings
+                 WHERE program_id = ?1 AND system_id = ?2 AND status NOT IN ('Closed', 'Fixed', 'Deactivated')",
+                params![program_id, sid],
+                |r| r.get(0),
+            )
+            .unwrap_or(0);
+        let controls_assessed: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM controls WHERE program_id = ?1",
+                [program_id],
+                |r| r.get(0),
+            )
+            .unwrap_or(0);
+        let controls_satisfied: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM controls WHERE program_id = ?1 AND LOWER(assessment_status) = 'satisfied'",
+                [program_id],
+                |r| r.get(0),
+            )
+            .unwrap_or(0);
+        let id = format!("{assessment_id}-{sid}");
+        let scope_status = if asmt_status.eq_ignore_ascii_case("Completed") {
+            "Completed"
+        } else if asmt_status.eq_ignore_ascii_case("Planned") {
+            "Planned"
+        } else if open_findings > 0 {
+            "Conditions Open"
+        } else {
+            "In Assessment"
+        };
+        conn.execute(
+            "INSERT OR IGNORE INTO assessment_systems
+             (id, assessment_id, program_id, system_id, scope_note, status, controls_assessed, controls_satisfied, open_findings)
+             VALUES (?1, ?2, ?3, ?4, '', ?5, ?6, ?7, ?8)",
+            params![
+                id,
+                assessment_id,
+                program_id,
+                sid,
+                scope_status,
+                controls_assessed,
+                controls_satisfied,
+                open_findings
+            ],
+        )?;
+        conn.execute(
+            "UPDATE systems SET assessment_status = ?1 WHERE id = ?2",
+            params![scope_status, sid],
+        )?;
+    }
+    Ok(())
+}
+
+fn infer_finding_system_id(
+    conn: &Connection,
+    program_id: &str,
+    explicit: Option<String>,
+    asset_label: &str,
+) -> String {
+    if let Some(sid) = explicit.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) {
+        return sid;
+    }
+    let hay = asset_label.trim().to_lowercase();
+    if hay.is_empty() {
+        return String::new();
+    }
+    if let Ok(mut st) = conn.prepare(
+        "SELECT a.code, a.name, a.system_id, COALESCE(NULLIF(s.parent_system_id, ''), s.id)
+         FROM inventory_assets a
+         LEFT JOIN systems s ON s.id = a.system_id
+         WHERE a.program_id = ?1",
+    ) && let Ok(rows) = st.query_map([program_id], |r| {
+        Ok((
+            r.get::<_, String>(0)?,
+            r.get::<_, String>(1)?,
+            r.get::<_, String>(3).unwrap_or_default(),
+        ))
+    }) {
+        for (code, name, root_sid) in rows.flatten() {
+            if !root_sid.is_empty()
+                && ((!code.is_empty() && hay.contains(&code.to_lowercase()))
+                    || (!name.is_empty() && hay.contains(&name.to_lowercase())))
+            {
+                return root_sid;
+            }
+        }
+    }
+    String::new()
+}
+
 async fn list_assessments(
     State(state): State<AppState>,
     Path(program_id): Path<String>,
@@ -67,7 +203,7 @@ async fn list_assessments(
         "SELECT id, program_id, title, kind, lead_assessor, status, window_start, window_end, summary, created_at
          FROM assessments WHERE program_id = ?1 ORDER BY window_start DESC",
     )?;
-    let rows = stmt
+    let mut rows = stmt
         .query_map([&program_id], |r| {
             Ok(Assessment {
                 id: r.get(0)?,
@@ -80,9 +216,13 @@ async fn list_assessments(
                 window_end: r.get(7)?,
                 summary: r.get(8)?,
                 created_at: r.get(9)?,
+                target_systems: vec![],
             })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
+    for a in &mut rows {
+        a.target_systems = load_assessment_scopes(&db, &a.id);
+    }
     Ok(Json(rows))
 }
 
@@ -104,6 +244,7 @@ async fn create_assessment(
     let ws = req.window_start.unwrap_or_else(|| today_plus_days(0));
     let we = req.window_end.unwrap_or_else(|| today_plus_days(30));
     let summary = req.summary.unwrap_or_default();
+    let sys_ids = req.system_ids.unwrap_or_default();
     let ts = now_iso();
 
     let mut db = state.db();
@@ -113,6 +254,9 @@ async fn create_assessment(
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
         params![id, program_id, title, kind, lead, status, ws, we, summary, ts],
     )?;
+    if !sys_ids.is_empty() {
+        sync_assessment_systems(&tx, &id, &program_id, &sys_ids, &status)?;
+    }
     record_audit(
         &tx,
         &actor,
@@ -124,6 +268,7 @@ async fn create_assessment(
     )?;
     tx.commit()?;
 
+    let target_systems = load_assessment_scopes(&db, &id);
     Ok((
         StatusCode::CREATED,
         Json(Assessment {
@@ -137,6 +282,7 @@ async fn create_assessment(
             window_end: we,
             summary,
             created_at: ts,
+            target_systems,
         }),
     ))
 }
@@ -164,6 +310,7 @@ async fn update_assessment(
                 window_end: r.get(7)?,
                 summary: r.get(8)?,
                 created_at: r.get(9)?,
+                target_systems: vec![],
             })
         },
     )?;
@@ -202,6 +349,9 @@ async fn update_assessment(
             cur.id
         ],
     )?;
+    if let Some(sids) = req.system_ids {
+        sync_assessment_systems(&tx, &cur.id, &cur.program_id, &sids, &cur.status)?;
+    }
     record_audit(
         &tx,
         &actor,
@@ -212,6 +362,7 @@ async fn update_assessment(
         &format!("Updated assessment {}", cur.title),
     )?;
     tx.commit()?;
+    cur.target_systems = load_assessment_scopes(&db, &cur.id);
     Ok(Json(cur))
 }
 
@@ -221,7 +372,7 @@ async fn list_findings(
 ) -> AppResult<Json<Vec<Finding>>> {
     let db = state.db();
     let mut stmt = db.prepare(
-        "SELECT id, program_id, assessment_id, title, kind, severity, control_code, asset, status, owner, due_date, description, created_at, deactivated_reason, reactivate_on
+        "SELECT id, program_id, assessment_id, title, kind, severity, control_code, asset, status, owner, due_date, description, created_at, deactivated_reason, reactivate_on, system_id
          FROM findings WHERE program_id = ?1 ORDER BY CASE severity WHEN 'Critical' THEN 0 WHEN 'High' THEN 1 WHEN 'Moderate' THEN 2 ELSE 3 END, created_at DESC",
     )?;
     let rows = stmt
@@ -251,6 +402,7 @@ pub(crate) async fn create_finding(
         .filter(|s| !s.trim().is_empty())
         .unwrap_or_else(|| actor.clone());
     let mut db = state.db();
+    let system_id = infer_finding_system_id(&db, &program_id, req.system_id, &asset);
     let due_date = req
         .due_date
         .filter(|s| !s.is_empty())
@@ -260,9 +412,9 @@ pub(crate) async fn create_finding(
 
     let tx = db.transaction()?;
     tx.execute(
-        "INSERT INTO findings (id, program_id, assessment_id, title, kind, severity, control_code, asset, status, owner, due_date, description, created_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'Open', ?9, ?10, ?11, ?12)",
-        params![id, program_id, req.assessment_id, title, kind, severity, control_code, asset, owner, due_date, desc, ts],
+        "INSERT INTO findings (id, program_id, assessment_id, title, kind, severity, control_code, asset, status, owner, due_date, description, created_at, system_id)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'Open', ?9, ?10, ?11, ?12, ?13)",
+        params![id, program_id, req.assessment_id, title, kind, severity, control_code, asset, owner, due_date, desc, ts, system_id],
     )?;
     record_audit(
         &tx,
@@ -276,7 +428,7 @@ pub(crate) async fn create_finding(
     tx.commit()?;
 
     let created = db.query_row(
-        "SELECT id, program_id, assessment_id, title, kind, severity, control_code, asset, status, owner, due_date, description, created_at, deactivated_reason, reactivate_on FROM findings WHERE id = ?1",
+        "SELECT id, program_id, assessment_id, title, kind, severity, control_code, asset, status, owner, due_date, description, created_at, deactivated_reason, reactivate_on, system_id FROM findings WHERE id = ?1",
         [&id],
         map_finding,
     )?;
@@ -292,7 +444,7 @@ async fn update_finding(
     let actor = actor_from_headers(&headers);
     let mut db = state.db();
     let ex = db.query_row(
-        "SELECT id, program_id, assessment_id, title, kind, severity, control_code, asset, status, owner, due_date, description, created_at, deactivated_reason, reactivate_on FROM findings WHERE id = ?1",
+        "SELECT id, program_id, assessment_id, title, kind, severity, control_code, asset, status, owner, due_date, description, created_at, deactivated_reason, reactivate_on, system_id FROM findings WHERE id = ?1",
         [&id],
         map_finding,
     )?;
@@ -308,11 +460,12 @@ async fn update_finding(
     let description = req.description.unwrap_or(ex.description);
     let deactivated_reason = req.deactivated_reason.unwrap_or_default();
     let reactivate_on = req.reactivate_on.unwrap_or_default();
+    let system_id = req.system_id.unwrap_or(ex.system_id);
 
     let tx = db.transaction()?;
     tx.execute(
-        "UPDATE findings SET title=?1, kind=?2, status=?3, severity=?4, control_code=?5, asset=?6, assessment_id=?7, owner=?8, due_date=?9, description=?10, deactivated_reason=COALESCE(NULLIF(?11, ''), deactivated_reason), reactivate_on=COALESCE(NULLIF(?12, ''), reactivate_on) WHERE id=?13",
-        params![title, kind, status, severity, control_code, asset, assessment_id, owner, due_date, description, deactivated_reason, reactivate_on, id],
+        "UPDATE findings SET title=?1, kind=?2, status=?3, severity=?4, control_code=?5, asset=?6, assessment_id=?7, owner=?8, due_date=?9, description=?10, deactivated_reason=COALESCE(NULLIF(?11, ''), deactivated_reason), reactivate_on=COALESCE(NULLIF(?12, ''), reactivate_on), system_id=?13 WHERE id=?14",
+        params![title, kind, status, severity, control_code, asset, assessment_id, owner, due_date, description, deactivated_reason, reactivate_on, system_id, id],
     )?;
     record_audit(
         &tx,
@@ -326,7 +479,7 @@ async fn update_finding(
     tx.commit()?;
 
     let updated = db.query_row(
-        "SELECT id, program_id, assessment_id, title, kind, severity, control_code, asset, status, owner, due_date, description, created_at, deactivated_reason, reactivate_on FROM findings WHERE id = ?1",
+        "SELECT id, program_id, assessment_id, title, kind, severity, control_code, asset, status, owner, due_date, description, created_at, deactivated_reason, reactivate_on, system_id FROM findings WHERE id = ?1",
         [&id],
         map_finding,
     )?;
@@ -341,7 +494,7 @@ async fn delete_finding(
     let actor = actor_from_headers(&headers);
     let mut db = state.db();
     let ex = db.query_row(
-        "SELECT id, program_id, assessment_id, title, kind, severity, control_code, asset, status, owner, due_date, description, created_at, deactivated_reason, reactivate_on FROM findings WHERE id = ?1",
+        "SELECT id, program_id, assessment_id, title, kind, severity, control_code, asset, status, owner, due_date, description, created_at, deactivated_reason, reactivate_on, system_id FROM findings WHERE id = ?1",
         [&id],
         map_finding,
     )?;
@@ -376,7 +529,7 @@ pub(crate) async fn promote_finding(
     let actor = actor_from_headers(&headers);
     let mut db = state.db();
     let fnd = db.query_row(
-        "SELECT id, program_id, assessment_id, title, kind, severity, control_code, asset, status, owner, due_date, description, created_at, deactivated_reason, reactivate_on FROM findings WHERE id = ?1",
+        "SELECT id, program_id, assessment_id, title, kind, severity, control_code, asset, status, owner, due_date, description, created_at, deactivated_reason, reactivate_on, system_id FROM findings WHERE id = ?1",
         [&id],
         map_finding,
     )?;
@@ -466,7 +619,7 @@ pub(crate) async fn promote_finding(
     tx.commit()?;
 
     let updated_fnd = db.query_row(
-        "SELECT id, program_id, assessment_id, title, kind, severity, control_code, asset, status, owner, due_date, description, created_at, deactivated_reason, reactivate_on FROM findings WHERE id = ?1",
+        "SELECT id, program_id, assessment_id, title, kind, severity, control_code, asset, status, owner, due_date, description, created_at, deactivated_reason, reactivate_on, system_id FROM findings WHERE id = ?1",
         [&id],
         map_finding,
     )?;

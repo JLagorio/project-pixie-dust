@@ -20,12 +20,7 @@ export function MappedElementsSection({
 
   return (
     <section className="space-y-2.5">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="text-[15px] font-semibold text-foreground">{title}</h2>
-        <span className="text-xs text-muted-foreground">
-          Click any item to preview in place · Use ↗ to open full page
-        </span>
-      </div>
+      <h2 className="text-[15px] font-semibold text-foreground">{title}</h2>
       <MappedElementsStack
         bundle={bundle}
         onOpenRecord={(item) => setPreview({ kind: item.kind, id: item.id })}

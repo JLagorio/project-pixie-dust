@@ -63,6 +63,12 @@ pub struct SystemRecord {
     pub created_at: String,
     #[serde(default)]
     pub boundary_status: String,
+    #[serde(default)]
+    pub parent_system_id: String,
+    #[serde(default)]
+    pub product_id: String,
+    #[serde(default)]
+    pub assessment_status: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -143,6 +149,17 @@ pub struct FileMeta {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AssessmentSystemScope {
+    pub system_id: String,
+    pub system_code: String,
+    pub system_name: String,
+    pub status: String,
+    pub controls_assessed: i64,
+    pub controls_satisfied: i64,
+    pub open_findings: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Assessment {
     pub id: String,
     pub program_id: String,
@@ -154,6 +171,8 @@ pub struct Assessment {
     pub window_end: String,
     pub summary: String,
     pub created_at: String,
+    #[serde(default)]
+    pub target_systems: Vec<AssessmentSystemScope>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -175,6 +194,8 @@ pub struct Finding {
     pub deactivated_reason: String,
     #[serde(default)]
     pub reactivate_on: String,
+    #[serde(default)]
+    pub system_id: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -332,6 +353,8 @@ pub struct ProgramOverview {
     pub program: Program,
     pub posture: ControlPosture,
     pub systems: Vec<SystemRecord>,
+    #[serde(default)]
+    pub system_rollups: Vec<SystemBoundaryRollup>,
     pub next_gate: Option<LifecycleGate>,
     pub open_findings: i64,
     pub open_poam: i64,
@@ -343,6 +366,13 @@ pub struct ProgramOverview {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProgramAdoptedProduct {
+    pub code: String,
+    pub name: String,
+    pub business_line: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProgramSummaryRow {
     pub program: Program,
     pub posture: ControlPosture,
@@ -351,6 +381,8 @@ pub struct ProgramSummaryRow {
     pub open_risks: i64,
     pub systems_count: i64,
     pub next_gate: Option<LifecycleGate>,
+    #[serde(default)]
+    pub adopted_products: Vec<ProgramAdoptedProduct>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -427,9 +459,13 @@ pub struct UpdateProgramReq {
     pub status: Option<String>,
     pub description: Option<String>,
     pub archived: Option<bool>,
+    pub business_line: Option<String>,
+    pub sponsor: Option<String>,
+    pub start_date: Option<String>,
+    pub target_date: Option<String>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Default, Deserialize)]
 pub struct CreateSystemReq {
     pub code: Option<String>,
     pub name: String,
@@ -438,9 +474,14 @@ pub struct CreateSystemReq {
     pub owner: Option<String>,
     pub status: Option<String>,
     pub description: Option<String>,
+    pub parent_system_id: Option<String>,
+    pub product_id: Option<String>,
+    pub boundary_status: Option<String>,
+    pub assessment_status: Option<String>,
+    pub seed_from_product: Option<bool>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Default, Deserialize)]
 pub struct UpdateSystemReq {
     pub code: Option<String>,
     pub name: Option<String>,
@@ -449,6 +490,10 @@ pub struct UpdateSystemReq {
     pub owner: Option<String>,
     pub status: Option<String>,
     pub description: Option<String>,
+    pub parent_system_id: Option<String>,
+    pub product_id: Option<String>,
+    pub boundary_status: Option<String>,
+    pub assessment_status: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -516,7 +561,7 @@ pub struct UpdateEvidenceReq {
     pub renew_by: Option<String>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Default, Deserialize)]
 pub struct CreateAssessmentReq {
     pub title: String,
     pub kind: Option<String>,
@@ -525,9 +570,10 @@ pub struct CreateAssessmentReq {
     pub window_start: Option<String>,
     pub window_end: Option<String>,
     pub summary: Option<String>,
+    pub system_ids: Option<Vec<String>>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Default, Deserialize)]
 pub struct UpdateAssessmentReq {
     pub title: Option<String>,
     pub kind: Option<String>,
@@ -536,9 +582,10 @@ pub struct UpdateAssessmentReq {
     pub window_start: Option<String>,
     pub window_end: Option<String>,
     pub summary: Option<String>,
+    pub system_ids: Option<Vec<String>>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Default, Deserialize)]
 pub struct CreateFindingReq {
     pub assessment_id: Option<String>,
     pub title: String,
@@ -549,9 +596,10 @@ pub struct CreateFindingReq {
     pub owner: Option<String>,
     pub due_date: Option<String>,
     pub description: Option<String>,
+    pub system_id: Option<String>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Default, Deserialize)]
 pub struct UpdateFindingReq {
     pub title: Option<String>,
     pub kind: Option<String>,
@@ -565,6 +613,7 @@ pub struct UpdateFindingReq {
     pub description: Option<String>,
     pub deactivated_reason: Option<String>,
     pub reactivate_on: Option<String>,
+    pub system_id: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -1015,6 +1064,71 @@ pub struct ItcscField {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SbomPackage {
+    pub id: String,
+    pub software_id: String,
+    pub program_id: String,
+    pub purl: String,
+    pub package_name: String,
+    pub version: String,
+    pub fixed_version: String,
+    pub license: String,
+    pub cve_id: String,
+    pub cve_severity: String,
+    pub cvss_score: String,
+    pub finding_id: String,
+    pub status: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LruSoftwareArtifact {
+    pub id: String,
+    pub program_id: String,
+    pub system_id: String,
+    pub asset_id: String,
+    pub code: String,
+    pub name: String,
+    pub artifact_kind: String,
+    pub version: String,
+    pub target_version: String,
+    pub component_id: String,
+    pub sha256: String,
+    pub sbom_format: String,
+    pub sbom_status: String,
+    pub sbom_generated_at: String,
+    pub supplier: String,
+    pub updated_at: String,
+    #[serde(default)]
+    pub packages: Vec<SbomPackage>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SystemBoundaryRollup {
+    pub system_id: String,
+    pub code: String,
+    pub name: String,
+    pub kind: String,
+    pub owner: String,
+    pub status: String,
+    pub boundary_status: String,
+    pub assessment_status: String,
+    pub product_id: String,
+    pub product_code: String,
+    pub product_name: String,
+    pub subsystem_count: i64,
+    pub lru_count: i64,
+    pub software_count: i64,
+    pub sbom_verified_count: i64,
+    pub cve_open_count: i64,
+    pub open_findings_count: i64,
+    pub stig_open_count: i64,
+    pub controls_total: i64,
+    pub controls_satisfied: i64,
+    #[serde(default)]
+    pub active_assessments: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SystemHubBundle {
     pub systems: Vec<SystemRecord>,
     pub assets: Vec<InventoryAsset>,
@@ -1022,6 +1136,10 @@ pub struct SystemHubBundle {
     pub ppsm: Vec<PpsmEntry>,
     pub itcsc: Vec<ItcscField>,
     pub providers: Vec<CommonProviderRecord>,
+    #[serde(default)]
+    pub software_artifacts: Vec<LruSoftwareArtifact>,
+    #[serde(default)]
+    pub system_rollups: Vec<SystemBoundaryRollup>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1188,4 +1306,8 @@ pub struct RecordDetailBundle {
     pub comments: Vec<Comment>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub control_extras: Option<serde_json::Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub program_extras: Option<serde_json::Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub system_extras: Option<serde_json::Value>,
 }

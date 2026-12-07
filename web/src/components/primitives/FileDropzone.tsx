@@ -39,7 +39,7 @@ export function FileDropzone({
           ? "border-primary bg-primary-soft"
           : file
             ? "border-success-border bg-success-soft"
-            : "border-border bg-muted/30 hover:bg-muted/60",
+            : "border-border bg-background hover:bg-[#fafafb]",
       )}
     >
       <input

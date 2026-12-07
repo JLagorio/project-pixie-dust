@@ -79,7 +79,7 @@ export function Drawer({
                 variant="outline"
                 size="xs"
                 onClick={onBack}
-                className="h-6 rounded-lg px-2 text-[11.5px] font-semibold"
+                className="h-6 px-2 text-[11.5px] font-semibold"
               >
                 <ChevronLeft className="h-3 w-3" />
                 <span>{backLabel}</span>
@@ -97,7 +97,7 @@ export function Drawer({
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
             {(onPrev || onNext) && (
-              <div className="inline-flex items-center rounded-lg border border-border bg-background p-0.5">
+              <div className="inline-flex items-center rounded-full border border-border bg-background p-0.5">
                 <Button
                   type="button"
                   variant="ghost"
@@ -105,7 +105,7 @@ export function Drawer({
                   onClick={onPrev}
                   disabled={!onPrev}
                   aria-label="Previous record"
-                  className="rounded-md text-muted-foreground hover:text-foreground"
+                  className="text-muted-foreground hover:text-foreground"
                 >
                   <ChevronLeft className="h-3.5 w-3.5" />
                 </Button>
@@ -116,7 +116,7 @@ export function Drawer({
                   onClick={onNext}
                   disabled={!onNext}
                   aria-label="Next record"
-                  className="rounded-md text-muted-foreground hover:text-foreground"
+                  className="text-muted-foreground hover:text-foreground"
                 >
                   <ChevronRight className="h-3.5 w-3.5" />
                 </Button>
@@ -128,7 +128,7 @@ export function Drawer({
                 variant="ghost"
                 size="sm"
                 onClick={onOpenFull}
-                className="h-8 rounded-lg bg-primary-soft px-3 text-xs font-semibold text-primary hover:bg-primary-soft/80 hover:text-primary whitespace-nowrap"
+                className="h-8 bg-primary-soft px-3 text-xs font-semibold text-primary hover:bg-primary-soft/80 hover:text-primary whitespace-nowrap"
               >
                 <span>{openFullLabel}</span>
                 <ArrowUpRight className="h-3.5 w-3.5" />
@@ -142,7 +142,7 @@ export function Drawer({
               onClick={() => setExpanded((e) => !e)}
               title={expanded ? "Restore standard width" : "Expand preview sheet"}
               aria-label={expanded ? "Restore preview width" : "Expand preview sheet"}
-              className="hidden sm:inline-flex rounded-lg text-muted-foreground hover:text-foreground"
+              className="hidden sm:inline-flex text-muted-foreground hover:text-foreground"
             >
               {expanded ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
             </Button>
@@ -152,7 +152,7 @@ export function Drawer({
               size="icon-sm"
               onClick={onClose}
               aria-label={`Close ${title}`}
-              className="rounded-lg text-muted-foreground hover:text-foreground"
+              className="text-muted-foreground hover:text-foreground"
             >
               <X className="h-4 w-4" />
             </Button>
@@ -166,7 +166,7 @@ export function Drawer({
 
   if (!modal) {
     return createPortal(
-      <div className="pointer-events-none fixed inset-y-0 right-0 z-40 flex justify-end pt-[60px]">
+      <div className="pointer-events-none fixed inset-y-0 right-0 z-40 flex justify-end pt-[56px]">
         {panel}
       </div>,
       document.body,

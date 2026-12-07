@@ -1690,6 +1690,7 @@ async fn create_program_wizard(
         ),
     )?;
     tx.commit()?;
+    crate::db::seed_v2::normalize_flat_wizard_assets(&db)?;
     recalculate_program_control_statuses(&db, &id)?;
 
     let created = db.query_row(

@@ -22,7 +22,7 @@ import {
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -525,13 +525,7 @@ export function RisksPoamPage({ initialTab = "poam" }: { initialTab?: RiskTab })
           <Card className="py-4">
             <CardHeader className="px-4 pb-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <CardTitle className="text-sm">5×5 Risk Matrix (Likelihood × Impact)</CardTitle>
-                  <CardDescription className="text-xs">
-                    Click any cell to filter the risk register below by Likelihood &amp; Impact
-                    pair.
-                  </CardDescription>
-                </div>
+                <CardTitle className="text-sm">5×5 Risk Matrix (Likelihood × Impact)</CardTitle>
                 {matrixFilter && (
                   <Button
                     type="button"
@@ -948,7 +942,7 @@ export function RisksPoamPage({ initialTab = "poam" }: { initialTab?: RiskTab })
           <div className="grid gap-3 sm:grid-cols-3">
             <div className="space-y-1.5">
               <Label className="text-xs">Computed severity</Label>
-              <div className="flex h-9 items-center rounded-md border border-border bg-muted/40 px-3">
+              <div className="flex h-9 items-center rounded-md border border-border bg-card px-3">
                 <StatusBadge label={computedRiskSev} />
               </div>
             </div>

@@ -50,6 +50,14 @@ export interface FilterDef<T> {
   match: (row: T, value: string) => boolean;
 }
 
+export interface GroupByOption<T> {
+  value: string;
+  label: string;
+  groupKey: (row: T) => string;
+  groupLabel?: (key: string) => React.ReactNode;
+  groupMeta?: (key: string, groupRows: T[]) => React.ReactNode;
+}
+
 interface DataTableProps<T> {
   rows: T[];
   rowKey: (row: T) => string;
@@ -68,6 +76,8 @@ interface DataTableProps<T> {
   emptyText?: string;
   toolbarExtra?: React.ReactNode;
   displayExtra?: React.ReactNode;
+  groupByOptions?: GroupByOption<T>[];
+  defaultGroupBy?: string;
   fillViewport?: boolean;
   loading?: boolean;
   externalFilters?: Record<string, string>;
@@ -92,6 +102,8 @@ export function DataTable<T>({
   emptyText = "Adjust your search or filters, or create a new record.",
   toolbarExtra,
   displayExtra,
+  groupByOptions,
+  defaultGroupBy = "none",
   fillViewport = true,
   loading = false,
   externalFilters,
@@ -108,6 +120,7 @@ export function DataTable<T>({
     onFilterValuesChange?.(next);
   };
   const frameRef = useRef<HTMLDivElement>(null);
+  const showPaginationRef = useRef(false);
   const [frameHeight, setFrameHeight] = useState<number | null>(null);
 
   useLayoutEffect(() => {
@@ -123,7 +136,7 @@ export function DataTable<T>({
         return;
       }
       const rect = el.getBoundingClientRect();
-      const bottomPad = 24;
+      const bottomPad = showPaginationRef.current ? 64 : 24;
       const avail = Math.floor(window.innerHeight - rect.top - bottomPad);
       setFrameHeight(Math.max(280, avail));
     };
@@ -159,8 +172,19 @@ export function DataTable<T>({
   const [page, setPage] = useState(0);
   const [displayMenuOpen, setDisplayMenuOpen] = useState(false);
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
+  const [groupMenuOpen, setGroupMenuOpen] = useState(false);
+  const [groupBy, setGroupBy] = useState<string>(() => {
+    if (!storageKey || !groupByOptions?.length) return defaultGroupBy;
+    try {
+      return localStorage.getItem(`pa.table.groupby.${storageKey}`) || defaultGroupBy;
+    } catch {
+      return defaultGroupBy;
+    }
+  });
+  const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
   const displayMenuRef = useRef<HTMLDivElement>(null);
   const exportMenuRef = useRef<HTMLDivElement>(null);
+  const groupMenuRef = useRef<HTMLDivElement>(null);
 
   type TableSavedView = {
     id: string;
@@ -257,6 +281,30 @@ export function DataTable<T>({
     };
   }, [exportMenuOpen]);
 
+  useEffect(() => {
+    if (!groupMenuOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (groupMenuRef.current && !groupMenuRef.current.contains(e.target as Node)) {
+        setGroupMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onDown);
+    const unsub = registerEscapeHandler(() => setGroupMenuOpen(false));
+    return () => {
+      unsub();
+      document.removeEventListener("mousedown", onDown);
+    };
+  }, [groupMenuOpen]);
+
+  useEffect(() => {
+    if (!storageKey || !groupByOptions?.length) return;
+    try {
+      localStorage.setItem(`pa.table.groupby.${storageKey}`, groupBy);
+    } catch {
+      /* ignore */
+    }
+  }, [groupBy, storageKey, groupByOptions]);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return rows.filter((r) => {
@@ -286,11 +334,36 @@ export function DataTable<T>({
     return copy;
   }, [filtered, sortKey, sortDir, columns]);
 
+  const activeGroupDef = useMemo(
+    () =>
+      groupBy !== "none" && groupByOptions
+        ? groupByOptions.find((g) => g.value === groupBy) || null
+        : null,
+    [groupBy, groupByOptions],
+  );
+
+  const groupedSections = useMemo(() => {
+    if (!activeGroupDef) return null;
+    const map = new Map<string, T[]>();
+    for (const row of sorted) {
+      const k = activeGroupDef.groupKey(row) || "Other";
+      const list = map.get(k) || [];
+      list.push(row);
+      map.set(k, list);
+    }
+    return Array.from(map.entries()).sort(([a], [b]) =>
+      a.localeCompare(b, undefined, { numeric: true }),
+    );
+  }, [activeGroupDef, sorted]);
+
   const totalPages = Math.max(1, Math.ceil(sorted.length / pageSize));
   const safePage = Math.min(page, totalPages - 1);
-  const visibleRows = sorted.slice(safePage * pageSize, safePage * pageSize + pageSize);
+  const visibleRows = activeGroupDef
+    ? sorted
+    : sorted.slice(safePage * pageSize, safePage * pageSize + pageSize);
   const visibleColumns = columns.filter((c) => !hiddenCols.has(c.key));
-  const showPagination = sorted.length > 25;
+  const showPagination = !activeGroupDef && sorted.length > 25;
+  showPaginationRef.current = showPagination;
 
   const toggleSort = (key: string) => {
     if (sortKey !== key) {
@@ -348,14 +421,102 @@ export function DataTable<T>({
     setPage(0);
   };
 
+  const renderDataRow = (row: T) => {
+    const key = rowKey(row);
+    const isActive = activeRowKey === key;
+    const interactive = Boolean(onRowClick || onPreview);
+    return (
+      <TableRow
+        key={key}
+        tabIndex={interactive ? 0 : undefined}
+        data-state={isActive ? "selected" : undefined}
+        onClick={(e) => {
+          if (!onRowClick) return;
+          const target = e.target as HTMLElement | null;
+          if (target?.closest("button, a, input, select, textarea, [data-no-row-click]")) {
+            return;
+          }
+          onRowClick(row);
+        }}
+        onKeyDown={(e) => {
+          if (!interactive) return;
+          const target = e.target as HTMLElement | null;
+          if (target !== e.currentTarget) return;
+          if (e.key === "Enter" && onRowClick) {
+            e.preventDefault();
+            onRowClick(row);
+          } else if (e.key === " " && onPreview) {
+            e.preventDefault();
+            onPreview(row);
+          }
+        }}
+        className={cn(
+          "group/row border-border bg-card transition-colors focus:outline-none focus-visible:bg-primary-soft/40",
+          compact ? "h-[38px]" : "h-[48px]",
+          isActive ? "bg-[#ebebee] hover:bg-[#ebebee]" : "hover:bg-[#f7f7f9]",
+          onRowClick && "cursor-pointer",
+        )}
+      >
+        {visibleColumns.map((c, idx) => {
+          const rawTitle = c.csvValue
+            ? c.csvValue(row)
+            : c.sortValue
+              ? String(c.sortValue(row))
+              : undefined;
+          return (
+            <TableCell
+              key={c.key}
+              title={rawTitle}
+              className={cn(
+                "px-3 first:pl-4 last:pr-4 py-0 align-middle text-[13.5px] text-foreground whitespace-nowrap truncate",
+                idx === 0 ? "max-w-[400px] font-medium" : "max-w-[210px] font-normal",
+                compact ? "h-[38px]" : "h-[48px]",
+                c.align === "right" && "text-right",
+                c.className,
+              )}
+            >
+              {idx === 0 && onPreview ? (
+                <div className="flex min-w-0 items-center justify-between gap-2">
+                  <div className="min-w-0 flex-1 truncate">{c.render(row)}</div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    data-preview-btn="true"
+                    aria-label={previewLabel ? previewLabel(row) : "Preview record"}
+                    title="Preview record"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onPreview(row);
+                    }}
+                    className={cn(
+                      "h-7 w-7 shrink-0 rounded-full text-muted-foreground hover:bg-primary-soft hover:text-primary",
+                      isActive
+                        ? "opacity-100 bg-primary-soft text-primary"
+                        : "opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100",
+                    )}
+                  >
+                    <Eye className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              ) : (
+                c.render(row)
+              )}
+            </TableCell>
+          );
+        })}
+      </TableRow>
+    );
+  };
+
   return (
-    <div className="space-y-2.5">
+    <div className="space-y-3">
       {/* Toolbar: Search -> Saved Views -> Filters -> Right controls */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
           {searchText && (
             <div className="relative">
-              <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
               <Input
                 type="search"
                 value={query}
@@ -365,7 +526,7 @@ export function DataTable<T>({
                   setPage(0);
                 }}
                 placeholder={searchPlaceholder}
-                className="h-8 w-56 max-w-full rounded-lg border-input bg-background pr-3 pl-8 text-[12.5px] md:text-[12.5px]"
+                className="h-8 w-56 max-w-full rounded-full border-input bg-background pr-3 pl-8 text-[13px] focus-visible:border-primary sm:w-64 md:text-[13px]"
               />
             </div>
           )}
@@ -380,15 +541,25 @@ export function DataTable<T>({
                 aria-expanded={viewsMenuOpen}
                 onClick={() => setViewsMenuOpen((v) => !v)}
                 className={cn(
-                  "h-8 rounded-lg px-2.5 text-[12.5px] font-medium whitespace-nowrap",
+                  "h-8 px-3 text-[13px] font-medium whitespace-nowrap",
                   activeSavedView
                     ? "border-info-border bg-primary-soft text-primary hover:bg-primary-soft/80 hover:text-primary"
-                    : "border-input bg-background text-foreground hover:bg-accent",
+                    : "border-border bg-background text-foreground hover:border-info-border/80 hover:bg-primary-soft/35 hover:text-primary",
                 )}
               >
                 <Bookmark className="h-3.5 w-3.5 shrink-0 opacity-75" />
-                <span className="max-w-[140px] truncate">
-                  {activeSavedView ? activeSavedView.name : "Saved views"}
+                <span className="max-w-[160px] truncate">
+                  {activeSavedView ? (
+                    <>
+                      <span className="font-normal opacity-75">View: </span>
+                      {activeSavedView.name}
+                    </>
+                  ) : (
+                    <>
+                      <span className="font-normal text-muted-foreground">View: </span>
+                      All
+                    </>
+                  )}
                 </span>
                 {!activeSavedView && savedViews.length > 0 && (
                   <span className="num text-[11px] text-muted-foreground">{savedViews.length}</span>
@@ -526,15 +697,116 @@ export function DataTable<T>({
               variant="ghost"
               size="sm"
               onClick={resetAllFilters}
-              className="h-8 rounded-lg px-2.5 text-xs text-muted-foreground hover:text-foreground"
+              className="h-8 px-2.5 text-xs text-muted-foreground hover:text-foreground"
             >
               Reset
             </Button>
           )}
         </div>
 
-        <div className="relative flex items-center gap-1.5">
+        <div className="relative flex flex-wrap items-center gap-1.5">
           {toolbarExtra}
+          {groupByOptions && groupByOptions.length > 0 && (
+            <div ref={groupMenuRef} className="relative">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                aria-haspopup="dialog"
+                aria-expanded={groupMenuOpen}
+                onClick={() => setGroupMenuOpen((v) => !v)}
+                className={cn(
+                  "h-8 px-3 text-[13px] font-medium whitespace-nowrap",
+                  activeGroupDef
+                    ? "border-info-border bg-primary-soft text-primary hover:bg-primary-soft/80 hover:text-primary"
+                    : "border-border bg-background text-foreground",
+                )}
+              >
+                <span
+                  className={
+                    activeGroupDef ? "font-normal opacity-80" : "font-normal text-muted-foreground"
+                  }
+                >
+                  Group by:
+                </span>
+                <span className="font-semibold">
+                  {activeGroupDef ? activeGroupDef.label : "None"}
+                </span>
+                <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-60" />
+              </Button>
+              {groupMenuOpen && (
+                <div className="absolute top-full right-0 z-30 mt-1.5 w-56 rounded-xl border border-border bg-popover p-1.5 text-popover-foreground shadow-md">
+                  <div className="px-2 py-1 text-[11px] font-semibold uppercase tracking-[0.04em] text-muted-foreground">
+                    Group rows by
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setGroupBy("none");
+                      setCollapsedGroups(new Set());
+                      setGroupMenuOpen(false);
+                    }}
+                    className={cn(
+                      "flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12.5px] cursor-pointer",
+                      groupBy === "none"
+                        ? "bg-primary-soft font-medium text-primary"
+                        : "text-popover-foreground hover:bg-accent",
+                    )}
+                  >
+                    <span>No grouping</span>
+                    {groupBy === "none" && <Check className="h-3.5 w-3.5 shrink-0" />}
+                  </button>
+                  {groupByOptions.map((opt) => {
+                    const isSel = groupBy === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => {
+                          setGroupBy(opt.value);
+                          setCollapsedGroups(new Set());
+                          setGroupMenuOpen(false);
+                        }}
+                        className={cn(
+                          "flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12.5px] cursor-pointer",
+                          isSel
+                            ? "bg-primary-soft font-medium text-primary"
+                            : "text-popover-foreground hover:bg-accent",
+                        )}
+                      >
+                        <span>{opt.label}</span>
+                        {isSel && <Check className="h-3.5 w-3.5 shrink-0" />}
+                      </button>
+                    );
+                  })}
+                  {groupedSections && groupedSections.length > 0 && (
+                    <div className="mt-1.5 flex items-center gap-1 border-t border-border pt-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCollapsedGroups(new Set());
+                          setGroupMenuOpen(false);
+                        }}
+                        className="flex-1 rounded-md px-2 py-1 text-center text-[12px] font-medium text-primary hover:bg-primary-soft cursor-pointer"
+                      >
+                        Expand all
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCollapsedGroups(new Set(groupedSections.map(([k]) => k)));
+                          setGroupMenuOpen(false);
+                        }}
+                        className="flex-1 rounded-md px-2 py-1 text-center text-[12px] font-medium text-primary hover:bg-primary-soft cursor-pointer"
+                      >
+                        Collapse all
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
           {exportName &&
             (extraExports && extraExports.length > 0 ? (
               <div ref={exportMenuRef} className="relative">
@@ -543,7 +815,7 @@ export function DataTable<T>({
                   variant="outline"
                   size="sm"
                   onClick={() => setExportMenuOpen((v) => !v)}
-                  className="h-8 rounded-lg border-input px-2.5 text-xs"
+                  className="h-8 border-border px-3 text-[13px]"
                 >
                   <Download className="h-3.5 w-3.5 text-muted-foreground" />
                   Export
@@ -581,7 +853,7 @@ export function DataTable<T>({
                 size="sm"
                 onClick={downloadCsv}
                 title="Export visible rows to CSV"
-                className="h-8 rounded-lg border-input px-2.5 text-xs"
+                className="h-8 border-border px-3 text-[13px]"
               >
                 <Download className="h-3.5 w-3.5 text-muted-foreground" />
                 Export
@@ -592,19 +864,20 @@ export function DataTable<T>({
             <Button
               type="button"
               variant="outline"
-              size="sm"
+              size="icon-sm"
+              aria-label="Display settings"
+              title="Display settings"
               onClick={() => setDisplayMenuOpen((v) => !v)}
               aria-haspopup="menu"
               aria-expanded={displayMenuOpen}
               className={cn(
-                "h-8 rounded-lg px-2.5 text-xs",
+                "h-8 w-8",
                 displayMenuOpen || compact
                   ? "border-info-border bg-primary-soft text-primary hover:bg-primary-soft/80 hover:text-primary"
-                  : "border-input bg-background text-foreground",
+                  : "border-border bg-background text-muted-foreground hover:text-primary",
               )}
             >
-              <SlidersHorizontal className="h-3.5 w-3.5 opacity-80" />
-              Display
+              <SlidersHorizontal className="h-3.5 w-3.5" />
             </Button>
             {displayMenuOpen && (
               <div className="absolute top-full right-0 z-30 mt-1.5 w-60 space-y-2.5 rounded-xl border border-border bg-popover p-2.5 text-popover-foreground shadow-md">
@@ -675,15 +948,15 @@ export function DataTable<T>({
         </div>
       </div>
 
-      {/* Bordered Viewport-Filling Table with Sticky Header */}
+      {/* Bordered White Table Frame with Sticky Header */}
       <div
         ref={frameRef}
-        style={frameHeight !== null ? { height: frameHeight } : undefined}
+        style={frameHeight !== null ? { maxHeight: frameHeight } : undefined}
         className="flex flex-col overflow-hidden rounded-xl border border-border bg-card text-card-foreground"
       >
         <div className="min-h-0 flex-1 overflow-auto [&>[data-slot=table-container]]:overflow-visible">
           <Table className="border-collapse text-left">
-            <TableHeader className="sticky top-0 z-10 bg-muted/95 backdrop-blur-xs shadow-[inset_0_-1px_0_var(--border)]">
+            <TableHeader className="sticky top-0 z-10 bg-[#fafafb] shadow-[inset_0_-1px_0_var(--border)]">
               <TableRow className="border-b-0 hover:bg-transparent">
                 {visibleColumns.map((c) => {
                   const ariaSort =
@@ -693,7 +966,7 @@ export function DataTable<T>({
                       key={c.key}
                       aria-sort={c.sortValue ? ariaSort : undefined}
                       className={cn(
-                        "h-9.5 px-3 first:pl-4 last:pr-4 text-xs font-semibold text-muted-foreground whitespace-nowrap",
+                        "h-10 px-3 first:pl-4 last:pr-4 text-[12.5px] font-medium text-[#696972] whitespace-nowrap",
                         c.align === "right" && "text-right",
                       )}
                     >
@@ -737,128 +1010,86 @@ export function DataTable<T>({
                     <p className="mt-1 text-xs text-muted-foreground">{emptyText}</p>
                   </TableCell>
                 </TableRow>
-              ) : (
-                visibleRows.map((row) => {
-                  const key = rowKey(row);
-                  const isActive = activeRowKey === key;
-                  const interactive = Boolean(onRowClick || onPreview);
+              ) : groupedSections && activeGroupDef ? (
+                groupedSections.map(([groupKey, groupRows]) => {
+                  const isCollapsed = collapsedGroups.has(groupKey);
                   return (
-                    <TableRow
-                      key={key}
-                      tabIndex={interactive ? 0 : undefined}
-                      data-state={isActive ? "selected" : undefined}
-                      onClick={(e) => {
-                        if (!onRowClick) return;
-                        const target = e.target as HTMLElement | null;
-                        if (
-                          target?.closest(
-                            "button, a, input, select, textarea, [data-no-row-click]",
-                          )
-                        ) {
-                          return;
-                        }
-                        onRowClick(row);
-                      }}
-                      onKeyDown={(e) => {
-                        if (!interactive) return;
-                        const target = e.target as HTMLElement | null;
-                        if (target !== e.currentTarget) return;
-                        if (e.key === "Enter" && onRowClick) {
-                          e.preventDefault();
-                          onRowClick(row);
-                        } else if (e.key === " " && onPreview) {
-                          e.preventDefault();
-                          onPreview(row);
-                        }
-                      }}
-                      className={cn(
-                        "group/row border-border transition-colors focus:outline-none focus-visible:bg-primary-soft/60",
-                        compact ? "h-[36px]" : "h-[44px]",
-                        isActive ? "bg-primary-soft/75 hover:bg-primary-soft/85" : "hover:bg-muted/50",
-                        onRowClick && "cursor-pointer",
-                      )}
-                    >
-                      {visibleColumns.map((c, idx) => {
-                        const rawTitle = c.csvValue
-                          ? c.csvValue(row)
-                          : c.sortValue
-                            ? String(c.sortValue(row))
-                            : undefined;
-                        return (
-                          <TableCell
-                            key={c.key}
-                            title={rawTitle}
-                            className={cn(
-                              "px-3 first:pl-4 last:pr-4 py-0 align-middle text-[13px] text-foreground whitespace-nowrap truncate",
-                              idx === 0 ? "max-w-[400px] font-medium" : "max-w-[210px]",
-                              compact ? "h-[36px]" : "h-[43px]",
-                              c.align === "right" && "text-right",
-                              c.className,
-                            )}
+                    <React.Fragment key={`grp-${groupKey}`}>
+                      <TableRow className="bg-[#fafafb] hover:bg-[#f2f2f5]">
+                        <TableCell colSpan={visibleColumns.length} className="p-0">
+                          <button
+                            type="button"
+                            aria-expanded={!isCollapsed}
+                            onClick={() => {
+                              setCollapsedGroups((prev) => {
+                                const next = new Set(prev);
+                                if (next.has(groupKey)) next.delete(groupKey);
+                                else next.add(groupKey);
+                                return next;
+                              });
+                            }}
+                            className="flex h-10 w-full items-center gap-2.5 px-4 text-left text-[13.5px] cursor-pointer"
                           >
-                            {idx === 0 && onPreview ? (
-                              <div className="flex min-w-0 items-center justify-between gap-2">
-                                <div className="min-w-0 flex-1 truncate">{c.render(row)}</div>
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="icon-xs"
-                                  data-preview-btn="true"
-                                  aria-label={previewLabel ? previewLabel(row) : "Preview record"}
-                                  title="Preview record"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    onPreview(row);
-                                  }}
-                                  className={cn(
-                                    "h-7 w-7 shrink-0 rounded-md text-muted-foreground hover:bg-primary-soft hover:text-primary",
-                                    isActive
-                                      ? "opacity-100 bg-primary-soft text-primary"
-                                      : "opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100",
-                                  )}
-                                >
-                                  <Eye className="h-3.5 w-3.5" />
-                                </Button>
-                              </div>
-                            ) : (
-                              c.render(row)
+                            <ChevronRight
+                              className={cn(
+                                "h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform",
+                                !isCollapsed && "rotate-90",
+                              )}
+                            />
+                            <span className="font-semibold text-foreground">
+                              {activeGroupDef.groupLabel
+                                ? activeGroupDef.groupLabel(groupKey)
+                                : groupKey}
+                            </span>
+                            <span className="num text-[12.5px] text-muted-foreground">
+                              {groupRows.length} {groupRows.length === 1 ? "item" : "items"}
+                            </span>
+                            {activeGroupDef.groupMeta && (
+                              <span className="ml-auto flex items-center gap-3">
+                                {activeGroupDef.groupMeta(groupKey, groupRows)}
+                              </span>
                             )}
-                          </TableCell>
-                        );
-                      })}
-                    </TableRow>
+                          </button>
+                        </TableCell>
+                      </TableRow>
+                      {!isCollapsed && groupRows.map(renderDataRow)}
+                    </React.Fragment>
                   );
                 })
+              ) : (
+                visibleRows.map(renderDataRow)
               )}
             </TableBody>
           </Table>
         </div>
+      </div>
 
-        {/* Footer / Pagination (pinned at bottom of bordered table frame) */}
-        {showPagination && (
-          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border bg-muted/40 px-4 py-2 text-[12.5px] text-muted-foreground">
-            <span className="num">
-              {`${safePage * pageSize + 1}–${Math.min(
-                (safePage + 1) * pageSize,
-                sorted.length,
-              )} of ${sorted.length}`}
-            </span>
-            <div className="flex items-center gap-2">
-              <span>Rows</span>
-              <Select
-                variant="compact"
-                ariaLabel="Rows per page"
-                value={String(pageSize)}
-                options={[
-                  { value: "25", label: "25" },
-                  { value: "50", label: "50" },
-                  { value: "100", label: "100" },
-                ]}
-                onChange={(v) => {
-                  setPageSize(Number(v));
-                  setPage(0);
-                }}
-              />
+      {/* External Vanta Pagination Row (below table frame on white canvas) */}
+      {showPagination && (
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[12.5px] text-muted-foreground">
+          <span className="num">
+            {`${safePage * pageSize + 1} to ${Math.min(
+              (safePage + 1) * pageSize,
+              sorted.length,
+            )} of ${sorted.length} results`}
+          </span>
+          <div className="flex items-center gap-2.5">
+            <span>Show per page</span>
+            <Select
+              variant="compact"
+              ariaLabel="Rows per page"
+              value={String(pageSize)}
+              options={[
+                { value: "25", label: "25" },
+                { value: "50", label: "50" },
+                { value: "100", label: "100" },
+              ]}
+              onChange={(v) => {
+                setPageSize(Number(v));
+                setPage(0);
+              }}
+            />
+            <div className="inline-flex items-center gap-1.5">
               <Button
                 type="button"
                 variant="outline"
@@ -866,7 +1097,7 @@ export function DataTable<T>({
                 disabled={safePage === 0}
                 onClick={() => setPage((p) => Math.max(0, p - 1))}
                 aria-label="Previous page"
-                className="rounded-lg border-input text-muted-foreground hover:text-foreground"
+                className="h-8 w-8 rounded-full border-border bg-card text-muted-foreground hover:text-primary"
               >
                 <ChevronLeft className="h-3.5 w-3.5" />
               </Button>
@@ -877,14 +1108,14 @@ export function DataTable<T>({
                 disabled={safePage >= totalPages - 1}
                 onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
                 aria-label="Next page"
-                className="rounded-lg border-input text-muted-foreground hover:text-foreground"
+                className="h-8 w-8 rounded-full border-border bg-card text-muted-foreground hover:text-primary"
               >
                 <ChevronRight className="h-3.5 w-3.5" />
               </Button>
             </div>
           </div>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 }

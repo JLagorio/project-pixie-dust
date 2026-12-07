@@ -226,7 +226,7 @@ export function StigPage() {
                 {checklists.map((chk) => (
                   <div
                     key={chk.id}
-                    className="rounded-lg border border-border bg-muted/40 px-3 py-2.5 text-xs"
+                    className="rounded-lg border border-border bg-card px-3 py-2.5 text-xs"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-semibold text-foreground truncate">{chk.title}</span>

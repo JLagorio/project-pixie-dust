@@ -994,7 +994,7 @@ async fn export_workspace(State(state): State<AppState>) -> AppResult<Response> 
         .collect::<rusqlite::Result<Vec<_>>>()?;
 
     let systems = db
-        .prepare("SELECT id, program_id, code, name, kind, baseline_name, owner, status, description, created_at, boundary_status FROM systems")?
+        .prepare("SELECT id, program_id, code, name, kind, baseline_name, owner, status, description, created_at, boundary_status, parent_system_id, product_id, assessment_status FROM systems")?
         .query_map([], map_system)?
         .collect::<rusqlite::Result<Vec<_>>>()?;
 
@@ -1027,12 +1027,13 @@ async fn export_workspace(State(state): State<AppState>) -> AppResult<Response> 
                 window_end: r.get(7)?,
                 summary: r.get(8)?,
                 created_at: r.get(9)?,
+                target_systems: vec![],
             })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
 
     let findings = db
-        .prepare("SELECT id, program_id, assessment_id, title, kind, severity, control_code, asset, status, owner, due_date, description, created_at, deactivated_reason, reactivate_on FROM findings")?
+        .prepare("SELECT id, program_id, assessment_id, title, kind, severity, control_code, asset, status, owner, due_date, description, created_at, deactivated_reason, reactivate_on, system_id FROM findings")?
         .query_map([], map_finding)?
         .collect::<rusqlite::Result<Vec<_>>>()?;
 

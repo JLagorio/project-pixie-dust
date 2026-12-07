@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { ArrowRight, ArrowUp, Sparkles } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { ArrowRight, ArrowUp, ChevronRight } from "lucide-react";
 import {
   Breadcrumb,
   BreadcrumbItem as UiBreadcrumbItem,
@@ -131,45 +130,47 @@ export function RecordPageHeader({
 
   return (
     <>
-      <section className={hasTabs ? "space-y-2.5" : "space-y-2.5 border-b border-border pb-4"}>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <RecordTrail items={trail} current={currentTrailLabel} />
-          {stepper && <div className="shrink-0">{stepper}</div>}
-        </div>
+      <div className="space-y-4">
+        <div className="space-y-2.5 pt-1">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <RecordTrail items={trail} current={currentTrailLabel} />
+            {stepper && <div className="shrink-0">{stepper}</div>}
+          </div>
 
-        <div className="flex flex-wrap items-start justify-between gap-4 pb-1">
-          <div className="min-w-0 flex-1 space-y-1.5">
-            <div className="flex flex-wrap items-center gap-2.5">
-              {controlCode && (
-                <span className="shrink-0 rounded-md bg-primary-soft px-2 py-0.5 font-mono text-[13px] font-semibold text-primary">
-                  {controlCode}
-                </span>
-              )}
-              <h1 className="min-w-0 text-[22px] font-semibold tracking-[-0.02em] text-foreground">
-                {title}
-              </h1>
-              {badges && <div className="flex flex-wrap items-center gap-1.5">{badges}</div>}
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="flex flex-wrap items-center gap-2.5">
+                {controlCode && (
+                  <span className="shrink-0 rounded-md bg-muted px-2 py-0.5 font-mono text-xs font-medium text-muted-foreground">
+                    {controlCode}
+                  </span>
+                )}
+                <h1 className="min-w-0 text-[26px] leading-[34px] font-semibold tracking-[-0.02em] text-foreground">
+                  {title}
+                </h1>
+                {badges && <div className="flex flex-wrap items-center gap-1.5">{badges}</div>}
+              </div>
+              {subtitle && <div className="text-[13.5px] text-muted-foreground">{subtitle}</div>}
             </div>
-            {subtitle && <div className="text-[13px] text-muted-foreground">{subtitle}</div>}
-            {facts && facts.length > 0 && (
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-0.5 text-[12.5px] text-muted-foreground">
-                {facts.map((f, idx) => (
-                  <React.Fragment key={f.label}>
-                    {idx > 0 && (
-                      <span aria-hidden="true" className="text-border">
-                        ·
-                      </span>
-                    )}
-                    <div className="inline-flex items-center gap-1.5">
-                      <span>{f.label}:</span>
-                      <span className="font-semibold text-foreground">{f.value}</span>
-                    </div>
-                  </React.Fragment>
-                ))}
+            {actions && (
+              <div className="flex min-h-[36px] shrink-0 flex-wrap items-center gap-2">
+                {actions}
               </div>
             )}
           </div>
-          {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+
+          {facts && facts.length > 0 && (
+            <dl className="flex flex-wrap gap-x-8 gap-y-3 pt-1">
+              {facts.map((f) => (
+                <div key={f.label} className="grid min-w-0 gap-0.5">
+                  <dt className="text-[12px] font-medium text-muted-foreground">{f.label}</dt>
+                  <dd className="min-w-0 whitespace-nowrap text-[13.5px] font-medium text-foreground">
+                    {f.value || "—"}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          )}
         </div>
 
         {hasTabs && tabs && onTabChange && (
@@ -180,7 +181,7 @@ export function RecordPageHeader({
             onChange={onTabChange}
           />
         )}
-      </section>
+      </div>
 
       {pinned &&
         createPortal(
@@ -192,11 +193,11 @@ export function RecordPageHeader({
             <div className="mx-auto flex max-w-[1380px] flex-wrap items-center justify-between gap-3 px-4 py-2 sm:px-7">
               <div className="flex min-w-0 items-center gap-2.5">
                 {controlCode && (
-                  <span className="shrink-0 rounded-md bg-primary-soft px-2 py-0.5 font-mono text-xs font-semibold text-primary">
+                  <span className="shrink-0 rounded-md bg-muted px-2 py-0.5 font-mono text-xs font-medium text-muted-foreground">
                     {controlCode}
                   </span>
                 )}
-                <span className="max-w-[260px] truncate text-sm font-bold text-foreground sm:max-w-[380px]">
+                <span className="max-w-[260px] truncate text-sm font-semibold text-foreground sm:max-w-[380px]">
                   {title}
                 </span>
                 {badges && (
@@ -214,10 +215,10 @@ export function RecordPageHeader({
                         type="button"
                         onClick={() => onTabChange(t.key)}
                         className={cn(
-                          "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-medium transition cursor-pointer",
+                          "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1 text-xs font-medium transition cursor-pointer",
                           active
                             ? "bg-primary-soft font-semibold text-primary"
-                            : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                            : "text-muted-foreground hover:bg-accent hover:text-foreground",
                         )}
                       >
                         <span>{t.label}</span>
@@ -243,7 +244,7 @@ export function RecordPageHeader({
                     if (mainEl) mainEl.scrollTo({ top: 0, behavior: "smooth" });
                     else window.scrollTo({ top: 0, behavior: "smooth" });
                   }}
-                  className="shrink-0 rounded-lg border-input text-muted-foreground hover:text-foreground"
+                  className="shrink-0 border-border text-muted-foreground hover:text-foreground"
                 >
                   <ArrowUp className="h-3.5 w-3.5" />
                 </Button>
@@ -273,79 +274,42 @@ export function TraceBand({
   stages: TraceStageItem[];
   activeStage: ChainStageKey;
 }) {
-  const hasSystem = stages[0]?.key === "system";
   return (
-    <Card data-trace-band="true" className="gap-3 rounded-xl border-border bg-card p-4 shadow-none">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-[11px] font-semibold uppercase tracking-[0.04em] text-muted-foreground">
-          Traceability chain
-        </span>
-        <span className="text-[11.5px] text-muted-foreground">
-          {hasSystem ? "System → " : ""}Requirement → Control → Evidence → Finding → POA&amp;M →
-          Risk
-        </span>
-      </div>
-      <div
-        className={cn(
-          "grid grid-cols-2 gap-2.5 @[600px]:grid-cols-3",
-          stages.length > 6 ? "@[960px]:grid-cols-7" : "@[880px]:grid-cols-6",
-        )}
-      >
-        {stages.map((stage) => {
-          const isCurrent = stage.key === activeStage;
-          const isReached = stage.count > 0;
-          return (
-            <div
-              key={stage.key}
+    <div
+      data-trace-band="true"
+      className="flex flex-wrap items-center gap-1.5 rounded-lg border border-border bg-card px-3.5 py-2"
+    >
+      {stages.map((stage, idx) => {
+        const isCurrent = stage.key === activeStage;
+        const isReached = stage.count > 0;
+        return (
+          <React.Fragment key={stage.key}>
+            {idx > 0 && <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground/50" />}
+            <span
+              title={stage.detail}
               className={cn(
-                "flex flex-col justify-between rounded-[10px] border p-3 text-left",
+                "inline-flex items-center gap-1.5 rounded-[4px] px-2 py-0.5 text-[12px]",
                 isCurrent
-                  ? "border-primary/50 bg-primary-soft"
+                  ? "bg-primary-soft font-semibold text-primary"
                   : isReached
-                    ? "border-border bg-card"
-                    : "border-dashed border-border bg-muted/40 opacity-80",
+                    ? "bg-[#f1f0f3] font-medium text-foreground"
+                    : "text-muted-foreground",
               )}
             >
-              <div className="flex items-center justify-between gap-2">
-                <span
-                  className={cn(
-                    "text-[11px] font-semibold uppercase tracking-[0.03em]",
-                    isCurrent
-                      ? "text-primary"
-                      : isReached
-                        ? "text-muted-foreground"
-                        : "text-muted-foreground/75",
-                  )}
-                >
-                  {stage.label}
-                </span>
-                <Badge
-                  variant="secondary"
-                  className={cn(
-                    "num px-1.5 py-0.5 text-[10.5px] font-semibold",
-                    isCurrent
-                      ? "bg-primary-soft text-primary border-info-border"
-                      : stage.count > 0
-                        ? "bg-muted text-foreground"
-                        : "bg-muted text-muted-foreground",
-                  )}
-                >
-                  {stage.count}
-                </Badge>
-              </div>
-              <div
+              <span>{stage.label}</span>
+              <span
                 className={cn(
-                  "mt-2 truncate text-[12.5px] font-medium",
-                  isReached || isCurrent ? "text-foreground" : "text-muted-foreground",
+                  "num text-[11.5px]",
+                  isCurrent ? "text-primary" : "text-muted-foreground",
                 )}
               >
-                {stage.detail}
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </Card>
+                {stage.count}
+              </span>
+            </span>
+          </React.Fragment>
+        );
+      })}
+    </div>
   );
 }
 
@@ -368,6 +332,8 @@ export function NextStepBanner({
       : tone === "success"
         ? "border-success-border bg-success-soft text-success"
         : "border-info-border bg-info-soft text-info";
+  const dotClass =
+    tone === "warning" ? "bg-warning" : tone === "success" ? "bg-success" : "bg-info";
 
   return (
     <div
@@ -377,7 +343,7 @@ export function NextStepBanner({
       )}
     >
       <div className="flex min-w-0 items-start gap-2.5">
-        <Sparkles className="mt-0.5 h-4 w-4 shrink-0" />
+        <span className={cn("mt-1.5 h-2 w-2 shrink-0 rounded-full", dotClass)} aria-hidden="true" />
         <div className="min-w-0">
           <div className="text-[13px] font-semibold">{title}</div>
           <div className="text-[12.5px] opacity-90">{description}</div>
@@ -389,7 +355,7 @@ export function NextStepBanner({
           variant="outline"
           size="sm"
           onClick={onAction}
-          className="h-8 shrink-0 rounded-lg bg-background text-[12.5px] font-medium text-foreground"
+          className="h-8 shrink-0 bg-background text-[12.5px] font-medium text-foreground"
         >
           <span>{actionLabel}</span>
           <ArrowRight className="h-3.5 w-3.5" />
@@ -423,26 +389,21 @@ export function DetailsCard({
   children?: React.ReactNode;
 }) {
   return (
-    <Card className="gap-0 rounded-xl border-border bg-card p-5 shadow-none">
-      <CardHeader className="p-0 pb-3">
-        <CardTitle className="text-[13px] font-semibold uppercase tracking-[0.04em] text-muted-foreground">
-          {title}
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="p-0">
-        <dl className="divide-y divide-border/70">
-          {rows.map((r) => (
-            <div key={r.label} className="flex items-start justify-between gap-3 py-2.5 text-[13px]">
-              <dt className="shrink-0 text-muted-foreground">{r.label}</dt>
-              <dd className="min-w-0 break-words text-right font-medium text-foreground">
-                {r.value || "—"}
-              </dd>
-            </div>
-          ))}
-        </dl>
-        {children && <div className="mt-4 border-t border-border pt-4">{children}</div>}
-      </CardContent>
-    </Card>
+    <section className="space-y-3 pt-1">
+      <h3 className="text-[15px] font-semibold text-foreground">{title}</h3>
+      <dl className="space-y-2.5">
+        {rows.map((r) => (
+          <div
+            key={r.label}
+            className="grid grid-cols-[116px_minmax(0,1fr)] items-start gap-3 text-[13px]"
+          >
+            <dt className="text-muted-foreground">{r.label}</dt>
+            <dd className="min-w-0 break-words font-medium text-foreground">{r.value || "—"}</dd>
+          </div>
+        ))}
+      </dl>
+      {children && <div className="mt-4 border-t border-border pt-4">{children}</div>}
+    </section>
   );
 }
 
@@ -454,7 +415,7 @@ export function AuditTimelineCard({
   title?: string;
 }) {
   return (
-    <Card className="gap-0 rounded-xl border-border bg-card p-5 shadow-none">
+    <Card className="gap-0 rounded-lg border-border bg-card p-5 shadow-none">
       <CardHeader className="flex flex-row items-center justify-between p-0">
         <CardTitle className="text-sm font-semibold text-foreground">{title}</CardTitle>
         <span className="num text-xs text-muted-foreground">{events.length} events</span>

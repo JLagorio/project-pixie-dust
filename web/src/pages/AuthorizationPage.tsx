@@ -30,7 +30,6 @@ import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -403,7 +402,7 @@ export function AuthorizationPage({ initialTab = "decision" }: { initialTab?: Au
                     {bundle.checklist.map((item) => (
                       <div
                         key={item.key}
-                        className="flex items-start gap-2.5 rounded-lg border border-border bg-muted/40 p-3"
+                        className="flex items-start gap-2.5 rounded-lg border border-border bg-card p-3"
                       >
                         {item.ready ? (
                           <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" />
@@ -426,9 +425,6 @@ export function AuthorizationPage({ initialTab = "decision" }: { initialTab?: Au
                         <CardTitle className="text-sm">
                           Authorizing Official Determination
                         </CardTitle>
-                        <CardDescription className="text-[11.5px]">
-                          Click any field to update · Auto-saves immediately
-                        </CardDescription>
                       </div>
                       <StatusBadge label={bundle.package.decision_status} />
                     </div>
@@ -558,13 +554,10 @@ export function AuthorizationPage({ initialTab = "decision" }: { initialTab?: Au
                     <CardTitle className="text-sm">
                       Conditions of Authorization ({ledger.conditions.length})
                     </CardTitle>
-                    <CardDescription className="text-xs">
-                      Track AO stipulations tied to POA&amp;M milestones and closure dates.
-                    </CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-3 px-5">
                     {ledger.conditions.length === 0 ? (
-                      <div className="rounded-lg border border-dashed border-border bg-muted/40 px-3 py-4 text-center text-xs text-muted-foreground">
+                      <div className="rounded-lg border border-dashed border-border bg-card px-3 py-4 text-center text-xs text-muted-foreground">
                         No structured conditions recorded yet.
                       </div>
                     ) : (
@@ -680,13 +673,10 @@ export function AuthorizationPage({ initialTab = "decision" }: { initialTab?: Au
                     <CardTitle className="text-sm">
                       Authorization Decision Ledger ({ledger.decisions.length})
                     </CardTitle>
-                    <CardDescription className="text-xs">
-                      Immutable history of IATT, ATO, and AO gate determinations.
-                    </CardDescription>
                   </CardHeader>
                   <CardContent className="px-5">
                     {ledger.decisions.length === 0 ? (
-                      <div className="rounded-lg border border-dashed border-border bg-muted/40 px-3 py-4 text-center text-xs text-muted-foreground">
+                      <div className="rounded-lg border border-dashed border-border bg-card px-3 py-4 text-center text-xs text-muted-foreground">
                         No historical authorization decisions logged yet. Sign an AO gate decision on
                         Lifecycle to append entries.
                       </div>

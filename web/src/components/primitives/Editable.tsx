@@ -352,10 +352,10 @@ export function EditableProse({
           }
         }}
         className={cn(
-          "relative rounded-[10px] border px-3 py-2.5 text-sm leading-6 transition-colors",
+          "relative rounded-lg border px-3 py-2.5 text-sm leading-6 transition-colors",
           disabled
-            ? "border-border bg-muted/40 text-foreground"
-            : "cursor-pointer border-transparent bg-muted/50 text-foreground hover:border-border hover:bg-background focus:border-ring focus:outline-none",
+            ? "border-border bg-background text-foreground"
+            : "cursor-pointer border-border bg-background text-foreground hover:border-input focus:border-ring focus:outline-none",
         )}
       >
         {optimistic ? (

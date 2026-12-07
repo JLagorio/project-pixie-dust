@@ -374,7 +374,7 @@ export function RequirementsPage() {
         <div className="space-y-4">
           {allocationTree.map(([subsystem, items]) => (
             <Card key={subsystem} className="overflow-hidden py-0">
-              <div className="flex items-center justify-between border-b border-border bg-muted/50 px-4 py-2.5 text-xs font-semibold text-foreground">
+              <div className="flex items-center justify-between border-b border-border bg-[#fafafb] px-4 py-2.5 text-xs font-semibold text-foreground">
                 <span>{subsystem}</span>
                 <Badge variant="secondary" className="num text-[11px]">
                   {items.length} requirements
@@ -385,7 +385,7 @@ export function RequirementsPage() {
                   <div
                     key={r.id}
                     onClick={() => navigate(`/requirements/${encodeURIComponent(r.id)}`)}
-                    className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs hover:bg-muted/40 cursor-pointer"
+                    className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs hover:bg-[#f7f7f9] cursor-pointer"
                   >
                     <div className="min-w-0 flex-1">
                       <span className="font-mono font-semibold text-primary mr-2">{r.code}</span>
@@ -407,7 +407,7 @@ export function RequirementsPage() {
         <Card className="overflow-hidden py-0">
           <Table className="text-xs">
             <TableHeader>
-              <TableRow className="bg-muted/50 hover:bg-muted/50">
+              <TableRow className="bg-[#fafafb] hover:bg-[#fafafb]">
                 <TableHead className="px-4 py-2.5 text-[11.5px] font-semibold text-muted-foreground">
                   SSRD Req
                 </TableHead>
@@ -797,7 +797,7 @@ export function RequirementsPage() {
                 return (
                   <label
                     key={c.id}
-                    className="flex items-center justify-between gap-2 px-3 py-2 text-xs hover:bg-muted/40 cursor-pointer"
+                    className="flex items-center justify-between gap-2 px-3 py-2 text-xs hover:bg-[#f7f7f9] cursor-pointer"
                   >
                     <div className="flex min-w-0 items-center gap-2.5">
                       <Checkbox

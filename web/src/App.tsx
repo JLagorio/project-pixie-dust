@@ -78,9 +78,6 @@ const TaskShowPage = lazy(() =>
 );
 
 const HomePage = lazy(() => import("./pages/HomePage").then((m) => ({ default: m.HomePage })));
-const PortfolioPage = lazy(() =>
-  import("./pages/PortfolioPage").then((m) => ({ default: m.PortfolioPage })),
-);
 const ProgramWizardPage = lazy(() =>
   import("./pages/ProgramWizardPage").then((m) => ({ default: m.ProgramWizardPage })),
 );
@@ -247,9 +244,8 @@ function RouteView() {
   switch (path) {
     case "/":
     case "/home":
-      return <HomePage />;
     case "/portfolio":
-      return <PortfolioPage />;
+      return <HomePage />;
     case "/my-work":
       return <MyWorkPage />;
     case "/review-queue":
@@ -283,6 +279,8 @@ function RouteView() {
     case "/lifecycle":
       return <LifecyclePage />;
     case "/system":
+    case "/systems":
+      return <SystemHubPage initialTab="decomposition" />;
     case "/inventory":
       return <SystemHubPage initialTab="inventory" />;
     case "/reuse":

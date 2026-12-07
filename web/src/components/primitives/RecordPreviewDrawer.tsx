@@ -31,6 +31,7 @@ import type {
   InventoryAsset,
   PoamItem,
   PolicyRecord,
+  Program,
   RecordDetailBundle,
   Requirement,
   Risk,
@@ -53,6 +54,7 @@ import { StatusBadge } from "./StatusBadge";
 
 export interface PreviewTarget {
   kind:
+    | "program"
     | "system"
     | "control"
     | "requirement"
@@ -79,6 +81,7 @@ const KIND_META: Record<
   PreviewTarget["kind"],
   { label: string; routePrefix: string; commentEntity: string }
 > = {
+  program: { label: "Program", routePrefix: "/p", commentEntity: "program" },
   system: { label: "System", routePrefix: "/systems", commentEntity: "system" },
   control: { label: "Control", routePrefix: "/controls", commentEntity: "control" },
   requirement: {
@@ -143,7 +146,7 @@ export function RecordPreviewDrawer({
   onPrev?: () => void;
   onNext?: () => void;
 }) {
-  const { activeProgramId, navigate, revision, toast, bump, users } = useApp();
+  const { activeProgramId, setActiveProgramId, navigate, revision, toast, bump, users } = useApp();
   const [stack, setStack] = useState<PreviewTarget[]>([]);
   const [bundle, setBundle] = useState<RecordDetailBundle | null>(null);
   const [loading, setLoading] = useState(false);
@@ -217,9 +220,12 @@ export function RecordPreviewDrawer({
   const mappedCount = countMappedElements(activeBundle);
   const historyCount = activeBundle?.audit_events.length || 0;
 
-  const fullRoute = `${meta.routePrefix}/${encodeURIComponent(
-    current.kind === "control" && rec.code ? String(rec.code) : current.id,
-  )}`;
+  const fullRoute =
+    current.kind === "program"
+      ? `/p/${encodeURIComponent(String(rec.code || current.id))}/overview`
+      : `${meta.routePrefix}/${encodeURIComponent(
+          current.kind === "control" && rec.code ? String(rec.code) : current.id,
+        )}`;
 
   const openItemFull = (item: MappedItem) => {
     onClose();
@@ -269,6 +275,125 @@ export function RecordPreviewDrawer({
 
   const renderHeaderAndFields = () => {
     if (!activeBundle) return null;
+
+    if (current.kind === "program") {
+      const p = rec as unknown as Program;
+      return (
+        <div className="space-y-3 border-b border-border pb-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex min-w-0 flex-1 items-center gap-2">
+              <CodeChip>{p.code}</CodeChip>
+              <EditableText
+                value={p.name}
+                ariaLabel="Program name"
+                displayClassName="text-[17px] font-semibold text-foreground"
+                onSave={(next) =>
+                  saveAndToast(() => api.updateProgram(p.id, { name: next }), "Program name updated")
+                }
+              />
+            </div>
+            <EditableSelect
+              value={p.status}
+              ariaLabel="Program status"
+              options={toOptions(["Active", "In Assessment", "Authorized", "Hold", "Archived"])}
+              renderValue={(sel) => <StatusBadge label={sel?.label || p.status} />}
+              onSave={(next) =>
+                saveAndToast(() => api.updateProgram(p.id, { status: next }), "Status updated")
+              }
+            />
+          </div>
+          <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
+            <PropRow label="Phase">
+              <EditableSelect
+                value={p.acq_phase}
+                ariaLabel="Acquisition phase"
+                options={toOptions(["MSA", "TMRR", "EMD", "Production & Deployment", "O&S"])}
+                onSave={(next) =>
+                  saveAndToast(
+                    () => api.updateProgram(p.id, { acq_phase: next }),
+                    "Acquisition phase updated",
+                  )
+                }
+              />
+            </PropRow>
+            <PropRow label="RMF step">
+              <EditableSelect
+                value={p.rmf_step}
+                ariaLabel="RMF step"
+                options={toOptions([
+                  "Prepare",
+                  "Categorize",
+                  "Select",
+                  "Implement",
+                  "Assess",
+                  "Authorize",
+                  "Monitor",
+                ])}
+                onSave={(next) =>
+                  saveAndToast(() => api.updateProgram(p.id, { rmf_step: next }), "RMF step updated")
+                }
+              />
+            </PropRow>
+            <PropRow label="Business line">
+              <EditableText
+                value={p.business_line || ""}
+                placeholder="Add business line…"
+                ariaLabel="Business line"
+                onSave={(next) =>
+                  saveAndToast(
+                    () => api.updateProgram(p.id, { business_line: next }),
+                    "Business line updated",
+                  )
+                }
+              />
+            </PropRow>
+            <PropRow label="Host">
+              <EditableText
+                value={p.host}
+                ariaLabel="Host enclave"
+                onSave={(next) =>
+                  saveAndToast(() => api.updateProgram(p.id, { host: next }), "Host updated")
+                }
+              />
+            </PropRow>
+            <PropRow label="Owner">
+              <EditableSelect
+                value={p.owner}
+                ariaLabel="Program owner"
+                options={makeUserOptions(p.owner)}
+                onSave={(next) =>
+                  saveAndToast(() => api.updateProgram(p.id, { owner: next }), "Owner updated")
+                }
+              />
+            </PropRow>
+            <PropRow label="Target ATO">
+              <EditableDate
+                value={p.target_date || ""}
+                ariaLabel="Target ATO date"
+                onSave={(next) =>
+                  saveAndToast(
+                    () => api.updateProgram(p.id, { target_date: next }),
+                    "Target ATO updated",
+                  )
+                }
+              />
+            </PropRow>
+          </div>
+          <EditableProse
+            value={p.description || ""}
+            ariaLabel="Program description"
+            placeholder="Add mission & boundary summary…"
+            rows={2}
+            onSave={(next) =>
+              saveAndToast(
+                () => api.updateProgram(p.id, { description: next }),
+                "Description updated",
+              )
+            }
+          />
+        </div>
+      );
+    }
 
     if (current.kind === "system") {
       const s = rec as unknown as SystemRecord;
@@ -1226,7 +1351,7 @@ export function RecordPreviewDrawer({
             )}
           </div>
           {summaryVal && (
-            <Card className="rounded-lg border-border bg-muted/40 p-3 text-[13px] leading-relaxed text-foreground shadow-none">
+            <Card className="rounded-lg border-border bg-card p-3 text-[13px] leading-relaxed text-foreground shadow-none">
               {summaryVal}
             </Card>
           )}
@@ -1350,6 +1475,9 @@ export function RecordPreviewDrawer({
       onPrev={isNested ? undefined : onPrev}
       onNext={isNested ? undefined : onNext}
       onOpenFull={() => {
+        if (current.kind === "program") {
+          setActiveProgramId(String(rec.id || current.id), String(rec.code || ""));
+        }
         onClose();
         navigate(fullRoute);
       }}
@@ -1358,7 +1486,7 @@ export function RecordPreviewDrawer({
       {loading && !activeBundle ? (
         <div className="py-10 text-center text-[13px] text-muted-foreground">Loading record…</div>
       ) : !activeBundle ? (
-        <Card className="rounded-xl border-border bg-muted/40 p-5 text-[13px] text-muted-foreground shadow-none">
+        <Card className="rounded-lg border-border bg-card p-5 text-[13px] text-muted-foreground shadow-none">
           Could not load record details. Click <strong className="text-foreground">Open full record</strong> above to inspect.
         </Card>
       ) : (
@@ -1398,6 +1526,7 @@ export function RecordPreviewDrawer({
 
           <LineTabs
             ariaLabel="Preview sections"
+            surface="card"
             tabs={sheetTabs}
             active={tab}
             onChange={setTab}

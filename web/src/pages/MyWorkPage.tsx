@@ -1,9 +1,9 @@
-import React, { useEffect, useState } from "react";
-import { AlertCircle, CheckCircle2, Plus, Trash2 } from "lucide-react";
+import React, { useEffect, useMemo, useState } from "react";
+import { AlertCircle, CheckCircle2, ChevronDown, Plus, Trash2 } from "lucide-react";
 import { api } from "../api/client";
 import { useApp } from "../context/AppContext";
 import { TASK_PRIORITIES, TASK_STATUSES, toSelectOptions } from "../lib/vocabulary";
-import type { DashboardData, Task } from "../types";
+import type { DashboardData, ReviewQueueItem, Task } from "../types";
 import { ConfirmDialog } from "../components/primitives/ConfirmDialog";
 import { DataTable, type ColumnDef } from "../components/primitives/DataTable";
 import { DatePicker } from "../components/primitives/DatePicker";
@@ -20,21 +20,25 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
+import { cn } from "cn";
 
 function isTaskClosed(status: string): boolean {
   return status === "Done" || status === "Completed";
 }
 
 export function MyWorkPage() {
-  const { actor, users, activeProgramId, toast, bump, revision, navigate } = useApp();
+  const { actor, users, activeProgramId, setActiveProgramId, toast, bump, revision, navigate } =
+    useApp();
   const [tasks, setTasks] = useState<Task[]>([]);
   const [dashSummary, setDashSummary] = useState<DashboardData | null>(null);
-  const [reviewPending, setReviewPending] = useState(0);
+  const [reviewItems, setReviewItems] = useState<ReviewQueueItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [view, setView] = useState<"all" | "mine" | "blocked">("all");
+  const [tab, setTab] = useState<"inbox" | "tasks">("inbox");
+  const [taskFilter, setTaskFilter] = useState<"all" | "mine" | "blocked">("all");
   const [createOpen, setCreateOpen] = useState(false);
   const [previewId, setPreviewId] = useState<string | null>(null);
+  const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(() => new Set());
   const [deleteTarget, setDeleteTarget] = useState<Task | null>(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -54,7 +58,7 @@ export function MyWorkPage() {
         if (!cancelled) {
           setTasks(taskRows);
           setDashSummary(dash);
-          setReviewPending(rq.length);
+          setReviewItems(rq);
         }
       })
       .catch((err) => {
@@ -72,11 +76,36 @@ export function MyWorkPage() {
     };
   }, [revision, toast]);
 
+  const progById = useMemo(
+    () => new Map((dashSummary?.programs || []).map((p) => [p.program.id, p.program])),
+    [dashSummary],
+  );
+
   const displayed = tasks.filter((t) => {
-    if (view === "mine") return t.owner === actor && !isTaskClosed(t.status);
-    if (view === "blocked") return t.status === "Blocked";
+    if (taskFilter === "mine") return t.owner === actor && !isTaskClosed(t.status);
+    if (taskFilter === "blocked") return t.status === "Blocked";
     return true;
   });
+
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const openTasks = useMemo(() => tasks.filter((t) => !isTaskClosed(t.status)), [tasks]);
+  const urgentTasks = useMemo(
+    () =>
+      openTasks.filter(
+        (t) =>
+          t.status === "Blocked" ||
+          t.priority === "High" ||
+          t.priority === "Critical" ||
+          (t.due_date && t.due_date.slice(0, 10) < todayIso),
+      ),
+    [openTasks, todayIso],
+  );
+  const upcomingTasks = useMemo(
+    () => openTasks.filter((t) => !urgentTasks.some((u) => u.id === t.id)),
+    [openTasks, urgentTasks],
+  );
+  const criticalFindings = dashSummary?.critical_findings || [];
+  const totalActionItems = urgentTasks.length + criticalFindings.length + reviewItems.length + upcomingTasks.length;
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -201,9 +230,14 @@ export function MyWorkPage() {
   const previewIdx = previewId ? displayed.findIndex((t) => t.id === previewId) : -1;
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1>My work</h1>
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1>My work</h1>
+          <p className="mt-1 text-[13.5px] text-muted-foreground">
+            Prioritized reviews, findings, and tasks across your programs.
+          </p>
+        </div>
         <div className="flex items-center gap-2">
           <Button
             size="sm"
@@ -226,73 +260,51 @@ export function MyWorkPage() {
         </Alert>
       )}
 
-      {/* 4-stat personal + portfolio summary bar */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {[
-          {
-            label: "My open tasks",
-            val: tasks.filter((t) => t.owner === actor && !isTaskClosed(t.status)).length,
-            sub: `${tasks.filter((t) => t.status === "Blocked").length} blocked`,
-            route: "/my-work",
-          },
-          {
-            label: "Pending reviews",
-            val: reviewPending,
-            sub: "Awaiting sign-off",
-            route: "/review-queue",
-          },
-          {
-            label: "Open findings",
-            val: (dashSummary?.programs || []).reduce((acc, p) => acc + p.open_findings, 0),
-            sub: "Across programs",
-            route: "/findings",
-          },
-          {
-            label: "Open POA&M",
-            val: (dashSummary?.programs || []).reduce((acc, p) => acc + p.open_poam, 0),
-            sub: "Remediation items",
-            route: "/poam",
-          },
-        ].map((stat) => (
-          <Card
-            key={stat.label}
-            role="button"
-            tabIndex={0}
-            onClick={() => navigate(stat.route)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                navigate(stat.route);
-              }
-            }}
-            className="cursor-pointer gap-0 py-3.5 transition hover:border-primary/40"
-          >
-            <CardContent className="px-4">
-              <div className="text-xs font-medium text-muted-foreground">{stat.label}</div>
-              <div className="num mt-1 text-xl font-semibold text-foreground">{stat.val}</div>
-              <div className="mt-0.5 text-[11.5px] text-muted-foreground">{stat.sub}</div>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
-
       <LineTabs
-        ariaLabel="Task views"
+        ariaLabel="My work views"
         tabs={[
-          { id: "all" as const, label: "All tasks", count: tasks.length },
-          {
-            id: "mine" as const,
-            label: "Assigned to me",
-            count: tasks.filter((t) => t.owner === actor && !isTaskClosed(t.status)).length,
-          },
-          {
-            id: "blocked" as const,
-            label: "Blocked",
-            count: tasks.filter((t) => t.status === "Blocked").length,
-          },
+          { id: "inbox" as const, label: "Action items", count: totalActionItems },
+          { id: "tasks" as const, label: "Tasks", count: tasks.length },
         ]}
-        active={view}
-        onChange={setView}
+        active={tab}
+        onChange={setTab}
+        right={
+          tab === "tasks" ? (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {[
+                { id: "all", label: "All", count: tasks.length },
+                {
+                  id: "mine",
+                  label: "Assigned to me",
+                  count: tasks.filter((t) => t.owner === actor && !isTaskClosed(t.status)).length,
+                },
+                {
+                  id: "blocked",
+                  label: "Blocked",
+                  count: tasks.filter((t) => t.status === "Blocked").length,
+                },
+              ].map((f) => {
+                const active = taskFilter === f.id;
+                return (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setTaskFilter(f.id as "all" | "mine" | "blocked")}
+                    className={cn(
+                      "inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[12.5px] font-medium transition cursor-pointer",
+                      active
+                        ? "bg-primary-soft text-primary"
+                        : "bg-[#f1f0f3] text-[#51525a] hover:bg-[#e7e6eb] hover:text-foreground",
+                    )}
+                  >
+                    <span>{f.label}</span>
+                    <span className="num text-[11.5px] opacity-80">{f.count}</span>
+                  </button>
+                );
+              })}
+            </div>
+          ) : undefined
+        }
       />
 
       {loading && tasks.length === 0 ? (
@@ -303,6 +315,135 @@ export function MyWorkPage() {
             <Skeleton className="h-10 w-full" />
           </CardContent>
         </Card>
+      ) : tab === "inbox" ? (
+        <div className="space-y-6">
+          {[
+            {
+              title: "Urgent & overdue",
+              rows: [
+                ...criticalFindings.map((f) => {
+                  const prog = progById.get(f.program_id);
+                  return {
+                    id: `fnd-${f.id}`,
+                    title: f.title,
+                    meta: `${f.kind} · ${f.severity} · Due ${f.due_date || "—"}`,
+                    programCode: prog?.code || "",
+                    status: f.status,
+                    onClick: () => {
+                      if (prog) setActiveProgramId(f.program_id, prog.code);
+                      navigate(`/findings/${encodeURIComponent(f.id)}`, {
+                        programCode: prog?.code,
+                      });
+                    },
+                  };
+                }),
+                ...urgentTasks.map((t) => {
+                  const prog = progById.get(t.program_id);
+                  return {
+                    id: `tsk-${t.id}`,
+                    title: t.title,
+                    meta: `${t.kind} · ${t.owner} · Due ${t.due_date || "—"}`,
+                    programCode: prog?.code || "",
+                    status: t.status,
+                    onClick: () => navigate(`/tasks/${encodeURIComponent(t.id)}`),
+                  };
+                }),
+              ],
+            },
+            {
+              title: "Needs review",
+              rows: reviewItems.slice(0, 10).map((r) => ({
+                id: `rq-${r.id}`,
+                title: r.title,
+                meta: `${r.kind} · ${r.owner || "Unassigned"}`,
+                programCode: r.program_code,
+                status: r.status,
+                onClick: () => {
+                  if (r.program_id) setActiveProgramId(r.program_id, r.program_code || undefined);
+                  navigate(r.target_route, { programCode: r.program_code || undefined });
+                },
+              })),
+            },
+            {
+              title: "Upcoming tasks",
+              rows: upcomingTasks.map((t) => {
+                const prog = progById.get(t.program_id);
+                return {
+                  id: `up-${t.id}`,
+                  title: t.title,
+                  meta: `${t.kind} · ${t.owner} · Due ${t.due_date || "—"}`,
+                  programCode: prog?.code || "",
+                  status: t.status,
+                  onClick: () => navigate(`/tasks/${encodeURIComponent(t.id)}`),
+                };
+              }),
+            },
+          ].map((group) => {
+            const isCollapsed = collapsedGroups.has(group.title);
+            return (
+              <section key={group.title} className="space-y-2">
+                <button
+                  type="button"
+                  aria-expanded={!isCollapsed}
+                  onClick={() =>
+                    setCollapsedGroups((prev) => {
+                      const next = new Set(prev);
+                      if (next.has(group.title)) next.delete(group.title);
+                      else next.add(group.title);
+                      return next;
+                    })
+                  }
+                  className="flex items-center gap-2 py-1 text-left cursor-pointer"
+                >
+                  <ChevronDown
+                    className={cn(
+                      "h-4 w-4 text-muted-foreground transition-transform",
+                      isCollapsed && "-rotate-90",
+                    )}
+                  />
+                  <span className="text-[15px] font-semibold text-foreground">{group.title}</span>
+                  <span className="num text-[13.5px] font-normal text-muted-foreground">
+                    ({group.rows.length})
+                  </span>
+                </button>
+                {!isCollapsed &&
+                  (group.rows.length === 0 ? (
+                    <div className="border-t border-b border-border py-4 text-[13px] text-muted-foreground">
+                      Nothing pending in this group.
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-border border-t border-b border-border">
+                      {group.rows.map((row) => (
+                        <button
+                          key={row.id}
+                          type="button"
+                          onClick={row.onClick}
+                          className="flex min-h-[52px] w-full cursor-pointer items-center justify-between gap-4 px-2 py-2.5 text-left transition hover:bg-[#f7f7f9]"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate text-[13.5px] font-medium text-foreground">
+                              {row.title}
+                            </div>
+                            <div className="mt-0.5 truncate text-[12px] text-muted-foreground">
+                              {row.meta}
+                            </div>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-2.5">
+                            {row.programCode && (
+                              <span className="rounded-[4px] bg-[#f1f0f3] px-2 py-0.5 font-mono text-[11.5px] font-medium text-[#51525a]">
+                                {row.programCode}
+                              </span>
+                            )}
+                            <StatusBadge label={row.status} />
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  ))}
+              </section>
+            );
+          })}
+        </div>
       ) : (
         <DataTable
           rows={displayed}

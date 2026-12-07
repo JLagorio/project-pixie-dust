@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AlertCircle, Plus } from "lucide-react";
 import { api } from "../api/client";
 import { useApp } from "../context/AppContext";
@@ -12,13 +12,23 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
+import { cn } from "cn";
 
 export function PortfolioPage() {
-  const { navigate, setActiveProgramId, revision } = useApp();
+  const { navigate, setActiveProgramId, revision, searchParams, setSearchParams } = useApp();
   const [rows, setRows] = useState<ProgramSummaryRow[]>([]);
   const [showArchived, setShowArchived] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const portfolioFilter = searchParams.get("filter") === "attention" ? "attention" : "all";
+
+  const displayedRows = useMemo(() => {
+    if (portfolioFilter !== "attention") return rows;
+    return rows.filter((r) => {
+      const pct = r.posture.total > 0 ? Math.round((r.posture.satisfied / r.posture.total) * 100) : 0;
+      return r.open_findings > 0 || r.open_poam > 0 || pct < 75;
+    });
+  }, [rows, portfolioFilter]);
 
   useEffect(() => {
     let cancelled = false;
@@ -131,8 +141,47 @@ export function PortfolioPage() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1>Portfolio</h1>
-        <div className="flex items-center gap-3">
-          <div className="flex h-8 items-center gap-2 rounded-lg border border-border bg-card px-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1.5">
+            {[
+              { id: "all", label: "All", count: rows.length },
+              {
+                id: "attention",
+                label: "Needs attention",
+                count: rows.filter((r) => {
+                  const pct =
+                    r.posture.total > 0
+                      ? Math.round((r.posture.satisfied / r.posture.total) * 100)
+                      : 0;
+                  return r.open_findings > 0 || r.open_poam > 0 || pct < 75;
+                }).length,
+              },
+            ].map((chip) => {
+              const active = portfolioFilter === chip.id;
+              return (
+                <button
+                  key={chip.id}
+                  type="button"
+                  onClick={() =>
+                    setSearchParams((prev) => {
+                      if (chip.id === "all") prev.delete("filter");
+                      else prev.set("filter", chip.id);
+                    })
+                  }
+                  className={cn(
+                    "inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-[13px] font-medium transition cursor-pointer",
+                    active
+                      ? "bg-primary-soft text-primary"
+                      : "bg-[#f1f0f3] text-[#51525a] hover:bg-[#e7e6eb] hover:text-foreground",
+                  )}
+                >
+                  <span>{chip.label}</span>
+                  <span className="num text-[12px] opacity-80">{chip.count}</span>
+                </button>
+              );
+            })}
+          </div>
+          <div className="flex h-8 items-center gap-2 rounded-md border border-border bg-card px-3">
             <Switch
               id="show-archived"
               size="sm"
@@ -169,7 +218,7 @@ export function PortfolioPage() {
         </Card>
       ) : (
         <DataTable
-          rows={rows}
+          rows={displayedRows}
           loading={loading}
           rowKey={(r) => r.program.id}
           columns={columns}

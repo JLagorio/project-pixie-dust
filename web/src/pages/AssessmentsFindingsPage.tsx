@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from "react";
-import { AlertCircle, PauseCircle, Play, Plus, ShieldCheck, Trash2 } from "lucide-react";
+import React, { useEffect, useMemo, useState } from "react";
+import { AlertCircle, AlertTriangle, PauseCircle, Play, Plus, ShieldCheck, Trash2 } from "lucide-react";
+import { cn } from "cn";
 import { api } from "../api/client";
 import { useApp } from "../context/AppContext";
-import type { Assessment, ConMonCheck, CyberTeCampaign, Finding } from "../types";
+import type { Assessment, ConMonCheck, CyberTeCampaign, Finding, SystemRecord } from "../types";
 import { ConfirmDialog } from "../components/primitives/ConfirmDialog";
 import { DataTable, type ColumnDef } from "../components/primitives/DataTable";
 import { DatePicker } from "../components/primitives/DatePicker";
@@ -65,6 +66,8 @@ export function AssessmentsFindingsPage({
   const [tab, setTab] = useState<AsmtTab>(initialTab);
   const [assessments, setAssessments] = useState<Assessment[]>([]);
   const [findings, setFindings] = useState<Finding[]>([]);
+  const [systems, setSystems] = useState<SystemRecord[]>([]);
+  const [systemFilter, setSystemFilter] = useState<string>("all");
   const [cyberTe, setCyberTe] = useState<CyberTeCampaign[]>([]);
   const [conmon, setConmon] = useState<ConMonCheck[]>([]);
   const [loading, setLoading] = useState(true);
@@ -82,6 +85,7 @@ export function AssessmentsFindingsPage({
   const [fDue, setFDue] = useState("");
   const [fDesc, setFDesc] = useState("");
   const [fAssessmentId, setFAssessmentId] = useState("");
+  const [fSystemId, setFSystemId] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<Finding | null>(null);
   const [conmonModal, setConmonModal] = useState<ConMonCheck | null>(null);
   const [conmonResult, setConmonResult] = useState<"Pass" | "Fail">("Pass");
@@ -108,6 +112,7 @@ export function AssessmentsFindingsPage({
   const [aLead, setALead] = useState("D. Okafor");
   const [aStart, setAStart] = useState("");
   const [aEnd, setAEnd] = useState("");
+  const [aSystemIds, setASystemIds] = useState<string[]>([]);
 
   // Add ConMon Check dialog state
   const [newConmonOpen, setNewConmonOpen] = useState(false);
@@ -141,15 +146,17 @@ export function AssessmentsFindingsPage({
     void Promise.all([
       api.listAssessments(activeProgramId),
       api.listFindings(activeProgramId),
+      api.listSystems(activeProgramId).catch(() => [] as SystemRecord[]),
       api.listCyberTe(activeProgramId),
       api.listConMon(activeProgramId),
       api.listConMonRuns(activeProgramId),
       api.getPref<Record<string, boolean>>(`csa_${activeProgramId}`).catch(() => ({ value: null })),
     ])
-      .then(([a, f, cte, cm, runs, csaPref]) => {
+      .then(([a, f, sysList, cte, cm, runs, csaPref]) => {
         if (cancelled) return;
         setAssessments(a);
         setFindings(f);
+        setSystems(sysList);
         setCyberTe(cte);
         setConmon(cm);
         setConmonRuns(runs);
@@ -198,10 +205,12 @@ export function AssessmentsFindingsPage({
         due_date: fDue,
         description: fDesc.trim(),
         assessment_id: fAssessmentId || undefined,
+        system_id: fSystemId || undefined,
       });
       setNewFndOpen(false);
       setFTitle("");
       setFDesc("");
+      setFSystemId("");
       toast("Finding recorded");
       bump();
     } catch (err) {
@@ -219,6 +228,7 @@ export function AssessmentsFindingsPage({
         lead_assessor: aLead,
         window_start: aStart,
         window_end: aEnd,
+        system_ids: aSystemIds.length > 0 ? aSystemIds : undefined,
       });
       setNewAsmtOpen(false);
       setATitle("");
@@ -284,6 +294,29 @@ export function AssessmentsFindingsPage({
     }
   };
 
+  const rootSystems = useMemo(() => {
+    const roots = systems.filter((s) => !(s.parent_system_id || "").trim());
+    return roots.length > 0 ? roots : systems;
+  }, [systems]);
+
+  const systemById = useMemo(() => {
+    const map = new Map<string, SystemRecord>();
+    for (const s of systems) map.set(s.id, s);
+    return map;
+  }, [systems]);
+
+  const scopedAssessments = useMemo(() => {
+    if (systemFilter === "all") return assessments;
+    return assessments.filter((a) =>
+      (a.target_systems ?? []).some((ts) => ts.system_id === systemFilter),
+    );
+  }, [assessments, systemFilter]);
+
+  const scopedFindings = useMemo(() => {
+    if (systemFilter === "all") return findings;
+    return findings.filter((f) => f.system_id === systemFilter);
+  }, [findings, systemFilter]);
+
   const fColumns: ColumnDef<Finding>[] = [
     {
       key: "title",
@@ -303,11 +336,23 @@ export function AssessmentsFindingsPage({
     },
     {
       key: "asset",
-      header: "Asset",
+      header: "System & Asset",
       nowrap: true,
       sortValue: (f) => f.asset,
-      className: "max-w-[125px]",
-      render: (f) => <span className="text-[12.5px] text-muted-foreground">{f.asset}</span>,
+      className: "max-w-[185px]",
+      render: (f) => {
+        const sys = f.system_id ? systemById.get(f.system_id) : undefined;
+        return (
+          <div className="flex items-center gap-1.5 truncate">
+            {sys && (
+              <span className="shrink-0 rounded-full border border-info-border bg-primary-soft px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-primary">
+                {sys.code}
+              </span>
+            )}
+            <span className="truncate text-[12.5px] text-muted-foreground">{f.asset}</span>
+          </div>
+        );
+      },
     },
     {
       key: "severity",
@@ -402,6 +447,30 @@ export function AssessmentsFindingsPage({
       render: (a) => <span className="whitespace-nowrap text-xs text-muted-foreground">{a.kind}</span>,
     },
     {
+      key: "systems",
+      header: "Target systems",
+      sortValue: (a) => (a.target_systems ?? []).length,
+      render: (a) => {
+        const ts = a.target_systems ?? [];
+        if (ts.length === 0) {
+          return <span className="text-xs text-muted-foreground">Program boundary</span>;
+        }
+        return (
+          <div className="flex flex-wrap gap-1">
+            {ts.map((s) => (
+              <span
+                key={s.system_id}
+                className="rounded-full border border-info-border bg-primary-soft px-2 py-0.5 font-mono text-[10.5px] font-medium text-primary"
+                title={`${s.system_name} (${s.status})`}
+              >
+                {s.system_code}
+              </span>
+            ))}
+          </div>
+        );
+      },
+    },
+    {
       key: "lead",
       header: "Lead assessor",
       nowrap: true,
@@ -460,14 +529,25 @@ export function AssessmentsFindingsPage({
               Add check
             </Button>
           )}
-          <Button type="button" variant="outline" size="sm" onClick={() => setNewAsmtOpen(true)}>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="rounded-full"
+            onClick={() => {
+              setASystemIds(rootSystems.map((s) => s.id));
+              setNewAsmtOpen(true);
+            }}
+          >
             Schedule assessment
           </Button>
           <Button
             type="button"
             size="sm"
+            className="rounded-full"
             onClick={() => {
               setFOwner(actor);
+              setFSystemId(systemFilter !== "all" ? systemFilter : "");
               setNewFndOpen(true);
             }}
           >
@@ -480,8 +560,8 @@ export function AssessmentsFindingsPage({
       <LineTabs
         ariaLabel="Assessments and findings views"
         tabs={[
-          { id: "findings" as AsmtTab, label: "Findings", count: findings.length },
-          { id: "assessments" as AsmtTab, label: "Assessments", count: assessments.length },
+          { id: "findings" as AsmtTab, label: "Findings", count: scopedFindings.length },
+          { id: "assessments" as AsmtTab, label: "Assessments", count: scopedAssessments.length },
           { id: "cyber-te" as AsmtTab, label: "Cyber T&E", count: cyberTe.length },
           { id: "conmon" as AsmtTab, label: "ConMon", count: conmon.length },
         ]}
@@ -498,6 +578,41 @@ export function AssessmentsFindingsPage({
         }}
       />
 
+      {rootSystems.length > 1 && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setSystemFilter("all")}
+            className={cn(
+              "rounded-full border px-3 py-1 text-[12px] font-medium transition-colors",
+              systemFilter === "all"
+                ? "border-info-border bg-primary-soft text-primary"
+                : "border-border bg-card text-muted-foreground hover:text-foreground",
+            )}
+          >
+            All systems
+          </button>
+          {rootSystems.map((sys) => {
+            const active = systemFilter === sys.id;
+            return (
+              <button
+                key={sys.id}
+                type="button"
+                onClick={() => setSystemFilter(sys.id)}
+                className={cn(
+                  "rounded-full border px-3 py-1 font-mono text-[11.5px] font-medium transition-colors",
+                  active
+                    ? "border-info-border bg-primary-soft text-primary"
+                    : "border-border bg-card text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {sys.code}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {loadError && (
         <Alert variant="destructive">
           <AlertCircle className="h-4 w-4" />
@@ -507,16 +622,16 @@ export function AssessmentsFindingsPage({
       )}
 
       {tab === "findings" && (() => {
-        const critCount = findings.filter((f) => f.severity === "Critical").length;
-        const highCount = findings.filter((f) => f.severity === "High").length;
-        const modCount = findings.filter((f) => f.severity === "Moderate").length;
-        const lowCount = findings.filter((f) => f.severity === "Low").length;
-        const openCount = findings.filter((f) => f.status === "Open").length;
-        const remCount = findings.filter((f) => f.status === "In remediation").length;
-        const closedCount = findings.filter((f) =>
+        const critCount = scopedFindings.filter((f) => f.severity === "Critical").length;
+        const highCount = scopedFindings.filter((f) => f.severity === "High").length;
+        const modCount = scopedFindings.filter((f) => f.severity === "Moderate").length;
+        const lowCount = scopedFindings.filter((f) => f.severity === "Low").length;
+        const openCount = scopedFindings.filter((f) => f.status === "Open").length;
+        const remCount = scopedFindings.filter((f) => f.status === "In remediation").length;
+        const closedCount = scopedFindings.filter((f) =>
           ["Closed", "Fixed", "Accepted", "Deactivated"].includes(f.status),
         ).length;
-        const total = findings.length;
+        const total = scopedFindings.length;
         const openPct = total ? Math.round((openCount / total) * 100) : 0;
         const remPct = total ? Math.round((remCount / total) * 100) : 0;
         const closedPct = total ? Math.round((closedCount / total) * 100) : 0;
@@ -611,7 +726,7 @@ export function AssessmentsFindingsPage({
 
             <DataTable
               loading={loading}
-              rows={findings}
+              rows={scopedFindings}
               rowKey={(f) => f.id}
               columns={fColumns}
               storageKey={`findings-${activeProgramId}`}
@@ -643,17 +758,123 @@ export function AssessmentsFindingsPage({
       })()}
 
       {tab === "assessments" && (
-        <DataTable
-          loading={loading}
-          rows={assessments}
-          rowKey={(a) => a.id}
-          columns={aColumns}
-          searchPlaceholder="Search assessments…"
-          searchText={(a) => `${a.title} ${a.kind} ${a.lead_assessor}`}
-          onRowClick={(a) => navigate(`/assessments/${encodeURIComponent(a.id)}`)}
-          onPreview={(a) => setPreviewTarget({ kind: "assessment", id: a.id })}
-          previewLabel={(a) => `Preview ${a.title}`}
-        />
+        <div className="space-y-4">
+          {rootSystems.length > 0 && (
+            <Card className="gap-0 overflow-hidden py-0">
+              <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-3.5">
+                <CardTitle className="text-[14px]">
+                  System Assessment Coverage
+                </CardTitle>
+                <div className="flex flex-wrap gap-1.5">
+                  {rootSystems
+                    .filter(
+                      (sys) =>
+                        !assessments.some((a) =>
+                          (a.target_systems ?? []).some((ts) => ts.system_id === sys.id),
+                        ),
+                    )
+                    .map((unassessed) => (
+                      <span
+                        key={unassessed.id}
+                        className="inline-flex items-center gap-1 rounded-full bg-warning-soft px-2.5 py-0.5 text-[11px] font-medium text-warning"
+                      >
+                        <AlertTriangle className="h-3 w-3" />
+                        {unassessed.code} unassessed
+                      </span>
+                    ))}
+                </div>
+              </CardHeader>
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="w-[260px]">Assessment Campaign</TableHead>
+                      {rootSystems.map((sys) => (
+                        <TableHead key={sys.id}>
+                          <button
+                            type="button"
+                            onClick={() => navigate(`/systems/${encodeURIComponent(sys.id)}`)}
+                            className="text-left hover:text-primary hover:underline"
+                          >
+                            <div className="font-mono text-[11px] font-semibold text-primary">
+                              {sys.code}
+                            </div>
+                            <div className="max-w-[160px] truncate text-[11px] font-normal text-muted-foreground">
+                              {sys.name}
+                            </div>
+                          </button>
+                        </TableHead>
+                      ))}
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {scopedAssessments.length === 0 ? (
+                      <TableRow>
+                        <TableCell
+                          colSpan={1 + rootSystems.length}
+                          className="py-6 text-center text-xs text-muted-foreground"
+                        >
+                          No assessments match the active system filter.
+                        </TableCell>
+                      </TableRow>
+                    ) : (
+                      scopedAssessments.map((asmt) => (
+                        <TableRow key={asmt.id}>
+                          <TableCell>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                navigate(`/assessments/${encodeURIComponent(asmt.id)}`)
+                              }
+                              className="text-left font-medium text-foreground hover:text-primary hover:underline"
+                            >
+                              <div>{asmt.title}</div>
+                              <div className="text-[11px] text-muted-foreground">
+                                {asmt.kind} · {asmt.lead_assessor}
+                              </div>
+                            </button>
+                          </TableCell>
+                          {rootSystems.map((sys) => {
+                            const match = (asmt.target_systems ?? []).find(
+                              (ts) => ts.system_id === sys.id,
+                            );
+                            return (
+                              <TableCell key={sys.id}>
+                                {match ? (
+                                  <div className="space-y-0.5">
+                                    <StatusBadge label={match.status || asmt.status} />
+                                    <div className="text-[10.5px] text-muted-foreground tabular-nums">
+                                      {match.controls_satisfied}/{match.controls_assessed} ctl ·{" "}
+                                      {match.open_findings} fnd
+                                    </div>
+                                  </div>
+                                ) : (
+                                  <span className="text-xs text-muted-foreground/60">—</span>
+                                )}
+                              </TableCell>
+                            );
+                          })}
+                        </TableRow>
+                      ))
+                    )}
+                  </TableBody>
+                </Table>
+              </div>
+            </Card>
+          )}
+
+          <DataTable
+            loading={loading}
+            rows={scopedAssessments}
+            rowKey={(a) => a.id}
+            columns={aColumns}
+            searchPlaceholder="Search assessments…"
+            searchText={(a) => `${a.title} ${a.kind} ${a.lead_assessor}`}
+            onRowClick={(a) => navigate(`/assessments/${encodeURIComponent(a.id)}`)}
+            onPreview={(a) => setPreviewTarget({ kind: "assessment", id: a.id })}
+            previewLabel={(a) => `Preview ${a.title}`}
+          />
+        </div>
       )}
 
       {tab === "cyber-te" && (
@@ -701,7 +922,7 @@ export function AssessmentsFindingsPage({
                       className={`rounded-lg border p-3 text-xs ${
                         matched
                           ? "border-primary/30 bg-info-soft/50"
-                          : "border-border bg-muted/40"
+                          : "border-border bg-card"
                       }`}
                     >
                       <div className="font-mono text-[10.5px] font-semibold text-primary">
@@ -801,7 +1022,7 @@ export function AssessmentsFindingsPage({
                 ].map((csa) => (
                   <label
                     key={csa.id}
-                    className="flex items-center gap-2.5 rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-foreground cursor-pointer"
+                    className="flex items-center gap-2.5 rounded-lg border border-border bg-card px-3 py-2 text-xs text-foreground cursor-pointer"
                   >
                     <Checkbox
                       checked={Boolean(csaChecked[csa.id])}
@@ -974,16 +1195,32 @@ export function AssessmentsFindingsPage({
               />
             </div>
           </div>
-          <div className="space-y-1.5">
-            <Label className="text-xs">Linked assessment (optional)</Label>
-            <Select
-              value={fAssessmentId}
-              onChange={setFAssessmentId}
-              options={[
-                { value: "", label: "Unlinked / operational issue" },
-                ...assessments.map((a) => ({ value: a.id, label: `${a.title} (${a.status})` })),
-              ]}
-            />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label className="text-xs">Linked assessment (optional)</Label>
+              <Select
+                value={fAssessmentId}
+                onChange={setFAssessmentId}
+                options={[
+                  { value: "", label: "Unlinked / operational issue" },
+                  ...assessments.map((a) => ({ value: a.id, label: `${a.title} (${a.status})` })),
+                ]}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs">Target system</Label>
+              <Select
+                value={fSystemId}
+                onChange={setFSystemId}
+                options={[
+                  { value: "", label: "Program-wide / unassigned" },
+                  ...rootSystems.map((s) => ({
+                    value: s.id,
+                    label: `${s.code} · ${s.name}`,
+                  })),
+                ]}
+              />
+            </div>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
@@ -1104,6 +1341,54 @@ export function AssessmentsFindingsPage({
               <DatePicker value={aEnd} onChange={setAEnd} />
             </div>
           </div>
+          {rootSystems.length > 0 && (
+            <div className="space-y-2 rounded-xl border border-border bg-muted/20 p-3">
+              <div className="flex items-center justify-between">
+                <Label className="text-xs font-semibold">
+                  Target systems in assessment scope ({aSystemIds.length}/{rootSystems.length})
+                </Label>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setASystemIds(
+                      aSystemIds.length === rootSystems.length
+                        ? []
+                        : rootSystems.map((s) => s.id),
+                    )
+                  }
+                  className="text-[11.5px] font-medium text-primary hover:underline"
+                >
+                  {aSystemIds.length === rootSystems.length ? "Clear all" : "Select all"}
+                </button>
+              </div>
+              <div className="grid gap-1.5 sm:grid-cols-2">
+                {rootSystems.map((sys) => {
+                  const checked = aSystemIds.includes(sys.id);
+                  return (
+                    <label
+                      key={sys.id}
+                      className="flex cursor-pointer items-center gap-2 rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs hover:border-info-border"
+                    >
+                      <Checkbox
+                        checked={checked}
+                        onCheckedChange={(next) => {
+                          setASystemIds((prev) =>
+                            next
+                              ? [...prev, sys.id]
+                              : prev.filter((id) => id !== sys.id),
+                          );
+                        }}
+                      />
+                      <span className="font-mono text-[11px] font-semibold text-primary">
+                        {sys.code}
+                      </span>
+                      <span className="truncate text-foreground">{sys.name}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </form>
       </Dialog>
 
@@ -1390,7 +1675,7 @@ export function AssessmentsFindingsPage({
             />
           </div>
           {conmonModal && (
-            <div className="rounded-lg bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
+            <div className="rounded-lg border border-border bg-card px-3 py-2 text-xs text-muted-foreground">
               Control {conmonModal.control_code} · Cadence {conmonModal.frequency} · Next due
               auto-advances on save.
             </div>

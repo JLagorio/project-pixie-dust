@@ -13,7 +13,7 @@ import { Select } from "../components/primitives/Select";
 import { StatusBadge } from "../components/primitives/StatusBadge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -252,7 +252,7 @@ export function PeopleRolesPage() {
               {roles.map((r) => (
                 <div
                   key={r.id}
-                  className="flex items-center justify-between gap-2 rounded-lg border border-border bg-muted/50 px-3 py-2"
+                  className="flex items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-2"
                 >
                   <div className="min-w-0">
                     <div className="truncate text-xs font-semibold text-foreground">{r.user_name}</div>
@@ -318,13 +318,10 @@ export function PeopleRolesPage() {
         <Card className="gap-0 overflow-hidden py-0">
           <CardHeader className="border-b border-border px-5 py-4">
             <CardTitle className="text-sm">Workspace role &amp; capability matrix</CardTitle>
-            <CardDescription className="text-xs">
-              Role definitions guide workflow assignments and review sign-offs across programs and the Review Queue.
-            </CardDescription>
           </CardHeader>
           <Table className="text-xs">
             <TableHeader>
-              <TableRow className="bg-muted/60 hover:bg-muted/60">
+              <TableRow className="bg-[#fafafb] hover:bg-[#fafafb]">
                 <TableHead className="px-4 font-semibold uppercase tracking-wide text-muted-foreground">
                   Capability
                 </TableHead>

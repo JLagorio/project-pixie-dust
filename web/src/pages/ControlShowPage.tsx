@@ -25,10 +25,10 @@ import {
   DetailsCard,
   NextStepBanner,
   RecordPageHeader,
-  TraceBand,
 } from "@/components/primitives/RecordLayout";
 import { PreviewTarget, RecordPreviewDrawer } from "@/components/primitives/RecordPreviewDrawer";
 import { MappedElementsStack, type MappedItem } from "@/components/primitives/RelatedRecordsCard";
+import { RowActionsMenu } from "@/components/primitives/RowActionsMenu";
 import { Select } from "@/components/primitives/Select";
 import { StatusBadge } from "@/components/primitives/StatusBadge";
 import { Badge } from "@/components/ui/badge";
@@ -46,7 +46,7 @@ import {
 } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { useApp } from "@/context/AppContext";
-import { buildChainStages, RecordLoadShell, useRecordBundle } from "@/hooks/useRecordBundle";
+import { RecordLoadShell, useRecordBundle } from "@/hooks/useRecordBundle";
 import {
   compareControlCodes,
   CONTROL_ASMT_STATUSES,
@@ -320,7 +320,7 @@ export function ControlShowPage({ id }: { id: string }) {
         ]}
         stepper={
           programControls.length > 0 ? (
-            <div className="inline-flex h-8 items-center rounded-lg border border-border bg-card px-1">
+            <div className="inline-flex h-8 items-center rounded-md border border-border bg-card px-1">
               <Button
                 type="button"
                 variant="ghost"
@@ -328,7 +328,6 @@ export function ControlShowPage({ id }: { id: string }) {
                 disabled={!prevCtl}
                 onClick={() => prevCtl && navigate(`/controls/${encodeURIComponent(prevCtl.code)}`)}
                 aria-label="Previous control"
-                className="rounded-full"
               >
                 <ChevronLeft className="h-3.5 w-3.5" />
               </Button>
@@ -342,7 +341,6 @@ export function ControlShowPage({ id }: { id: string }) {
                 disabled={!nextCtl}
                 onClick={() => nextCtl && navigate(`/controls/${encodeURIComponent(nextCtl.code)}`)}
                 aria-label="Next control"
-                className="rounded-full"
               >
                 <ChevronRight className="h-3.5 w-3.5" />
               </Button>
@@ -350,7 +348,7 @@ export function ControlShowPage({ id }: { id: string }) {
           ) : undefined
         }
         actions={
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               type="button"
               size="sm"
@@ -363,47 +361,35 @@ export function ControlShowPage({ id }: { id: string }) {
               <Search className="h-3.5 w-3.5" />
               Pull Evidence
             </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-8 text-xs"
-              onClick={() => {
-                setReqTab(existingReqs.length > 0 ? "link" : "create");
-                setReqFilter("");
-                setReqModalOpen(true);
-              }}
-            >
-              <Plus className="h-3.5 w-3.5 text-primary" />
-              Requirement
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-8 text-xs"
-              onClick={() => navigate(`/ssp?section=s11&control=${encodeURIComponent(ctl.code)}`)}
-            >
-              <BookOpen className="h-3.5 w-3.5 text-primary" />
-              SSP §11
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className={`h-8 text-xs ${
-                isTailoredOut
-                  ? "border-success-border bg-success-soft text-success hover:bg-success-soft/80"
-                  : ""
-              }`}
-              onClick={() => {
-                setTailorRationale(extras?.tailoring_rationale || "");
-                setTailorModalOpen(true);
-              }}
-            >
-              <SlidersHorizontal className="h-3.5 w-3.5" />
-              {isTailoredOut ? "Restore" : "Tailor"}
-            </Button>
+            <RowActionsMenu
+              triggerVariant="header"
+              ariaLabel="More control actions"
+              items={[
+                {
+                  label: "Link / add requirement",
+                  icon: <Plus className="h-3.5 w-3.5" />,
+                  onClick: () => {
+                    setReqTab(existingReqs.length > 0 ? "link" : "create");
+                    setReqFilter("");
+                    setReqModalOpen(true);
+                  },
+                },
+                {
+                  label: "Open in SSP §11",
+                  icon: <BookOpen className="h-3.5 w-3.5" />,
+                  onClick: () =>
+                    navigate(`/ssp?section=s11&control=${encodeURIComponent(ctl.code)}`),
+                },
+                {
+                  label: isTailoredOut ? "Restore to baseline" : "Tailor control",
+                  icon: <SlidersHorizontal className="h-3.5 w-3.5" />,
+                  onClick: () => {
+                    setTailorRationale(extras?.tailoring_rationale || "");
+                    setTailorModalOpen(true);
+                  },
+                },
+              ]}
+            />
           </div>
         }
         tabs={[
@@ -428,73 +414,58 @@ export function ControlShowPage({ id }: { id: string }) {
         onTabChange={(k) => setTab(k as CtlTab)}
       />
 
-      {/* Interactive 5-Stage Control Workflow Progress Bar */}
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+      {/* 4 Drata-style Readiness Cards */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {[
           {
-            step: "1. Parameters (ODPs)",
+            label: "Parameters (ODPs)",
             ok: paramsList.length === 0 || unsetParamsCount === 0,
-            detail:
+            value:
               paramsList.length === 0
-                ? "No ODPs required"
-                : `${setParamsCount}/${paramsList.length} set`,
+                ? "None required"
+                : `${setParamsCount} / ${paramsList.length} set`,
+            sub: unsetParamsCount > 0 ? `${unsetParamsCount} open` : "Complete",
             onClick: () => setTab("overview"),
           },
           {
-            step: "2. Requirements",
+            label: "Requirements",
             ok: bundle.requirements.length > 0,
-            detail:
-              bundle.requirements.length > 0
-                ? `${bundle.requirements.length} linked`
-                : "Needs SSRD link",
+            value: `${bundle.requirements.length} linked`,
+            sub: bundle.requirements.length > 0 ? "Allocated" : "Needs link",
             onClick: () => setTab("evidence"),
           },
           {
-            step: "3. Implementation",
-            ok: Boolean(ctl.narrative.trim()),
-            detail: ctl.narrative.trim() ? ctl.implementation_status : "Draft SSP §11",
-            onClick: () => setTab("implementation"),
-          },
-          {
-            step: "4. Evidence",
+            label: "Evidence",
             ok: bundle.evidence.length > 0,
-            detail:
-              bundle.evidence.length > 0
-                ? `${bundle.evidence.length} artifact(s)`
-                : "Pull from sources",
+            value: `${bundle.evidence.length} artifact${bundle.evidence.length === 1 ? "" : "s"}`,
+            sub: bundle.evidence.length > 0 ? ctl.implementation_status : "No evidence",
             onClick: () => setTab("evidence"),
           },
           {
-            step: "5. 800-53A Assessment",
+            label: "800-53A Objectives",
             ok: objectives.length > 0 && satisfiedObjs === objectives.length,
-            detail:
+            value:
               objectives.length > 0
-                ? `${satisfiedObjs}/${objectives.length} satisfied`
+                ? `${satisfiedObjs} / ${objectives.length} satisfied`
                 : ctl.assessment_status,
+            sub: ctl.assessment_status,
             onClick: () => setTab("assessment"),
           },
-        ].map((st) => (
+        ].map((card) => (
           <button
-            key={st.step}
+            key={card.label}
             type="button"
-            onClick={st.onClick}
-            className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition cursor-pointer ${
-              st.ok
-                ? "border-success-border bg-success-soft/60 hover:border-success"
-                : "border-border bg-card hover:border-primary"
-            }`}
+            onClick={card.onClick}
+            className="flex cursor-pointer flex-col justify-between rounded-xl border border-border bg-card px-4 py-3 text-left transition hover:border-input hover:bg-accent/40"
           >
-            <div className="min-w-0">
-              <div className="truncate text-[11px] font-semibold text-muted-foreground">
-                {st.step}
-              </div>
-              <div className="truncate text-[12.5px] font-semibold text-foreground">
-                {st.detail}
-              </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[12px] font-medium text-muted-foreground">{card.label}</span>
+              <CheckCircle2
+                className={`h-4 w-4 shrink-0 ${card.ok ? "text-success" : "text-muted-foreground/35"}`}
+              />
             </div>
-            <CheckCircle2
-              className={`h-4 w-4 shrink-0 ${st.ok ? "text-success" : "text-muted-foreground/40"}`}
-            />
+            <div className="num mt-1.5 text-[15px] font-semibold text-foreground">{card.value}</div>
+            <div className="mt-0.5 text-[12px] text-muted-foreground">{card.sub}</div>
           </button>
         ))}
       </div>
@@ -504,18 +475,7 @@ export function ControlShowPage({ id }: { id: string }) {
           <>
             {activeTab === "overview" && (
               <>
-                {bundle.evidence.length === 0 ? (
-                  <NextStepBanner
-                    tone="warning"
-                    title="No evidence linked to this control"
-                    description="Search Jama, Cameo, SharePoint, Confluence, Box, Quip & LucidDiagram—or upload a local artifact—so an assessor can evaluate 800-53A objectives."
-                    actionLabel="Search Connected Sources"
-                    onAction={() => {
-                      setFedObjectiveId("");
-                      setFedOpen(true);
-                    }}
-                  />
-                ) : bundle.findings.some((f) => f.status !== "Closed") ? (
+                {bundle.findings.some((f) => f.status !== "Closed") ? (
                   <NextStepBanner
                     tone="warning"
                     title="Open findings require remediation"
@@ -525,27 +485,21 @@ export function ControlShowPage({ id }: { id: string }) {
                       navigate(`/findings/${encodeURIComponent(bundle.findings[0].id)}`)
                     }
                   />
-                ) : (
+                ) : isTailoredOut ? (
                   <NextStepBanner
-                    tone="success"
-                    title="Traceability & evidence posture healthy"
-                    description="Requirements, implementation narratives, and evidence artifacts are aligned for this baseline control."
+                    tone="info"
+                    title="Control tailored out of baseline"
+                    description={extras?.tailoring_rationale || "Excluded from the active baseline."}
                   />
-                )}
+                ) : null}
 
                 {/* NIST SP 800-53 Rev 5 Authoritative Statement + Clickable ODP Pills */}
                 <Card className="py-5 gap-0">
                   <CardContent className="px-5 space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <h2 className="text-[15px] font-semibold text-foreground">
-                          NIST SP 800-53 Rev 5 Control Statement &amp; ODPs
-                        </h2>
-                        <p className="text-xs text-muted-foreground">
-                          Click any highlighted parameter pill to set program-specific
-                          organization-defined values.
-                        </p>
-                      </div>
+                      <h2 className="text-[15px] font-semibold text-foreground">
+                        NIST SP 800-53 Rev 5 Control Statement
+                      </h2>
                       {refCtl?.guidance && (
                         <Button
                           type="button"
@@ -568,7 +522,7 @@ export function ControlShowPage({ id }: { id: string }) {
                         }}
                       />
                     ) : (
-                      <div className="rounded-lg border border-dashed border-border bg-muted/40 p-3 text-[13px] text-muted-foreground">
+                      <div className="rounded-lg border border-dashed border-border bg-card p-3 text-[13px] text-muted-foreground">
                         Custom overlay / program control. Edit organization-defined parameters
                         directly on the right.
                       </div>
@@ -584,7 +538,7 @@ export function ControlShowPage({ id }: { id: string }) {
                               setActiveParam(p);
                               setParamDraft(p.value_text || "");
                             }}
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-muted/40 px-2.5 py-1 text-left text-[11.5px] hover:border-primary cursor-pointer"
+                            className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1 text-left text-[11.5px] hover:border-primary cursor-pointer"
                           >
                             <span className="font-mono font-semibold text-primary">
                               {p.param_id}
@@ -598,7 +552,7 @@ export function ControlShowPage({ id }: { id: string }) {
                     )}
 
                     {guidanceOpen && refCtl?.guidance && (
-                      <div className="space-y-2 rounded-lg border border-border bg-muted/50 p-3.5 text-[12.5px] leading-relaxed text-foreground">
+                      <div className="space-y-2 rounded-lg border border-border bg-card p-3.5 text-[12.5px] leading-relaxed text-foreground">
                         <div className="font-semibold text-foreground">Supplemental Guidance</div>
                         <p className="whitespace-pre-wrap text-muted-foreground">
                           {refCtl.guidance}
@@ -691,7 +645,6 @@ export function ControlShowPage({ id }: { id: string }) {
                   </Card>
                 )}
 
-                <TraceBand stages={buildChainStages(bundle, "control")} activeStage="control" />
               </>
             )}
 
@@ -699,15 +652,9 @@ export function ControlShowPage({ id }: { id: string }) {
               <Card className="py-5 gap-0">
                 <CardContent className="px-5 space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <h2 className="text-[15px] font-semibold text-foreground">
-                        Implementation narrative (SSP §11) &amp; @component allocations
-                      </h2>
-                      <p className="text-xs text-muted-foreground">
-                        Document control execution across mission hardware, software, and operational
-                        procedures.
-                      </p>
-                    </div>
+                    <h2 className="text-[15px] font-semibold text-foreground">
+                      Implementation narrative (SSP §11)
+                    </h2>
                     <div className="flex flex-wrap items-center gap-2">
                       <Button
                         type="button"
@@ -764,7 +711,7 @@ export function ControlShowPage({ id }: { id: string }) {
                         {compImpls.map((ci) => (
                           <div
                             key={ci.id}
-                            className="flex flex-wrap items-start justify-between gap-3 p-3 hover:bg-muted/40"
+                            className="flex flex-wrap items-start justify-between gap-3 p-3 hover:bg-[#f7f7f9]"
                           >
                             <div className="min-w-0 flex-1 space-y-1">
                               <div className="flex flex-wrap items-center gap-2">
@@ -811,93 +758,49 @@ export function ControlShowPage({ id }: { id: string }) {
 
             {activeTab === "evidence" && (
               <div className="space-y-5">
-                <Card className="border-info-border bg-info-soft/50 py-4 gap-0">
-                  <CardContent className="flex flex-wrap items-center justify-between gap-3 px-4">
-                    <div className="min-w-0">
-                      <h2 className="text-[14px] font-semibold text-foreground">
-                        Source Evidence &amp; Allocate Requirements for {ctl.code}
-                      </h2>
-                      <p className="text-xs text-muted-foreground">
-                        Search Jama, Cameo, SharePoint, Confluence, Box, Quip &amp; LucidDiagram,
-                        upload local artifacts, or link existing program records.
-                      </p>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Button
-                        type="button"
-                        size="sm"
-                        className="h-8 text-xs"
-                        onClick={() => {
-                          setFedObjectiveId("");
-                          setFedOpen(true);
-                        }}
-                      >
-                        <Search className="h-3.5 w-3.5" />
-                        Search Connected Sources
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        className="h-8 text-xs"
-                        onClick={() => {
-                          setEvTab(existingEvs.length > 0 ? "link" : "create");
-                          setEvFilter("");
-                          setEvModalOpen(true);
-                        }}
-                      >
-                        <Plus className="h-3.5 w-3.5 text-primary" />
-                        Upload / Link Evidence
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        className="h-8 text-xs"
-                        onClick={() => {
-                          setReqTab(existingReqs.length > 0 ? "link" : "create");
-                          setReqFilter("");
-                          setReqModalOpen(true);
-                        }}
-                      >
-                        <Plus className="h-3.5 w-3.5 text-primary" />
-                        Link / Add Requirement
-                      </Button>
-                    </div>
-                  </CardContent>
-                </Card>
-
                 <Card className="py-5 gap-0">
                   <CardContent className="px-5 space-y-3">
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <h3 className="text-[14px] font-semibold text-foreground">
                         Supporting Evidence Artifacts ({bundle.evidence.length})
                       </h3>
-                      <Button
-                        type="button"
-                        variant="link"
-                        size="xs"
-                        onClick={() => {
-                          setEvTab("link");
-                          setEvFilter("");
-                          setEvModalOpen(true);
-                        }}
-                      >
-                        + Link existing
-                      </Button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="xs"
+                          onClick={() => {
+                            setFedObjectiveId("");
+                            setFedOpen(true);
+                          }}
+                        >
+                          <Search className="h-3 w-3" />
+                          Pull from sources
+                        </Button>
+                        <Button
+                          type="button"
+                          size="xs"
+                          onClick={() => {
+                            setEvTab(existingEvs.length > 0 ? "link" : "create");
+                            setEvFilter("");
+                            setEvModalOpen(true);
+                          }}
+                        >
+                          <Plus className="h-3 w-3" />
+                          Upload / Link
+                        </Button>
+                      </div>
                     </div>
                     {bundle.evidence.length === 0 ? (
-                      <div className="rounded-lg border border-dashed border-border bg-muted/40 p-4 text-center text-xs text-muted-foreground">
-                        No evidence linked to {ctl.code} yet. Click{" "}
-                        <strong>Search Connected Sources</strong> above to discover &amp; pull
-                        artifacts.
+                      <div className="rounded-lg border border-dashed border-border bg-card p-4 text-center text-xs text-muted-foreground">
+                        No evidence linked to {ctl.code} yet.
                       </div>
                     ) : (
                       <div className="divide-y divide-border rounded-lg border border-border">
                         {bundle.evidence.map((ev) => (
                           <div
                             key={ev.id}
-                            className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 hover:bg-muted/40"
+                            className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 hover:bg-accent"
                           >
                             <div className="min-w-0 flex-1 space-y-1">
                               <div className="flex flex-wrap items-center gap-2">
@@ -907,15 +810,8 @@ export function ControlShowPage({ id }: { id: string }) {
                                 <SourceSystemBadge source={ev.source_system || "Local"} />
                                 <button
                                   type="button"
-                                  onClick={() =>
-                                    setPreview({
-                                      kind: "evidence",
-                                      id: ev.id,
-                                      initialTab: "preview",
-                                      label: ev.code,
-                                    })
-                                  }
-                                  className="truncate text-left text-[13px] font-semibold text-foreground hover:text-primary cursor-pointer"
+                                  onClick={() => navigate(`/evidence/${encodeURIComponent(ev.id)}`)}
+                                  className="truncate text-left text-[13px] font-medium text-foreground hover:text-primary cursor-pointer"
                                 >
                                   {ev.title}
                                 </button>
@@ -928,9 +824,10 @@ export function ControlShowPage({ id }: { id: string }) {
                               <StatusBadge label={ev.status} />
                               <Button
                                 type="button"
-                                variant="outline"
-                                size="xs"
-                                className="border-info-border bg-primary-soft text-primary hover:bg-primary-soft/80"
+                                variant="ghost"
+                                size="icon-xs"
+                                aria-label={`Preview ${ev.code}`}
+                                title="Preview"
                                 onClick={() =>
                                   setPreview({
                                     kind: "evidence",
@@ -940,16 +837,7 @@ export function ControlShowPage({ id }: { id: string }) {
                                   })
                                 }
                               >
-                                <Eye className="h-3 w-3" />
-                                Preview
-                              </Button>
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="xs"
-                                onClick={() => navigate(`/evidence/${encodeURIComponent(ev.id)}`)}
-                              >
-                                Open
+                                <Eye className="h-3.5 w-3.5 text-muted-foreground" />
                               </Button>
                             </div>
                           </div>
@@ -967,19 +855,20 @@ export function ControlShowPage({ id }: { id: string }) {
                       </h3>
                       <Button
                         type="button"
-                        variant="link"
+                        variant="outline"
                         size="xs"
                         onClick={() => {
-                          setReqTab("link");
+                          setReqTab(existingReqs.length > 0 ? "link" : "create");
                           setReqFilter("");
                           setReqModalOpen(true);
                         }}
                       >
-                        + Link existing
+                        <Plus className="h-3 w-3" />
+                        Link / Add
                       </Button>
                     </div>
                     {bundle.requirements.length === 0 ? (
-                      <div className="rounded-lg border border-dashed border-border bg-muted/40 p-4 text-center text-xs text-muted-foreground">
+                      <div className="rounded-lg border border-dashed border-border bg-card p-4 text-center text-xs text-muted-foreground">
                         No requirements mapped to {ctl.code} yet.
                       </div>
                     ) : (
@@ -987,7 +876,7 @@ export function ControlShowPage({ id }: { id: string }) {
                         {bundle.requirements.map((r) => (
                           <div
                             key={r.id}
-                            className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 hover:bg-muted/40"
+                            className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 hover:bg-accent"
                           >
                             <div className="min-w-0 flex-1 space-y-0.5">
                               <div className="flex flex-wrap items-center gap-2">
@@ -997,9 +886,9 @@ export function ControlShowPage({ id }: { id: string }) {
                                 <button
                                   type="button"
                                   onClick={() =>
-                                    setPreview({ kind: "requirement", id: r.id, label: r.code })
+                                    navigate(`/requirements/${encodeURIComponent(r.id)}`)
                                   }
-                                  className="truncate text-left text-[13px] font-semibold text-foreground hover:text-primary cursor-pointer"
+                                  className="truncate text-left text-[13px] font-medium text-foreground hover:text-primary cursor-pointer"
                                 >
                                   {r.title}
                                 </button>
@@ -1012,14 +901,15 @@ export function ControlShowPage({ id }: { id: string }) {
                               <StatusBadge label={r.status} />
                               <Button
                                 type="button"
-                                variant="outline"
-                                size="xs"
+                                variant="ghost"
+                                size="icon-xs"
+                                aria-label={`Preview ${r.code}`}
+                                title="Preview"
                                 onClick={() =>
                                   setPreview({ kind: "requirement", id: r.id, label: r.code })
                                 }
                               >
-                                <Eye className="h-3 w-3" />
-                                Preview
+                                <Eye className="h-3.5 w-3.5 text-muted-foreground" />
                               </Button>
                             </div>
                           </div>
@@ -1036,15 +926,9 @@ export function ControlShowPage({ id }: { id: string }) {
                 <Card className="py-5 gap-0">
                   <CardContent className="px-5 space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <h2 className="text-[15px] font-semibold text-foreground">
-                          SP 800-53A Assessment Objectives ({objectives.length})
-                        </h2>
-                        <p className="text-xs text-muted-foreground">
-                          Assessor determinations automatically roll up the control&apos;s overall
-                          assessment posture.
-                        </p>
-                      </div>
+                      <h2 className="text-[15px] font-semibold text-foreground">
+                        SP 800-53A Assessment Objectives ({objectives.length})
+                      </h2>
                       <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                         <ShieldCheck className="h-4 w-4 text-success" />
                         <span>
@@ -1054,13 +938,13 @@ export function ControlShowPage({ id }: { id: string }) {
                     </div>
 
                     {objectives.length === 0 ? (
-                      <div className="rounded-lg border border-dashed border-border bg-muted/40 p-4 text-[12.5px] text-muted-foreground">
+                      <div className="rounded-lg border border-dashed border-border bg-card p-4 text-[12.5px] text-muted-foreground">
                         No granular SP 800-53A objectives found in reference catalog for {ctl.code}.
                       </div>
                     ) : (
                       <div className="overflow-hidden rounded-lg border border-border">
                         <Table className="text-xs">
-                          <TableHeader className="bg-muted/60">
+                          <TableHeader className="bg-[#fafafb]">
                             <TableRow>
                               <TableHead className="px-3">Objective</TableHead>
                               <TableHead className="px-3">Methods</TableHead>
@@ -1325,7 +1209,7 @@ export function ControlShowPage({ id }: { id: string }) {
         {activeParam && (
           <div className="space-y-3">
             {activeParam.guidelines && (
-              <div className="rounded-lg bg-muted p-3 text-xs text-muted-foreground">
+              <div className="rounded-lg border border-border bg-card p-3 text-xs text-muted-foreground">
                 {activeParam.guidelines}
               </div>
             )}

@@ -34,6 +34,7 @@ import type {
   InventoryAsset,
   ItcscField,
   LifecycleGate,
+  LruSoftwareArtifact,
   NotificationsConfig,
   PackageShare,
   PoamItem,
@@ -142,7 +143,7 @@ export const api = {
 
   listSystems: (programId: string) =>
     req<SystemRecord[]>(`/api/programs/${encodeURIComponent(programId)}/systems`),
-  createSystem: (programId: string, body: Partial<SystemRecord>) =>
+  createSystem: (programId: string, body: Partial<SystemRecord> & { seed_from_product?: boolean }) =>
     req<SystemRecord>(`/api/programs/${encodeURIComponent(programId)}/systems`, {
       method: "POST",
       body: JSON.stringify(body),
@@ -420,12 +421,18 @@ export const api = {
   // Assessments, Findings, STIG, Risks, POA&M
   listAssessments: (programId: string) =>
     req<Assessment[]>(`/api/programs/${encodeURIComponent(programId)}/assessments`),
-  createAssessment: (programId: string, body: Partial<Assessment>) =>
+  createAssessment: (
+    programId: string,
+    body: Partial<Assessment> & { system_ids?: string[] },
+  ) =>
     req<Assessment>(`/api/programs/${encodeURIComponent(programId)}/assessments`, {
       method: "POST",
       body: JSON.stringify(body),
     }),
-  updateAssessment: (id: string, body: Partial<Assessment>) =>
+  updateAssessment: (
+    id: string,
+    body: Partial<Assessment> & { system_ids?: string[] },
+  ) =>
     req<Assessment>(`/api/assessments/${encodeURIComponent(id)}`, {
       method: "PATCH",
       body: JSON.stringify(body),
@@ -929,6 +936,73 @@ export const api = {
       `/api/programs/${encodeURIComponent(programId)}/boundary/review`,
       { method: "POST" },
     ),
+  createSoftwareArtifact: (
+    programId: string,
+    body: {
+      asset_id: string;
+      system_id?: string;
+      code?: string;
+      name: string;
+      artifact_kind?: string;
+      version?: string;
+      target_version?: string;
+      supplier?: string;
+    },
+  ) =>
+    req<LruSoftwareArtifact>(`/api/programs/${encodeURIComponent(programId)}/software`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  updateSoftwareArtifact: (
+    id: string,
+    body: Partial<{
+      code: string;
+      name: string;
+      artifact_kind: string;
+      version: string;
+      target_version: string;
+      sbom_status: string;
+      supplier: string;
+    }>,
+  ) =>
+    req<LruSoftwareArtifact>(`/api/software/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }),
+  deleteSoftwareArtifact: (id: string) =>
+    req<void>(`/api/software/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  addSbomPackage: (
+    softwareId: string,
+    body: {
+      package_name: string;
+      version: string;
+      fixed_version?: string;
+      purl?: string;
+      license?: string;
+      cve_id?: string;
+      cve_severity?: string;
+      cvss_score?: string;
+      status?: string;
+    },
+  ) =>
+    req<LruSoftwareArtifact>(`/api/software/${encodeURIComponent(softwareId)}/packages`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  deleteSbomPackage: (id: string) =>
+    req<void>(`/api/sbom-packages/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  generateSoftwareSbom: (softwareId: string) =>
+    req<LruSoftwareArtifact>(`/api/software/${encodeURIComponent(softwareId)}/generate-sbom`, {
+      method: "POST",
+    }),
+  promoteCveToFinding: (packageId: string) =>
+    req<Finding>(`/api/sbom-packages/${encodeURIComponent(packageId)}/promote-finding`, {
+      method: "POST",
+    }),
+  softwareSbomDownloadUrl: (softwareId: string) =>
+    `/api/software/${encodeURIComponent(softwareId)}/sbom.cdx.json`,
+  systemSbomDownloadUrl: (systemId: string) =>
+    `/api/systems/${encodeURIComponent(systemId)}/sbom.cdx.json`,
   offerUpstream: (
     programId: string,
     body: { control_code: string; title: string; narrative: string },

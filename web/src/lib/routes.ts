@@ -138,6 +138,7 @@ export function matchSubRouteId(route: string, prefix: string): string | null {
 }
 
 export type RecordRouteKind =
+  | "program"
   | "control"
   | "system"
   | "requirement"
@@ -191,11 +192,14 @@ const RECORD_ROUTE_PATTERNS: Array<{
 ];
 
 /**
- * Matches any record show route (e.g. `/controls/AC-2`, `/findings/fnd-1`, `/products/prd-1`)
+ * Matches any record show route (e.g. `/p/PRG-1090/overview`, `/controls/AC-2`, `/findings/fnd-1`)
  * so the right-side record utilities rail can mount and synchronize with the active record.
  */
-export function matchActiveRecordRoute(route: string): ActiveRecordRouteMatch | null {
-  const { innerPath } = parseAppRoute(route);
+export function matchActiveRecordRoute(
+  route: string,
+  activeProgramId?: string | null,
+): ActiveRecordRouteMatch | null {
+  const { programCode, innerPath } = parseAppRoute(route);
   for (const entry of RECORD_ROUTE_PATTERNS) {
     const id = matchSubRouteId(innerPath, entry.prefix);
     if (id) {
@@ -204,6 +208,17 @@ export function matchActiveRecordRoute(route: string): ActiveRecordRouteMatch | 
         noun: entry.noun,
         id,
         programScoped: entry.programScoped,
+      };
+    }
+  }
+  if (innerPath === "/overview") {
+    const progId = (programCode || activeProgramId || "").trim();
+    if (progId) {
+      return {
+        kind: "program",
+        noun: "program",
+        id: progId,
+        programScoped: true,
       };
     }
   }

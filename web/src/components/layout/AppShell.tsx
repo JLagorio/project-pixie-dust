@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Activity,
   Bot,
@@ -16,29 +16,22 @@ import {
   Menu,
   Milestone,
   Package,
-  Plus,
   Search,
   Settings,
   Shield,
   ShieldAlert,
-  Sparkles,
   Upload,
   Users,
   X,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { cn } from "cn";
 import { api } from "../../api/client";
 import { useApp } from "../../context/AppContext";
 import { collectionRootOfProgramRoute, isProgramRoute } from "../../lib/routes";
-import { EVIDENCE_KINDS, FINDING_SEVERITIES, toSelectOptions } from "../../lib/vocabulary";
 import { CommandPalette } from "../primitives/CommandPalette";
 import { Dialog } from "../primitives/Dialog";
-import { FileDropzone } from "../primitives/FileDropzone";
 import { Select } from "../primitives/Select";
 import { ToastStack } from "../primitives/Toast";
 import { RecordUtilitiesBar } from "./RecordUtilitiesBar";
@@ -62,6 +55,20 @@ function isRouteActive(currentRoute: string, item: NavItem): boolean {
   return false;
 }
 
+class UtilityRailBoundary extends Component<
+  { children: ReactNode },
+  { hasError: boolean }
+> {
+  state = { hasError: false };
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+  render() {
+    if (this.state.hasError) return null;
+    return this.props.children;
+  }
+}
+
 export function AppShell({ children }: { children: ReactNode }) {
   const {
     revision,
@@ -75,173 +82,19 @@ export function AppShell({ children }: { children: ReactNode }) {
     setSearchOpen,
     switchUserOpen,
     setSwitchUserOpen,
-    bump,
     toast,
     route,
     navigate,
   } = useApp();
 
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const [createMenuOpen, setCreateMenuOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [reviewCount, setReviewCount] = useState(0);
 
-  // Universal Quick Create modal state
-  type QuickModalKind = "system" | "requirement" | "evidence" | "finding" | "risk" | "poam" | null;
-  const [quickModal, setQuickModal] = useState<QuickModalKind>(null);
-  const [qmCode, setQmCode] = useState("");
-  const [qmTitle, setQmTitle] = useState("");
-  const [qmDetail, setQmDetail] = useState("");
-  const [qmControl, setQmControl] = useState("AC-2");
-  const [qmSeverity, setQmSeverity] = useState("Moderate");
-  const [qmAlloc, setQmAlloc] = useState("System Enclave");
-  const [qmKind, setQmKind] = useState<string>(EVIDENCE_KINDS[0]);
-  const [qmFile, setQmFile] = useState<File | null>(null);
-  const [qmBusy, setQmBusy] = useState(false);
-  const [qmControlOpts, setQmControlOpts] = useState<string[]>([]);
-  const [qmSystemOpts, setQmSystemOpts] = useState<string[]>([]);
-
-  useEffect(() => {
-    if (!quickModal || !activeProgramId) return;
-    void Promise.all([
-      api.listControls(activeProgramId).catch(() => []),
-      api.listSystems(activeProgramId).catch(() => []),
-    ]).then(([ctls, syss]) => {
-      const codes = ctls.map((c) => c.code);
-      setQmControlOpts(codes);
-      if (codes.length > 0 && !codes.includes(qmControl)) setQmControl(codes[0]);
-      const sysLabels = syss.map((s) => `${s.code} · ${s.name}`);
-      setQmSystemOpts(sysLabels);
-      if (sysLabels.length > 0 && qmAlloc === "System Enclave") setQmAlloc(sysLabels[0]);
-    });
-  }, [quickModal, activeProgramId]);
-
-  const openQuickModal = (kind: QuickModalKind) => {
-    setCreateMenuOpen(false);
-    setQmCode("");
-    setQmTitle("");
-    setQmDetail("");
-    setQmFile(null);
-    setQmSeverity(kind === "finding" || kind === "poam" ? "High" : "Moderate");
-    setQuickModal(kind);
-  };
-
-  async function handleQuickCreateSubmit(e: FormEvent) {
-    e.preventDefault();
-    if (!activeProgramId || !quickModal || !qmTitle.trim()) return;
-    setQmBusy(true);
-    try {
-      if (quickModal === "system") {
-        const created = await api.createSystem(activeProgramId, {
-          code: qmCode.trim().toUpperCase() || undefined,
-          name: qmTitle.trim(),
-          kind: qmDetail.trim() || "Subsystem",
-          owner: actor,
-        });
-        toast(`Added ${created.code} · ${created.name}`);
-        setQuickModal(null);
-        bump();
-        navigate(`/systems/${encodeURIComponent(created.id)}`, {
-          programCode: activeProgram?.program.code,
-        });
-      } else if (quickModal === "requirement") {
-        const ctlCodes = qmControl
-          .split(/[\s,;]+/)
-          .map((s) => s.trim().toUpperCase())
-          .filter(Boolean);
-        const created = await api.createRequirement(activeProgramId, {
-          code: qmCode.trim().toUpperCase() || undefined,
-          title: qmTitle.trim(),
-          statement: qmDetail.trim(),
-          allocated_to: qmAlloc,
-          control_codes: ctlCodes,
-          owner: actor,
-        });
-        toast(`Created ${created.code}`);
-        setQuickModal(null);
-        bump();
-        navigate(`/requirements/${encodeURIComponent(created.id)}`, {
-          programCode: activeProgram?.program.code,
-        });
-      } else if (quickModal === "evidence") {
-        let fileId: string | undefined;
-        let fileName: string | undefined;
-        if (qmFile) {
-          const uploaded = await api.uploadFile(qmFile, { kind: "evidence" });
-          fileId = uploaded.id;
-          fileName = uploaded.name;
-        }
-        const created = await api.createEvidence(activeProgramId, {
-          title: qmTitle.trim(),
-          kind: qmKind,
-          control_code: qmControl.trim().toUpperCase(),
-          owner: actor,
-          file_id: fileId,
-          file_name: fileName,
-        });
-        toast(`Uploaded evidence ${created.code}`);
-        setQuickModal(null);
-        bump();
-        navigate(`/evidence/${encodeURIComponent(created.id)}`, {
-          programCode: activeProgram?.program.code,
-        });
-      } else if (quickModal === "finding") {
-        const created = await api.createFinding(activeProgramId, {
-          title: qmTitle.trim(),
-          severity: qmSeverity,
-          control_code: qmControl.trim().toUpperCase(),
-          asset: qmAlloc,
-          description: qmDetail.trim(),
-          owner: actor,
-        });
-        toast("Finding logged");
-        setQuickModal(null);
-        bump();
-        navigate(`/findings/${encodeURIComponent(created.id)}`, {
-          programCode: activeProgram?.program.code,
-        });
-      } else if (quickModal === "risk") {
-        const created = await api.createRisk(activeProgramId, {
-          title: qmTitle.trim(),
-          severity: qmSeverity,
-          control_code: qmControl.trim().toUpperCase(),
-          rationale: qmDetail.trim(),
-          owner: actor,
-        });
-        toast("Risk recorded");
-        setQuickModal(null);
-        bump();
-        navigate(`/risks/${encodeURIComponent(created.id)}`, {
-          programCode: activeProgram?.program.code,
-        });
-      } else if (quickModal === "poam") {
-        const created = await api.createPoam(activeProgramId, {
-          title: qmTitle.trim(),
-          severity: qmSeverity,
-          control_code: qmControl.trim().toUpperCase(),
-          milestones: qmDetail.trim(),
-          owner: actor,
-        });
-        toast(`Created ${created.code}`);
-        setQuickModal(null);
-        bump();
-        navigate(`/poam/${encodeURIComponent(created.id)}`, {
-          programCode: activeProgram?.program.code,
-        });
-      }
-    } catch (err) {
-      toast(err instanceof Error ? err.message : "Action failed", "error");
-    } finally {
-      setQmBusy(false);
-    }
-  }
-
-  const createMenuRef = useRef<HTMLDivElement>(null);
   const userMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setMobileNavOpen(false);
-    setCreateMenuOpen(false);
     setUserMenuOpen(false);
   }, [route]);
 
@@ -264,9 +117,6 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const onDocClick = (e: MouseEvent) => {
-      if (createMenuRef.current && !createMenuRef.current.contains(e.target as Node)) {
-        setCreateMenuOpen(false);
-      }
       if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) {
         setUserMenuOpen(false);
       }
@@ -300,7 +150,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     {
       title: "Workspace",
       items: [
-        { label: "Home", route: "/home", match: ["/"], icon: Home },
+        { label: "Home", route: "/home", match: ["/", "/portfolio"], icon: Home },
         { label: "My work", route: "/my-work", match: ["/tasks"], icon: ListChecks },
         {
           label: "Review queue",
@@ -308,7 +158,6 @@ export function AppShell({ children }: { children: ReactNode }) {
           icon: Inbox,
           badge: reviewCount || undefined,
         },
-        { label: "Portfolio", route: "/portfolio", icon: Layers },
       ],
     },
     {
@@ -418,7 +267,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <button
             type="button"
             onClick={() => navigate("/home")}
-            className="mb-1.5 inline-flex items-center gap-1 rounded-lg px-1.5 py-0.5 text-[11.5px] font-semibold text-primary transition hover:bg-sidebar-accent cursor-pointer"
+            className="mb-1.5 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-medium text-muted-foreground transition hover:bg-accent hover:text-primary cursor-pointer"
           >
             <ChevronLeft className="h-3.5 w-3.5" />
             <span>Workspace</span>
@@ -437,7 +286,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             options={programOptions}
             placeholder="Select program…"
           />
-          <div className="mt-1.5 h-4 truncate px-1 text-[11px] font-medium leading-4 text-muted-foreground">
+          <div className="mt-1.5 h-4 truncate px-1 text-[11.5px] font-normal leading-4 text-muted-foreground">
             {activeProgram
               ? `${activeProgram.program.acq_phase} · ${activeProgram.program.rmf_step}`
               : "\u00A0"}
@@ -448,11 +297,11 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* Zone 2: Scoped Independently Scrollable Navigation */}
       <nav
         aria-label={inProgramScope ? "Program navigation" : "Workspace navigation"}
-        className="min-h-0 flex-1 space-y-4 overflow-y-auto px-2.5 py-3"
+        className="min-h-0 flex-1 overflow-y-auto px-3 py-3"
       >
-        {navGroups.map((group) => (
-          <div key={group.title}>
-            <div className="mb-1 truncate whitespace-nowrap px-2.5 text-[10.5px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
+        {navGroups.map((group, idx) => (
+          <div key={group.title} className={cn(idx > 0 && "mt-3 border-t border-border pt-3")}>
+            <div className="truncate whitespace-nowrap px-2.5 pb-1.5 text-[11.5px] font-medium text-muted-foreground">
               {group.title}
             </div>
             <div className="space-y-0.5">
@@ -465,23 +314,30 @@ export function AppShell({ children }: { children: ReactNode }) {
                     type="button"
                     onClick={() => navigate(item.route)}
                     className={cn(
-                      "flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] font-medium transition cursor-pointer",
+                      "flex h-9 w-full items-center justify-between gap-2 rounded-xl px-3 text-left text-[13.5px] transition cursor-pointer",
                       active
-                        ? "bg-sidebar-accent text-sidebar-accent-foreground"
-                        : "text-sidebar-foreground hover:bg-accent hover:text-accent-foreground",
+                        ? "bg-sidebar-accent font-semibold text-sidebar-accent-foreground"
+                        : "font-normal text-[#474e5c] hover:bg-accent hover:text-foreground",
                     )}
                   >
                     <span className="flex min-w-0 items-center gap-2.5">
-                      <Icon className="h-4 w-4 shrink-0" />
+                      <Icon
+                        className={cn(
+                          "h-4 w-4 shrink-0",
+                          active ? "text-sidebar-accent-foreground" : "text-[#666d7c]",
+                        )}
+                      />
                       <span className="truncate whitespace-nowrap">{item.label}</span>
                     </span>
                     {item.badge !== undefined && item.badge > 0 && (
-                      <Badge
-                        variant="secondary"
-                        className="num shrink-0 whitespace-nowrap bg-warning-soft px-1.5 py-0.5 text-[10.5px] font-semibold text-warning"
+                      <span
+                        className={cn(
+                          "num shrink-0 whitespace-nowrap text-[12px] font-medium",
+                          active ? "text-sidebar-accent-foreground" : "text-muted-foreground",
+                        )}
                       >
                         {item.badge}
-                      </Badge>
+                      </span>
                     )}
                   </button>
                 );
@@ -495,8 +351,8 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-background text-foreground">
-      {/* Fixed 60px top bar */}
-      <header className="z-30 flex h-[60px] shrink-0 items-center justify-between gap-2 border-b border-border bg-background px-3 sm:gap-3 sm:px-4 lg:px-5">
+      {/* Fixed 56px top bar */}
+      <header className="z-30 flex h-[56px] shrink-0 items-center justify-between gap-2 border-b border-border bg-background px-3 sm:gap-3 sm:px-4 lg:px-5">
         <div className="flex min-w-0 items-center gap-1.5 sm:gap-2.5">
           <Button
             type="button"
@@ -504,7 +360,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             size="icon-sm"
             onClick={() => setMobileNavOpen((v) => !v)}
             aria-label="Toggle navigation"
-            className="shrink-0 rounded-lg text-muted-foreground hover:text-foreground lg:hidden"
+            className="shrink-0 text-muted-foreground hover:text-foreground lg:hidden"
           >
             {mobileNavOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
           </Button>
@@ -527,124 +383,23 @@ export function AppShell({ children }: { children: ReactNode }) {
               />
               <circle cx="12" cy="11.8" r="2.6" fill="currentColor" />
             </svg>
-            <span className="truncate whitespace-nowrap text-sm font-bold tracking-[-0.02em] text-foreground sm:text-[15px]">
+            <span className="truncate whitespace-nowrap text-sm font-bold tracking-[-0.015em] text-foreground sm:text-[15.5px]">
               Project Pixie Dust
             </span>
           </button>
-
-          <div ref={createMenuRef} className="relative shrink-0 sm:ml-1">
-            <Button
-              type="button"
-              variant="outline"
-              size="icon-xs"
-              aria-label="Create new"
-              aria-haspopup="menu"
-              aria-expanded={createMenuOpen}
-              onClick={() => setCreateMenuOpen((v) => !v)}
-              className="h-[28px] w-[28px] rounded-lg border-input bg-background text-foreground sm:h-[30px] sm:w-[30px]"
-            >
-              <Plus className="h-4 w-4" />
-            </Button>
-            {createMenuOpen && (
-              <div
-                role="menu"
-                className="absolute left-0 z-50 mt-2 w-56 rounded-xl border border-border bg-popover p-1.5 text-popover-foreground shadow-md"
-              >
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => openQuickModal("system")}
-                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[13px] font-medium text-popover-foreground hover:bg-primary-soft hover:text-primary cursor-pointer"
-                >
-                  <Layers className="h-4 w-4 shrink-0" />
-                  <span>New system / subsystem</span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => openQuickModal("requirement")}
-                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[13px] font-medium text-popover-foreground hover:bg-primary-soft hover:text-primary cursor-pointer"
-                >
-                  <FileText className="h-4 w-4 shrink-0" />
-                  <span>New requirement</span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => openQuickModal("evidence")}
-                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[13px] font-medium text-popover-foreground hover:bg-primary-soft hover:text-primary cursor-pointer"
-                >
-                  <FolderCheck className="h-4 w-4 shrink-0" />
-                  <span>Upload evidence</span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => openQuickModal("finding")}
-                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[13px] font-medium text-popover-foreground hover:bg-primary-soft hover:text-primary cursor-pointer"
-                >
-                  <ShieldAlert className="h-4 w-4 shrink-0" />
-                  <span>New finding / gap</span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => openQuickModal("risk")}
-                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[13px] font-medium text-popover-foreground hover:bg-primary-soft hover:text-primary cursor-pointer"
-                >
-                  <Shield className="h-4 w-4 shrink-0" />
-                  <span>New risk</span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => openQuickModal("poam")}
-                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[13px] font-medium text-popover-foreground hover:bg-primary-soft hover:text-primary cursor-pointer"
-                >
-                  <ListChecks className="h-4 w-4 shrink-0" />
-                  <span>New POA&amp;M item</span>
-                </button>
-                <div className="my-1 border-t border-border" />
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setCreateMenuOpen(false);
-                    navigate("/programs/new");
-                  }}
-                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[13px] font-medium text-popover-foreground hover:bg-primary-soft hover:text-primary cursor-pointer"
-                >
-                  <Sparkles className="h-4 w-4 shrink-0 text-primary" />
-                  <span>New program…</span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setCreateMenuOpen(false);
-                    navigate("/workspace");
-                  }}
-                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[13px] font-medium text-popover-foreground hover:bg-primary-soft hover:text-primary cursor-pointer"
-                >
-                  <Upload className="h-4 w-4 shrink-0" />
-                  <span>Workspace backup…</span>
-                </button>
-              </div>
-            )}
-          </div>
         </div>
 
         {/* Center search trigger */}
         <button
           type="button"
           onClick={() => setSearchOpen(true)}
-          className="hidden h-[34px] w-full max-w-[460px] items-center justify-between gap-2 rounded-lg border border-border bg-muted/60 px-3 text-[13px] text-muted-foreground transition hover:border-input hover:bg-background cursor-pointer sm:flex"
+          className="hidden h-9 w-full max-w-[520px] items-center justify-between gap-2 rounded-full border border-input bg-background px-4 text-[13px] text-muted-foreground transition hover:border-info-border hover:bg-primary-soft/20 cursor-pointer sm:flex"
         >
           <span className="flex min-w-0 items-center gap-2">
             <Search className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
             <span className="truncate">Search programs, controls, evidence, findings…</span>
           </span>
-          <kbd className="shrink-0 whitespace-nowrap rounded border border-border bg-background px-1.5 py-0.5 text-[10.5px] font-semibold text-muted-foreground">
+          <kbd className="shrink-0 whitespace-nowrap rounded-full bg-secondary px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
             ⌘K
           </kbd>
         </button>
@@ -657,7 +412,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             size="icon-sm"
             onClick={() => setSearchOpen(true)}
             aria-label="Open search"
-            className="rounded-lg border-border text-muted-foreground sm:hidden"
+            className="border-border text-muted-foreground sm:hidden"
           >
             <Search className="h-4 w-4" />
           </Button>
@@ -669,7 +424,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             onClick={() => navigate("/review-queue")}
             aria-label="Review queue"
             title="Review queue"
-            className="relative h-[34px] w-[34px] shrink-0 rounded-lg border-border text-muted-foreground"
+            className="relative h-8 w-8 shrink-0 rounded-full border-border text-muted-foreground hover:border-info-border hover:text-primary"
           >
             <Inbox className="h-4 w-4" />
             {reviewCount > 0 && (
@@ -683,9 +438,9 @@ export function AppShell({ children }: { children: ReactNode }) {
               aria-haspopup="menu"
               aria-expanded={userMenuOpen}
               onClick={() => setUserMenuOpen((v) => !v)}
-              className="flex items-center gap-2 whitespace-nowrap rounded-lg border border-border bg-background py-1 pr-2.5 pl-1.5 text-[12.5px] font-medium text-foreground transition hover:bg-accent cursor-pointer"
+              className="flex h-8 items-center gap-2 whitespace-nowrap rounded-full border border-border bg-background pr-2.5 pl-1.5 text-[12.5px] font-medium text-foreground transition hover:border-info-border hover:bg-primary-soft/30 cursor-pointer"
             >
-              <span className="flex h-[24px] w-[24px] shrink-0 items-center justify-center rounded-md bg-primary-soft text-[11px] font-bold text-primary">
+              <span className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full bg-primary-soft text-[11px] font-bold text-primary">
                 {initials || "PD"}
               </span>
               <span className="hidden max-w-[130px] truncate md:inline">{actor}</span>
@@ -742,7 +497,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </header>
 
-      {/* Bounded viewport row: fixed sidebar + independently scrolling main canvas */}
+      {/* Bounded viewport row: pure-white sidebar + independently scrolling pure-white canvas */}
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <aside className="hidden border-r border-sidebar-border bg-sidebar lg:flex lg:w-[244px] lg:shrink-0 lg:flex-col">
           {renderSidebarBody()}
@@ -764,7 +519,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   size="icon-xs"
                   onClick={() => setMobileNavOpen(false)}
                   aria-label="Close navigation"
-                  className="rounded-lg text-muted-foreground hover:text-foreground"
+                  className="text-muted-foreground hover:text-foreground"
                 >
                   <X className="h-4 w-4" />
                 </Button>
@@ -778,10 +533,12 @@ export function AppShell({ children }: { children: ReactNode }) {
           id="main"
           className="@container min-w-0 flex-1 overflow-y-auto overflow-x-hidden bg-background"
         >
-          <div className="mx-auto max-w-[1380px] px-4 py-6 sm:px-8">{children}</div>
+          <div className="mx-auto max-w-[1360px] px-5 py-7 sm:px-10">{children}</div>
         </main>
 
-        <RecordUtilitiesBar />
+        <UtilityRailBoundary>
+          <RecordUtilitiesBar />
+        </UtilityRailBoundary>
       </div>
 
       {/* Switch user modal */}
@@ -840,160 +597,6 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <CommandPalette />
       <ToastStack />
-
-      <Dialog
-        open={quickModal !== null}
-        onClose={() => setQuickModal(null)}
-        title={
-          quickModal === "system"
-            ? "New system / subsystem"
-            : quickModal === "requirement"
-              ? "New requirement"
-              : quickModal === "evidence"
-                ? "Upload evidence"
-                : quickModal === "finding"
-                  ? "New finding / gap"
-                  : quickModal === "risk"
-                    ? "New risk"
-                    : "New POA&M item"
-        }
-        subtitle={
-          activeProgram
-            ? `Creating in ${activeProgram.program.code} · ${activeProgram.program.name}`
-            : undefined
-        }
-        footer={
-          <>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setQuickModal(null)}
-              className="rounded-lg"
-            >
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              form="quick-create-form"
-              disabled={qmBusy}
-              className="rounded-lg"
-            >
-              {qmBusy ? "Saving…" : "Create"}
-            </Button>
-          </>
-        }
-      >
-        <form id="quick-create-form" onSubmit={handleQuickCreateSubmit} className="space-y-3.5">
-          {(quickModal === "system" || quickModal === "requirement") && (
-            <div>
-              <Label className="mb-1.5 block text-xs font-medium text-muted-foreground">
-                Code (optional — auto-generated if blank)
-              </Label>
-              <Input
-                value={qmCode}
-                onChange={(e) => setQmCode(e.target.value)}
-                placeholder={quickModal === "system" ? "SUB-01" : "REQ-110"}
-                className="rounded-lg font-mono text-[13px] md:text-[13px]"
-              />
-            </div>
-          )}
-          <div>
-            <Label className="mb-1.5 block text-xs font-medium text-muted-foreground">
-              Title / Name
-            </Label>
-            <Input
-              required
-              value={qmTitle}
-              onChange={(e) => setQmTitle(e.target.value)}
-              placeholder="Enter descriptive title…"
-              className="rounded-lg text-[13px] md:text-[13px]"
-            />
-          </div>
-          {quickModal !== "system" && (
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <Label className="mb-1.5 block text-xs font-medium text-muted-foreground">
-                  Linked control(s)
-                </Label>
-                <Input
-                  list="qm-control-suggestions"
-                  value={qmControl}
-                  onChange={(e) => setQmControl(e.target.value)}
-                  placeholder={quickModal === "requirement" ? "AC-2, IA-2" : "AC-2"}
-                  className="rounded-lg font-mono text-[13px] md:text-[13px]"
-                />
-                <datalist id="qm-control-suggestions">
-                  {qmControlOpts.map((c) => (
-                    <option key={c} value={c} />
-                  ))}
-                </datalist>
-              </div>
-              {quickModal === "evidence" ? (
-                <div>
-                  <Label className="mb-1.5 block text-xs font-medium text-muted-foreground">
-                    Artifact kind
-                  </Label>
-                  <Select
-                    value={qmKind}
-                    onChange={setQmKind}
-                    options={toSelectOptions(EVIDENCE_KINDS)}
-                  />
-                </div>
-              ) : quickModal === "requirement" ? (
-                <div>
-                  <Label className="mb-1.5 block text-xs font-medium text-muted-foreground">
-                    Allocated to subsystem
-                  </Label>
-                  <Select
-                    value={qmAlloc}
-                    onChange={setQmAlloc}
-                    options={[
-                      { value: "System Enclave", label: "System Enclave" },
-                      ...qmSystemOpts.map((s) => ({ value: s, label: s })),
-                    ]}
-                  />
-                </div>
-              ) : (
-                <div>
-                  <Label className="mb-1.5 block text-xs font-medium text-muted-foreground">
-                    Severity
-                  </Label>
-                  <Select
-                    value={qmSeverity}
-                    onChange={setQmSeverity}
-                    options={toSelectOptions(FINDING_SEVERITIES)}
-                  />
-                </div>
-              )}
-            </div>
-          )}
-          {quickModal === "evidence" ? (
-            <div>
-              <Label className="mb-1.5 block text-xs font-medium text-muted-foreground">
-                Attach artifact file (optional)
-              </Label>
-              <FileDropzone file={qmFile} onFile={setQmFile} />
-            </div>
-          ) : (
-            <div>
-              <Label className="mb-1.5 block text-xs font-medium text-muted-foreground">
-                {quickModal === "system"
-                  ? "Kind (e.g. Subsystem, LRU, Enclave, Guard)"
-                  : quickModal === "poam"
-                    ? "Milestones / Remediation plan"
-                    : "Statement / Description"}
-              </Label>
-              <Textarea
-                rows={3}
-                value={qmDetail}
-                onChange={(e) => setQmDetail(e.target.value)}
-                placeholder="Optional details…"
-                className="rounded-lg text-[13px] md:text-[13px]"
-              />
-            </div>
-          )}
-        </form>
-      </Dialog>
     </div>
   );
 }

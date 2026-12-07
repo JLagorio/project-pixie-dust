@@ -80,10 +80,7 @@ async fn relational_seed_and_end_to_end_workflows() {
             code: Some("POD-01".into()),
             name: "Targeting Processor".into(),
             kind: Some("Avionics".into()),
-            baseline_name: None,
-            owner: None,
-            status: None,
-            description: None,
+            ..Default::default()
         }),
     )
     .await
@@ -226,9 +223,8 @@ async fn relational_seed_and_end_to_end_workflows() {
             severity: Some("High".into()),
             control_code: Some("SI-2".into()),
             asset: Some("LRU-001".into()),
-            owner: None,
-            due_date: None,
             description: Some("Debug UART active on test build.".into()),
+            ..Default::default()
         }),
     )
     .await
@@ -671,13 +667,9 @@ async fn records_detail_bundle_and_search_routes_work() {
         actor_hdrs("Ingrid Solberg"),
         Path("SYS-WSX90-01".into()),
         Json(crate::models::UpdateSystemReq {
-            code: None,
-            name: None,
-            kind: None,
-            baseline_name: None,
             owner: Some("Priya Raghavan".into()),
-            status: None,
             description: Some("Updated mission computing boundary notes".into()),
+            ..Default::default()
         }),
     )
     .await
@@ -1477,7 +1469,66 @@ async fn router_regressions_and_contracts() {
         assert_eq!(rcm_cnt, 2, "wizard must write requirement_control_mappings");
     }
 
-    // 8. POST /api/reset preserves all seed layers, canonical families, casing, and zero dangling component pointers
+    // 8. Program metadata PATCH + GET /api/records/program/PRG-1090 with comments, tasks & adoptions
+    let (code, _hdr, body) = send_router(
+        &mut app,
+        "PATCH",
+        "/api/programs/PRG-1090",
+        Some(r#"{"business_line":"Air Dominance","sponsor":"Gen. Vance","start_date":"2026-01-15","target_date":"2027-06-30"}"#),
+    )
+    .await;
+    assert_eq!(code, 200, "program patch metadata failed: {body}");
+    let pv: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(pv["business_line"].as_str(), Some("Air Dominance"));
+    assert_eq!(pv["sponsor"].as_str(), Some("Gen. Vance"));
+    assert_eq!(pv["start_date"].as_str(), Some("2026-01-15"));
+    assert_eq!(pv["target_date"].as_str(), Some("2027-06-30"));
+
+    let (code, _hdr, body) = send_router(
+        &mut app,
+        "POST",
+        "/api/comments",
+        Some(r#"{"entity_type":"program","entity_id":"WS-X90","program_id":"PRG-1090","visibility":"Internal","body":"Program ATO checkpoint verified."}"#),
+    )
+    .await;
+    assert_eq!(code, 201, "program comment create failed: {body}");
+
+    let (code, _hdr, body) = send_router(
+        &mut app,
+        "POST",
+        "/api/tasks",
+        Some(r#"{"program_id":"PRG-1090","title":"Schedule AO gate briefing","kind":"Task","priority":"High","source_type":"program","source_id":"WS-X90"}"#),
+    )
+    .await;
+    assert_eq!(code, 201, "program task create failed: {body}");
+
+    let (code, _hdr, body) = send_router(&mut app, "GET", "/api/records/program/PRG-1090", None).await;
+    assert_eq!(code, 200, "get program record detail failed: {body}");
+    let rb: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(rb["kind"].as_str(), Some("program"));
+    assert_eq!(rb["program_code"].as_str(), Some("WS-X90"));
+    assert!(
+        rb["comments"]
+            .as_array()
+            .is_some_and(|arr| arr.iter().any(|c| c["body"].as_str() == Some("Program ATO checkpoint verified."))),
+        "program bundle should return program comment"
+    );
+    assert!(
+        rb["tasks"]
+            .as_array()
+            .is_some_and(|arr| arr.iter().any(|t| t["title"].as_str() == Some("Schedule AO gate briefing"))),
+        "program bundle should return program tasks"
+    );
+    assert!(
+        rb["systems"].as_array().is_some_and(|arr| !arr.is_empty()),
+        "program bundle should return systems"
+    );
+    assert!(
+        rb["program_extras"]["adoptions"].is_array(),
+        "program bundle should include program_extras.adoptions"
+    );
+
+    // 9. POST /api/reset preserves all seed layers, canonical families, casing, and zero dangling component pointers
     let (code, _hdr, body) = send_router(&mut app, "POST", "/api/reset", None).await;
     assert_eq!(code, 204, "reset failed: {body}");
     {
@@ -1519,7 +1570,28 @@ fn migration_v6_upgrades_existing_database_cleanly() {
 
     let conn = crate::db::init_db(&tmp_db).expect("init_db on existing db copy");
     let ver: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
-    assert_eq!(ver, 6);
+    assert_eq!(ver, 8);
+
+    let sw_cnt: i64 = conn
+        .query_row("SELECT COUNT(*) FROM lru_software_artifacts", [], |r| r.get(0))
+        .unwrap();
+    let sw_1090: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM lru_software_artifacts WHERE program_id = 'PRG-1090'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    let pkg_cnt: i64 = conn
+        .query_row("SELECT COUNT(*) FROM sbom_packages", [], |r| r.get(0))
+        .unwrap();
+    let asys_cnt: i64 = conn
+        .query_row("SELECT COUNT(*) FROM assessment_systems", [], |r| r.get(0))
+        .unwrap();
+    assert!(sw_cnt >= 35, "v8 migration must seed full portfolio software artifacts");
+    assert!(sw_1090 >= 20, "v8 migration must cover all PRG-1090 LRUs, got {sw_1090}");
+    assert!(pkg_cnt >= 30, "v8 migration must seed sbom_packages");
+    assert!(asys_cnt > 0, "v8 migration must seed assessment_systems");
 
     let legacy_tables: i64 = conn
         .query_row(
@@ -1551,4 +1623,82 @@ fn migration_v6_upgrades_existing_database_cleanly() {
 
     drop(conn);
     let _ = std::fs::remove_file(&tmp_db);
+}
+
+#[tokio::test]
+async fn decomposition_sbom_and_multisystem_assessment_workflows() {
+    let st = make_test_state();
+    let mut app = crate::routes::api_router(st.clone());
+
+    // 1. GET /api/programs/PRG-1090/system-hub exposes multi-system rollups & Tier-4 software
+    let (code, _hdr, body) = send_router(&mut app, "GET", "/api/programs/PRG-1090/system-hub", None).await;
+    assert_eq!(code, 200, "system-hub failed: {body}");
+    let hub: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert!(
+        hub["system_rollups"].as_array().map(|a| a.len()).unwrap_or(0) >= 2,
+        "expected >= 2 top-level system rollups in PRG-1090"
+    );
+    assert!(
+        hub["software_artifacts"].as_array().map(|a| a.len()).unwrap_or(0) >= 20,
+        "expected >= 20 software artifacts covering all WS-X90 LRUs"
+    );
+
+    // 2. Generate SBOM & download CycloneDX 1.5 BOM JSON
+    let (code, _hdr, body) = send_router(&mut app, "POST", "/api/software/sw-01/generate-sbom", Some("{}")).await;
+    assert_eq!(code, 200, "generate-sbom failed: {body}");
+
+    let (code, _hdr, body) = send_router(&mut app, "GET", "/api/software/sw-01/sbom.cdx.json", None).await;
+    assert_eq!(code, 200, "sbom.cdx.json failed: {body}");
+    let bom: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(bom["bomFormat"].as_str(), Some("CycloneDX"));
+    assert_eq!(bom["specVersion"].as_str(), Some("1.5"));
+
+    // 3. Add vulnerable SBOM package and promote CVE -> Vulnerability / SBOM finding
+    let (code, _hdr, body) = send_router(
+        &mut app,
+        "POST",
+        "/api/software/sw-01/packages",
+        Some(r#"{"package_name":"libcurl","version":"8.4.0","cve_id":"CVE-2023-38545","cve_severity":"Critical","cvss_score":"9.8"}"#),
+    )
+    .await;
+    assert_eq!(code, 201, "add sbom package failed: {body}");
+    let sw_val: serde_json::Value = serde_json::from_str(&body).unwrap();
+    let pkg_id = sw_val["packages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["cve_id"].as_str() == Some("CVE-2023-38545"))
+        .and_then(|p| p["id"].as_str())
+        .expect("newly inserted CVE package")
+        .to_string();
+
+    let (code, _hdr, body) = send_router(
+        &mut app,
+        "POST",
+        &format!("/api/sbom-packages/{pkg_id}/promote-finding"),
+        Some("{}"),
+    )
+    .await;
+    assert_eq!(code, 201, "promote-finding failed: {body}");
+    let fnd_val: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(fnd_val["kind"].as_str(), Some("Vulnerability / SBOM"));
+
+    // 4. Create multi-system assessment covering both WS-X90 Flight & Ground Systems
+    let (code, _hdr, body) = send_router(
+        &mut app,
+        "POST",
+        "/api/programs/PRG-1090/assessments",
+        Some(r#"{"title":"Multi-System Joint Verification","kind":"SCA Assessment","system_ids":["SYS-WSX90-AV","SYS-WSX90-GSE"]}"#),
+    )
+    .await;
+    assert_eq!(code, 201, "create multi-system assessment failed: {body}");
+    let asmt_val: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(
+        asmt_val["target_systems"].as_array().map(|a| a.len()),
+        Some(2)
+    );
+
+    // 5. Regression check for /api/records/program/PRG-1090
+    let (code, _hdr, body) = send_router(&mut app, "GET", "/api/records/program/PRG-1090", None).await;
+    assert_eq!(code, 200, "GET /api/records/program/PRG-1090 failed: {body}");
 }

@@ -159,11 +159,15 @@ async fn update_program(
     let status = req.status.unwrap_or(existing.status);
     let description = req.description.unwrap_or(existing.description);
     let archived = if req.archived.unwrap_or(existing.archived) { 1i64 } else { 0i64 };
+    let business_line = req.business_line.unwrap_or(existing.business_line);
+    let sponsor = req.sponsor.unwrap_or(existing.sponsor);
+    let start_date = req.start_date.unwrap_or(existing.start_date);
+    let target_date = req.target_date.unwrap_or(existing.target_date);
 
     let tx = db.transaction()?;
     tx.execute(
-        "UPDATE programs SET code=?1, name=?2, host=?3, acq_phase=?4, rmf_step=?5, confidentiality=?6, integrity=?7, availability=?8, owner=?9, status=?10, description=?11, archived=?12, updated_at=?13 WHERE id=?14",
-        params![code, name, host, acq_phase, rmf_step, confidentiality, integrity, availability, owner, status, description, archived, ts, existing.id],
+        "UPDATE programs SET code=?1, name=?2, host=?3, acq_phase=?4, rmf_step=?5, confidentiality=?6, integrity=?7, availability=?8, owner=?9, status=?10, description=?11, archived=?12, business_line=?13, sponsor=?14, start_date=?15, target_date=?16, updated_at=?17 WHERE id=?18",
+        params![code, name, host, acq_phase, rmf_step, confidentiality, integrity, availability, owner, status, description, archived, business_line, sponsor, start_date, target_date, ts, existing.id],
     )?;
     record_audit(
         &tx,
@@ -223,8 +227,8 @@ async fn list_systems(
 ) -> AppResult<Json<Vec<SystemRecord>>> {
     let db = state.db();
     let mut stmt = db.prepare(
-        "SELECT id, program_id, code, name, kind, baseline_name, owner, status, description, created_at, boundary_status
-         FROM systems WHERE program_id = ?1 ORDER BY created_at ASC",
+        "SELECT id, program_id, code, name, kind, baseline_name, owner, status, description, created_at, boundary_status, parent_system_id, product_id, assessment_status
+         FROM systems WHERE program_id = ?1 ORDER BY CASE WHEN parent_system_id='' THEN 0 ELSE 1 END, created_at ASC",
     )?;
     let rows = stmt
         .query_map([&id], map_system)?
@@ -254,19 +258,97 @@ pub(crate) async fn create_system(
         .unwrap_or_else(|| actor.clone());
     let status = req.status.unwrap_or_else(|| "Active".into());
     let desc = req.description.unwrap_or_default();
+    let parent_system_id = req.parent_system_id.unwrap_or_default().trim().to_string();
+    let product_id = req.product_id.unwrap_or_default().trim().to_string();
+    let boundary_status = req
+        .boundary_status
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| "In Boundary".into());
+    let assessment_status = req
+        .assessment_status
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| "In Assessment".into());
+    let seed_from_product = req.seed_from_product.unwrap_or(false);
     let ts = now_iso();
 
     let mut db = state.db();
     let tx = db.transaction()?;
     let code = match req.code.filter(|s| !s.trim().is_empty()) {
-        Some(c) => c,
+        Some(c) => c.trim().to_uppercase(),
         None => next_code_seq(&tx, "systems", Some(&program_id), "SYS", 1)?,
     };
     tx.execute(
-        "INSERT INTO systems (id, program_id, code, name, kind, baseline_name, owner, status, description, created_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
-        params![sys_id, program_id, code, name, kind, baseline, owner, status, desc, ts],
+        "INSERT INTO systems (id, program_id, code, name, kind, baseline_name, owner, status, description, created_at, boundary_status, parent_system_id, product_id, assessment_status)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+        params![
+            sys_id,
+            program_id,
+            code,
+            name,
+            kind,
+            baseline,
+            owner,
+            status,
+            desc,
+            ts,
+            boundary_status,
+            parent_system_id,
+            product_id,
+            assessment_status
+        ],
     )?;
+
+    if seed_from_product && !product_id.is_empty() && parent_system_id.is_empty() {
+        let elements: Vec<(String, String, String, String)> = {
+            let mut est = tx.prepare(
+                "SELECT code, name, kind, description FROM product_elements WHERE product_id = ?1 ORDER BY rowid ASC",
+            )?;
+            est.query_map([&product_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
+                .collect::<rusqlite::Result<Vec<_>>>()?
+        };
+        let default_sub_id = state.next_id("SUB");
+        let sub_code = next_code_seq(&tx, "systems", Some(&program_id), "SUB", 1)?;
+        tx.execute(
+            "INSERT INTO systems (id, program_id, code, name, kind, baseline_name, owner, status, description, created_at, boundary_status, parent_system_id, product_id, assessment_status)
+             VALUES (?1, ?2, ?3, ?4, 'Subsystem', ?5, ?6, 'Active', ?7, ?8, 'In Boundary', ?9, '', 'In Assessment')",
+            params![
+                default_sub_id,
+                program_id,
+                sub_code,
+                format!("{code} Core Subsystem"),
+                baseline,
+                owner,
+                format!("Auto-decomposed from product {product_id}"),
+                ts,
+                sys_id
+            ],
+        )?;
+        for (idx, (el_code, el_name, el_kind, el_desc)) in elements.into_iter().enumerate() {
+            if el_kind.to_lowercase().contains("subsystem") {
+                let child_sub_id = state.next_id("SUB");
+                tx.execute(
+                    "INSERT INTO systems (id, program_id, code, name, kind, baseline_name, owner, status, description, created_at, boundary_status, parent_system_id, product_id, assessment_status)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'Active', ?8, ?9, 'In Boundary', ?10, '', 'In Assessment')",
+                    params![child_sub_id, program_id, format!("{code}-{el_code}"), el_name, el_kind, baseline, owner, el_desc, ts, sys_id],
+                )?;
+            } else {
+                let ast_id = state.next_id("ast");
+                let lru_code = format!("{el_code}-{:02}", idx + 1);
+                tx.execute(
+                    "INSERT INTO inventory_assets (id, program_id, code, name, asset_type, vendor, version, enclave, sbom_status, owner, status, updated_at, system_id, sha256)
+                     VALUES (?1, ?2, ?3, ?4, ?5, 'Equinox Defense', '1.0.0', ?6, 'Verified', ?7, 'Active', ?8, ?9, '')",
+                    params![ast_id, program_id, lru_code, el_name, el_kind, code, owner, ts, default_sub_id],
+                )?;
+                let sw_id = state.next_id("sw");
+                tx.execute(
+                    "INSERT INTO lru_software_artifacts (id, program_id, system_id, asset_id, code, name, artifact_kind, version, target_version, component_id, sha256, sbom_format, sbom_status, sbom_generated_at, supplier, updated_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'Firmware', '1.0.0', '', '', '', 'CycloneDX 1.5', 'Verified', ?7, 'Equinox Defense', ?7)",
+                    params![sw_id, program_id, default_sub_id, ast_id, format!("SW-{el_code}"), format!("{el_name} Firmware"), ts],
+                )?;
+            }
+        }
+    }
+
     record_audit(
         &tx,
         &actor,
@@ -279,7 +361,7 @@ pub(crate) async fn create_system(
     tx.commit()?;
 
     let created = db.query_row(
-        "SELECT id, program_id, code, name, kind, baseline_name, owner, status, description, created_at, boundary_status FROM systems WHERE id = ?1",
+        "SELECT id, program_id, code, name, kind, baseline_name, owner, status, description, created_at, boundary_status, parent_system_id, product_id, assessment_status FROM systems WHERE id = ?1",
         [&sys_id],
         map_system,
     )?;
@@ -295,7 +377,7 @@ pub(crate) async fn update_system(
     let actor = actor_from_headers(&headers);
     let mut db = state.db();
     let mut cur = db.query_row(
-        "SELECT id, program_id, code, name, kind, baseline_name, owner, status, description, created_at, boundary_status FROM systems WHERE id = ?1 OR UPPER(code) = UPPER(?1) LIMIT 1",
+        "SELECT id, program_id, code, name, kind, baseline_name, owner, status, description, created_at, boundary_status, parent_system_id, product_id, assessment_status FROM systems WHERE id = ?1 OR UPPER(code) = UPPER(?1) LIMIT 1",
         [&id],
         map_system,
     )?;
@@ -320,10 +402,22 @@ pub(crate) async fn update_system(
     if let Some(v) = req.description {
         cur.description = v;
     }
+    if let Some(v) = req.parent_system_id {
+        cur.parent_system_id = v;
+    }
+    if let Some(v) = req.product_id {
+        cur.product_id = v;
+    }
+    if let Some(v) = req.boundary_status {
+        cur.boundary_status = v;
+    }
+    if let Some(v) = req.assessment_status {
+        cur.assessment_status = v;
+    }
 
     let tx = db.transaction()?;
     tx.execute(
-        "UPDATE systems SET code=?1, name=?2, kind=?3, baseline_name=?4, owner=?5, status=?6, description=?7 WHERE id=?8",
+        "UPDATE systems SET code=?1, name=?2, kind=?3, baseline_name=?4, owner=?5, status=?6, description=?7, parent_system_id=?8, product_id=?9, boundary_status=?10, assessment_status=?11 WHERE id=?12",
         params![
             cur.code,
             cur.name,
@@ -332,6 +426,10 @@ pub(crate) async fn update_system(
             cur.owner,
             cur.status,
             cur.description,
+            cur.parent_system_id,
+            cur.product_id,
+            cur.boundary_status,
+            cur.assessment_status,
             cur.id
         ],
     )?;
@@ -356,7 +454,7 @@ async fn delete_system(
     let actor = actor_from_headers(&headers);
     let mut db = state.db();
     let sys = db.query_row(
-        "SELECT id, program_id, code, name, kind, baseline_name, owner, status, description, created_at, boundary_status FROM systems WHERE id = ?1",
+        "SELECT id, program_id, code, name, kind, baseline_name, owner, status, description, created_at, boundary_status, parent_system_id, product_id, assessment_status FROM systems WHERE id = ?1",
         [&id],
         map_system,
     )?;

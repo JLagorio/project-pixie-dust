@@ -303,7 +303,7 @@ export function SspPage({ embedded = false }: { embedded?: boolean }) {
           {/* 13-Section Outline Sidebar */}
           <div className="lg:col-span-4 space-y-4">
             <Card className="overflow-hidden py-0">
-              <div className="border-b border-border bg-muted/50 px-4 py-2.5 text-xs font-semibold text-foreground">
+              <div className="border-b border-border bg-[#fafafb] px-4 py-2.5 text-xs font-semibold text-foreground">
                 SP 800-18 Outline ({sections.length})
               </div>
               <div className="max-h-[430px] divide-y divide-border overflow-y-auto">
@@ -318,7 +318,7 @@ export function SspPage({ embedded = false }: { embedded?: boolean }) {
                       type="button"
                       onClick={() => selectSection(s)}
                       className={`flex w-full items-center justify-between gap-2 px-4 py-2.5 text-left text-xs transition-colors cursor-pointer ${
-                        active ? "bg-info-soft/70 font-semibold text-primary" : "hover:bg-muted/40"
+                        active ? "bg-info-soft/70 font-semibold text-primary" : "hover:bg-[#f7f7f9]"
                       }`}
                     >
                       <span className="truncate">{s.title}</span>
@@ -348,7 +348,7 @@ export function SspPage({ embedded = false }: { embedded?: boolean }) {
               </CardHeader>
               <CardContent className="space-y-2 px-4">
                 {revisions.length === 0 ? (
-                  <div className="rounded-lg border border-dashed border-border bg-muted/40 p-3 text-center text-xs text-muted-foreground">
+                  <div className="rounded-lg border border-dashed border-border bg-card p-3 text-center text-xs text-muted-foreground">
                     No revisions captured yet.
                   </div>
                 ) : (
@@ -357,7 +357,7 @@ export function SspPage({ embedded = false }: { embedded?: boolean }) {
                     return (
                       <div
                         key={r.id}
-                        className="rounded-lg border border-border bg-muted/40 p-2.5 text-xs space-y-1"
+                        className="rounded-lg border border-border bg-card p-2.5 text-xs space-y-1"
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-semibold text-foreground">{r.title}</span>
@@ -456,7 +456,7 @@ export function SspPage({ embedded = false }: { embedded?: boolean }) {
                   </div>
 
                   {mode === "Viewing" ? (
-                    <div className="whitespace-pre-wrap rounded-lg border border-border bg-muted/40 p-4 text-sm text-foreground">
+                    <div className="whitespace-pre-wrap rounded-lg border border-border bg-card p-4 text-sm text-foreground">
                       {activeSec.content}
                     </div>
                   ) : (
@@ -495,7 +495,7 @@ export function SspPage({ embedded = false }: { embedded?: boolean }) {
                   )}
 
                   {activeSec.section_key === "s3" && live && (
-                    <div className="rounded-lg border border-border bg-muted/40 p-4 text-xs space-y-2">
+                    <div className="rounded-lg border border-border bg-card p-4 text-xs space-y-2">
                       <div className="font-semibold text-foreground">
                         Live Bound Key RMF Roles ({live.roles.length})
                       </div>
@@ -514,7 +514,7 @@ export function SspPage({ embedded = false }: { embedded?: boolean }) {
                   )}
 
                   {activeSec.section_key === "s5" && live && (
-                    <div className="rounded-lg border border-border bg-muted/40 p-4 text-xs space-y-2">
+                    <div className="rounded-lg border border-border bg-card p-4 text-xs space-y-2">
                       <div className="flex items-center justify-between">
                         <span className="font-semibold text-foreground">
                           Live Boundary Architecture ({live.systems.length} Subsystems)
@@ -542,7 +542,7 @@ export function SspPage({ embedded = false }: { embedded?: boolean }) {
                   )}
 
                   {activeSec.section_key === "s7" && live && (
-                    <div className="rounded-lg border border-border bg-muted/40 p-4 text-xs space-y-2">
+                    <div className="rounded-lg border border-border bg-card p-4 text-xs space-y-2">
                       <div className="font-semibold text-foreground">
                         Live Bound Interconnections ({live.interconnections.length}) &amp; PPSM
                         Ports ({live.ppsm.length})
@@ -571,7 +571,7 @@ export function SspPage({ embedded = false }: { embedded?: boolean }) {
                   )}
 
                   {activeSec.section_key === "s9" && live && (
-                    <div className="rounded-lg border border-border bg-muted/40 p-4 text-xs space-y-2">
+                    <div className="rounded-lg border border-border bg-card p-4 text-xs space-y-2">
                       <div className="font-semibold text-foreground">
                         Live ConMon Automation Schedule ({live.conmon.length})
                       </div>
@@ -594,7 +594,7 @@ export function SspPage({ embedded = false }: { embedded?: boolean }) {
                   )}
 
                   {activeSec.section_key === "s10" && live && (
-                    <div className="rounded-lg border border-border bg-muted/40 p-4 text-xs space-y-1.5">
+                    <div className="rounded-lg border border-border bg-card p-4 text-xs space-y-1.5">
                       <div className="font-semibold text-foreground">
                         Bound Governance Policies ({live.policies.length})
                       </div>
@@ -636,7 +636,7 @@ export function SspPage({ embedded = false }: { embedded?: boolean }) {
                           return (
                             <div
                               key={c.id}
-                              className="rounded-lg border border-border bg-muted/40 p-3 text-xs space-y-1.5"
+                              className="rounded-lg border border-border bg-card p-3 text-xs space-y-1.5"
                             >
                               <div className="flex flex-wrap items-center justify-between gap-2">
                                 <button
@@ -861,7 +861,7 @@ export function SspPage({ embedded = false }: { embedded?: boolean }) {
                         key={c.id}
                         className={`flex items-start justify-between gap-2 rounded-lg border p-2.5 text-xs ${
                           c.resolved
-                            ? "border-border bg-muted/40 opacity-65"
+                            ? "border-border bg-card opacity-65"
                             : "border-border bg-card"
                         }`}
                       >
@@ -1044,7 +1044,7 @@ export function SspPage({ embedded = false }: { embedded?: boolean }) {
               return (
                 <div
                   key={sec.id}
-                  className="rounded border border-border bg-muted/40 p-2 space-y-1"
+                  className="rounded border border-border bg-card p-2 space-y-1"
                 >
                   <div className="flex items-center justify-between font-semibold">
                     <span>{sec.title}</span>

@@ -10,8 +10,8 @@ import {
   EditableText,
 } from "@/components/primitives/Editable";
 import { AsideLayout, DetailsCard, RecordPageHeader } from "@/components/primitives/RecordLayout";
+import { RowActionsMenu } from "@/components/primitives/RowActionsMenu";
 import { StatusBadge } from "@/components/primitives/StatusBadge";
-import { Button } from "@/components/ui/button";
 import { useApp } from "@/context/AppContext";
 import { RecordLoadShell, useRecordBundle } from "@/hooks/useRecordBundle";
 import { DOC_STATUSES } from "@/lib/vocabulary";
@@ -59,19 +59,20 @@ export function PlanShowPage({ id }: { id: string }) {
         currentTrailLabel={plan.code}
         controlCode={plan.code}
         title={plan.title}
-        subtitle={`${plan.plan_type} · ${plan.version}`}
         badges={<StatusBadge label={plan.status} />}
         actions={
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="border-danger-border bg-card text-danger hover:bg-danger-soft"
-            onClick={() => setDeleteOpen(true)}
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-            Delete plan
-          </Button>
+          <RowActionsMenu
+            triggerVariant="header"
+            ariaLabel="Plan actions"
+            items={[
+              {
+                label: "Delete plan",
+                icon: <Trash2 className="h-3.5 w-3.5" />,
+                danger: true,
+                onClick: () => setDeleteOpen(true),
+              },
+            ]}
+          />
         }
         facts={[
           { label: "Type", value: plan.plan_type },
@@ -90,7 +91,7 @@ export function PlanShowPage({ id }: { id: string }) {
         main={
           <>
             {tab === "overview" && (
-              <SectionCard title="Plan title & content" hint="Click to edit · Auto-saves">
+              <SectionCard title="Plan title & content">
                 <EditableText
                   value={plan.title}
                   ariaLabel="Plan title"
@@ -240,19 +241,20 @@ export function PolicyShowPage({ id }: { id: string }) {
         currentTrailLabel={policy.code}
         controlCode={policy.code}
         title={policy.title}
-        subtitle={`${policy.category} · Owner ${policy.owner}`}
         badges={<StatusBadge label={policy.status} />}
         actions={
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="border-danger-border bg-card text-danger hover:bg-danger-soft"
-            onClick={() => setDeleteOpen(true)}
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-            Delete policy
-          </Button>
+          <RowActionsMenu
+            triggerVariant="header"
+            ariaLabel="Policy actions"
+            items={[
+              {
+                label: "Delete policy",
+                icon: <Trash2 className="h-3.5 w-3.5" />,
+                danger: true,
+                onClick: () => setDeleteOpen(true),
+              },
+            ]}
+          />
         }
         facts={[
           { label: "Category", value: policy.category },
@@ -271,7 +273,7 @@ export function PolicyShowPage({ id }: { id: string }) {
         main={
           <>
             {tab === "overview" && (
-              <SectionCard title="Policy title & summary" hint="Click to edit · Auto-saves">
+              <SectionCard title="Policy title & summary">
                 <EditableText
                   value={policy.title}
                   ariaLabel="Policy title"

@@ -139,22 +139,22 @@ export function Select({
   const btnClasses =
     variant === "filter"
       ? cn(
-          "inline-flex max-w-full h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[12.5px] font-medium transition-colors cursor-pointer whitespace-nowrap",
+          "inline-flex max-w-full h-8 items-center gap-1.5 rounded-full border px-3 text-[13px] font-medium transition-colors cursor-pointer whitespace-nowrap",
           isFilterActive
             ? "border-info-border bg-primary-soft text-primary hover:bg-primary-soft/80 pr-7"
-            : "border-input bg-background text-foreground hover:bg-accent",
+            : "border-border bg-background text-[#474e5c] hover:border-info-border hover:bg-primary-soft/35 hover:text-primary",
         )
       : variant === "compact"
         ? cn(
-            isFullWidth ? "flex w-full" : "inline-flex",
-            "max-w-full h-8 items-center justify-between gap-2 rounded-lg border border-input bg-background px-2.5 text-xs font-medium text-foreground hover:bg-accent cursor-pointer whitespace-nowrap",
+            isFullWidth ? "flex w-full rounded-xl" : "inline-flex rounded-full",
+            "max-w-full h-8 items-center justify-between gap-2 border border-border bg-background px-3 text-xs font-medium text-foreground hover:border-info-border/80 hover:bg-accent cursor-pointer whitespace-nowrap",
           )
         : variant === "inline"
           ? cn(
               isFullWidth ? "flex w-full" : "inline-flex",
-              "max-w-full min-h-[28px] items-center justify-between gap-1.5 rounded-md border border-transparent bg-transparent px-1.5 py-0.5 text-[13px] font-medium text-foreground transition-colors hover:border-border hover:bg-muted focus:border-ring focus:bg-background focus:outline-none cursor-pointer",
+              "max-w-full min-h-[28px] items-center justify-between gap-1.5 rounded-md border border-transparent bg-transparent px-1.5 py-0.5 text-[13px] font-medium text-foreground transition-colors hover:border-border hover:bg-accent focus:border-ring focus:bg-background focus:outline-none cursor-pointer",
             )
-          : "flex h-9 w-full max-w-full items-center justify-between gap-2 rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground hover:bg-accent/50 focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring/20 cursor-pointer";
+          : "flex h-9 w-full max-w-full items-center justify-between gap-2 rounded-xl border border-input bg-background px-3 py-2 text-sm text-foreground hover:border-info-border/80 hover:bg-accent/50 focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring/20 cursor-pointer";
 
   return (
     <div
@@ -236,7 +236,7 @@ export function Select({
             className="fixed z-[80] max-w-[340px] rounded-xl border border-border bg-popover p-1.5 text-popover-foreground shadow-md"
           >
             {showSearch && (
-              <div className="mb-1.5 flex items-center gap-1.5 rounded-lg border border-input bg-muted/40 px-2.5 py-1.5">
+              <div className="mb-1.5 flex items-center gap-1.5 rounded-md border border-input bg-background px-2.5 py-1.5">
                 <Search className="h-3.5 w-3.5 text-muted-foreground" />
                 <input
                   ref={searchRef}

@@ -86,7 +86,7 @@ function InteractiveDiagramCanvas({ specJson }: { specJson: string }) {
 
   return (
     <div className="overflow-hidden rounded-lg border border-border bg-card">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/40 px-3.5 py-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-[#fafafb] px-3.5 py-2">
         <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
           <GitFork className="h-3.5 w-3.5 text-muted-foreground" />
           <span>{spec.diagram_type || "Architecture & Boundary Diagram"}</span>
@@ -297,7 +297,7 @@ function InteractiveDiagramCanvas({ specJson }: { specJson: string }) {
         </svg>
       </div>
 
-      <div className="border-t border-border bg-muted/40 px-3.5 py-2 text-[11.5px] text-muted-foreground">
+      <div className="border-t border-border bg-[#fafafb] px-3.5 py-2 text-[11.5px] text-muted-foreground">
         {selectedNode ? (
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -384,7 +384,7 @@ function MarkdownDocBody({ markdown }: { markdown: string }) {
       blocks.push(
         <pre
           key={`pre-${i}`}
-          className="overflow-x-auto rounded-lg border border-border bg-muted/50 p-3 font-mono text-[11.5px] leading-relaxed text-foreground"
+          className="overflow-x-auto rounded-lg border border-border bg-[#fafafb] p-3 font-mono text-[11.5px] leading-relaxed text-foreground"
         >
           {codeLines.join("\n")}
         </pre>,
@@ -629,7 +629,7 @@ export function ArtifactDocumentViewer({
       )}
 
       {!hasMarkdown && !hasDiagram && fileId && (
-        <div className="space-y-2 rounded-lg border border-border bg-muted/40 p-4">
+        <div className="space-y-2 rounded-lg border border-border bg-card p-4">
           <div className="flex items-center gap-2 text-xs font-medium text-foreground">
             <FileText className="h-4 w-4 text-muted-foreground" />
             <span>Attached Artifact: {fileName || title}</span>

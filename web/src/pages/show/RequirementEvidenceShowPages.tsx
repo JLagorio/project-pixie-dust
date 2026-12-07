@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { CheckCircle2, Download, Plus, Search, Trash2 } from "lucide-react";
+import { CheckCircle2, Download, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
 import { api } from "@/api/client";
 import {
   ArtifactDocumentViewer,
@@ -20,6 +20,7 @@ import {
   RecordPageHeader,
   TraceBand,
 } from "@/components/primitives/RecordLayout";
+import { RowActionsMenu } from "@/components/primitives/RowActionsMenu";
 import { StatusBadge } from "@/components/primitives/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -137,7 +138,6 @@ export function RequirementShowPage({ id }: { id: string }) {
         currentTrailLabel={req.code}
         controlCode={req.code}
         title={req.title}
-        subtitle={`Allocated to ${req.allocated_to}`}
         badges={<StatusBadge label={req.status} />}
         actions={
           <div className="flex flex-wrap items-center gap-2">
@@ -145,30 +145,28 @@ export function RequirementShowPage({ id }: { id: string }) {
               <Search className="h-3.5 w-3.5" />
               Pull Evidence
             </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                const firstCtl = req.control_codes[0] || "SI-2";
-                setSelectedObjIds(new Set());
-                void loadObjectivesFor(firstCtl);
-                setObjMapOpen(true);
-              }}
-            >
-              <Plus className="h-3.5 w-3.5 text-primary" />
-              Map 800-53A objectives
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="border-danger-border bg-danger-soft text-danger hover:bg-danger-soft/80"
-              onClick={() => setDeleteOpen(true)}
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              Delete
-            </Button>
+            <RowActionsMenu
+              triggerVariant="header"
+              ariaLabel="More requirement actions"
+              items={[
+                {
+                  label: "Map 800-53A objectives",
+                  icon: <Plus className="h-3.5 w-3.5" />,
+                  onClick: () => {
+                    const firstCtl = req.control_codes[0] || "SI-2";
+                    setSelectedObjIds(new Set());
+                    void loadObjectivesFor(firstCtl);
+                    setObjMapOpen(true);
+                  },
+                },
+                {
+                  label: "Delete requirement",
+                  icon: <Trash2 className="h-3.5 w-3.5" />,
+                  danger: true,
+                  onClick: () => setDeleteOpen(true),
+                },
+              ]}
+            />
           </div>
         }
         facts={[
@@ -195,7 +193,7 @@ export function RequirementShowPage({ id }: { id: string }) {
           <>
             {tab === "spec" && (
               <>
-                <SectionCard title="Requirement specification" hint="Click to edit · Auto-saves">
+                <SectionCard title="Requirement specification">
                   <div>
                     <div className="mb-1 text-xs font-medium text-muted-foreground">Title</div>
                     <EditableText
@@ -258,7 +256,7 @@ export function RequirementShowPage({ id }: { id: string }) {
                     </div>
                   </div>
                   {req.control_codes.length === 0 ? (
-                    <div className="rounded-lg border border-dashed border-border bg-muted/40 px-3 py-3 text-xs text-muted-foreground">
+                    <div className="rounded-lg border border-dashed border-border bg-card px-3 py-3 text-xs text-muted-foreground">
                       No controls linked yet. Click “Link controls” to allocate NIST controls to{" "}
                       {req.code}.
                     </div>
@@ -507,7 +505,7 @@ export function RequirementShowPage({ id }: { id: string }) {
                 return (
                   <label
                     key={c.id}
-                    className="flex items-center gap-2.5 px-3 py-2 hover:bg-muted/50 cursor-pointer"
+                    className="flex items-center gap-2.5 px-3 py-2 hover:bg-[#f7f7f9] cursor-pointer"
                   >
                     <Checkbox
                       checked={checked}
@@ -647,7 +645,6 @@ export function EvidenceShowPage({ id }: { id: string }) {
         currentTrailLabel={ev.code}
         controlCode={ev.code}
         title={ev.title}
-        subtitle={`${ev.kind} · Owner ${ev.owner}`}
         badges={
           <>
             <StatusBadge label={ev.status} />
@@ -656,34 +653,41 @@ export function EvidenceShowPage({ id }: { id: string }) {
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            {ev.file_id && (
-              <Button asChild variant="outline" size="sm">
-                <a href={api.fileUrl(ev.file_id, true)} download={ev.file_name || undefined}>
-                  <Download className="h-3.5 w-3.5" />
-                  Download artifact
-                </a>
-              </Button>
-            )}
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={busy}
-              className="border-danger-border bg-danger-soft text-danger hover:bg-danger-soft/80"
-              onClick={() => handleReview("Needs revision")}
-            >
-              Needs revision
-            </Button>
             <Button
               type="button"
               size="sm"
               disabled={busy}
-              className="bg-success text-success-foreground hover:bg-success/90"
               onClick={() => handleReview("Accepted")}
             >
               <CheckCircle2 className="h-3.5 w-3.5" />
               Approve evidence
             </Button>
+            <RowActionsMenu
+              triggerVariant="header"
+              ariaLabel="More evidence actions"
+              items={[
+                {
+                  label: "Needs revision",
+                  icon: <RotateCcw className="h-3.5 w-3.5" />,
+                  danger: true,
+                  onClick: () => void handleReview("Needs revision"),
+                },
+                ...(ev.file_id
+                  ? [
+                      {
+                        label: "Download artifact",
+                        icon: <Download className="h-3.5 w-3.5" />,
+                        onClick: () => {
+                          const a = document.createElement("a");
+                          a.href = api.fileUrl(ev.file_id!, true);
+                          if (ev.file_name) a.download = ev.file_name;
+                          a.click();
+                        },
+                      },
+                    ]
+                  : []),
+              ]}
+            />
           </div>
         }
         facts={[
@@ -1009,7 +1013,7 @@ function EvidenceGovernancePanel({
           </Button>
         </div>
         {versions.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-border bg-muted/40 px-3 py-4 text-center text-xs text-muted-foreground">
+          <div className="rounded-lg border border-dashed border-border bg-card px-3 py-4 text-center text-xs text-muted-foreground">
             No structured versions recorded yet. Upload v1/v2 to stamp checksum digest.
           </div>
         ) : (
@@ -1064,7 +1068,7 @@ function EvidenceGovernancePanel({
           </Button>
         </div>
         {citations.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-border bg-muted/40 px-3 py-4 text-center text-xs text-muted-foreground">
+          <div className="rounded-lg border border-dashed border-border bg-card px-3 py-4 text-center text-xs text-muted-foreground">
             No locators pinned yet. Add page/section citations for assessor traceability.
           </div>
         ) : (
@@ -1072,7 +1076,7 @@ function EvidenceGovernancePanel({
             {citations.map((c) => (
               <div
                 key={c.id}
-                className="rounded-lg border border-border bg-muted/40 px-3 py-2.5 text-xs"
+                className="rounded-lg border border-border bg-card px-3 py-2.5 text-xs"
               >
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="rounded border border-border bg-card px-1.5 py-0.5 font-mono text-[11px] font-semibold text-foreground">
@@ -1118,7 +1122,7 @@ function EvidenceGovernancePanel({
                 setVerFile(f);
                 if (f && !verFileName) setVerFileName(f.name);
               }}
-              className="block w-full text-xs text-muted-foreground file:mr-3 file:rounded-full file:border file:border-border file:bg-muted file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-foreground"
+              className="block w-full text-xs text-muted-foreground file:mr-3 file:rounded-md file:border file:border-border file:bg-card file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-foreground"
             />
           </div>
           <div className="space-y-1.5">

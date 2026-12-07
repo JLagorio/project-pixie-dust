@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertCircle, ArrowRight, Check, RotateCcw } from "lucide-react";
+import { AlertCircle, Check, RotateCcw } from "lucide-react";
 import { api } from "../api/client";
 import { useApp } from "../context/AppContext";
 import type { ReviewQueueItem } from "../types";
 import { DataTable, type ColumnDef } from "../components/primitives/DataTable";
 import { PreviewTarget, RecordPreviewDrawer } from "../components/primitives/RecordPreviewDrawer";
-import { Select } from "../components/primitives/Select";
 import { StatusBadge } from "../components/primitives/StatusBadge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "cn";
 
 export function ReviewQueuePage() {
   const { revision, bump, toast, navigate, setActiveProgramId } = useApp();
@@ -159,44 +159,24 @@ export function ReviewQueuePage() {
             <RotateCcw className="h-3 w-3 shrink-0" />
             Return
           </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="xs"
-            onClick={(e) => {
-              e.stopPropagation();
-              if (r.program_id) setActiveProgramId(r.program_id, r.program_code || undefined);
-              navigate(r.target_route, { programCode: r.program_code || undefined });
-            }}
-          >
-            Open
-            <ArrowRight className="h-3 w-3 shrink-0" />
-          </Button>
         </div>
       ),
     },
+  ];
+
+  const kindChips = [
+    { value: "All", label: "All", count: items.length },
+    { value: "Evidence", label: "Evidence", count: counts["Evidence"] || 0 },
+    { value: "AI Draft", label: "AI Drafts", count: counts["AI Draft"] || 0 },
+    { value: "Component Offer", label: "Component Offers", count: counts["Component Offer"] || 0 },
+    { value: "SIA Change", label: "SIA Changes", count: counts["SIA Change"] || 0 },
+    { value: "Lifecycle Gate", label: "Gates", count: counts["Lifecycle Gate"] || 0 },
   ];
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1>Review queue</h1>
-        <div className="w-52">
-          <Select
-            variant="compact"
-            ariaLabel="Filter queue type"
-            value={kindFilter}
-            onChange={setKindFilter}
-            options={[
-              { value: "All", label: `All pending (${items.length})` },
-              { value: "Evidence", label: `Evidence (${counts["Evidence"] || 0})` },
-              { value: "AI Draft", label: `AI Drafts (${counts["AI Draft"] || 0})` },
-              { value: "Component Offer", label: `Component Offers (${counts["Component Offer"] || 0})` },
-              { value: "SIA Change", label: `SIA Changes (${counts["SIA Change"] || 0})` },
-              { value: "Lifecycle Gate", label: `Lifecycle Gates (${counts["Lifecycle Gate"] || 0})` },
-            ]}
-          />
-        </div>
       </div>
 
       {error && (
@@ -207,21 +187,26 @@ export function ReviewQueuePage() {
         </Alert>
       )}
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
-        {[
-          { label: "Total pending", val: items.length },
-          { label: "Evidence reviews", val: counts["Evidence"] || 0 },
-          { label: "AI proposals", val: counts["AI Draft"] || 0 },
-          { label: "Component offers", val: counts["Component Offer"] || 0 },
-          { label: "SIA & gates", val: (counts["SIA Change"] || 0) + (counts["Lifecycle Gate"] || 0) },
-        ].map((card) => (
-          <Card key={card.label} className="gap-0 py-3.5">
-            <CardContent className="flex min-w-0 flex-col justify-between px-4">
-              <div className="whitespace-nowrap text-xs font-medium text-muted-foreground">{card.label}</div>
-              <div className="num mt-1 text-xl font-semibold text-foreground">{card.val}</div>
-            </CardContent>
-          </Card>
-        ))}
+      <div className="flex flex-wrap items-center gap-1.5">
+        {kindChips.map((chip) => {
+          const active = kindFilter === chip.value;
+          return (
+            <button
+              key={chip.value}
+              type="button"
+              onClick={() => setKindFilter(chip.value)}
+              className={cn(
+                "inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-[13px] font-medium transition cursor-pointer",
+                active
+                  ? "bg-primary-soft text-primary"
+                  : "bg-[#f1f0f3] text-[#51525a] hover:bg-[#e7e6eb] hover:text-foreground",
+              )}
+            >
+              <span>{chip.label}</span>
+              <span className="num text-[12px] opacity-80">{chip.count}</span>
+            </button>
+          );
+        })}
       </div>
 
       {loading && items.length === 0 ? (

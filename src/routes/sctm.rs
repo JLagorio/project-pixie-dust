@@ -95,7 +95,7 @@ pub(crate) async fn get_sctm_workbook(
     let findings = {
         let mut st = db.prepare(
             "SELECT id, program_id, assessment_id, title, kind, severity, control_code, asset, status,
-                    owner, due_date, description, created_at, deactivated_reason, reactivate_on
+                    owner, due_date, description, created_at, deactivated_reason, reactivate_on, system_id
              FROM findings WHERE program_id = ?1 ORDER BY created_at DESC",
         )?;
         st.query_map([&program_id], map_finding)?

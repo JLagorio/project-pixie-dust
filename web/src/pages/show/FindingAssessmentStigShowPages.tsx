@@ -15,6 +15,7 @@ import {
   RecordPageHeader,
   TraceBand,
 } from "@/components/primitives/RecordLayout";
+import { RowActionsMenu } from "@/components/primitives/RowActionsMenu";
 import { StatusBadge } from "@/components/primitives/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -93,7 +94,6 @@ export function FindingShowPage({ id }: { id: string }) {
         ]}
         currentTrailLabel={f.title}
         title={f.title}
-        subtitle={`${f.kind} · Asset ${f.asset}`}
         badges={
           <>
             <StatusBadge label={f.severity} />
@@ -105,37 +105,35 @@ export function FindingShowPage({ id }: { id: string }) {
             {bundle.poam_items.length > 0 ? (
               <Button
                 type="button"
-                variant="secondary"
+                variant="outline"
                 size="sm"
-                className="bg-success-soft text-success hover:bg-success-soft/80"
                 onClick={() => navigate(`/poam/${encodeURIComponent(bundle.poam_items[0].id)}`)}
               >
-                <CheckCircle2 className="h-3.5 w-3.5" />
-                Linked POA&amp;M: {bundle.poam_items[0].code}
+                <CheckCircle2 className="h-3.5 w-3.5 text-success" />
+                POA&amp;M: {bundle.poam_items[0].code}
               </Button>
             ) : (
               <>
                 <Button
                   type="button"
-                  variant="secondary"
                   size="sm"
                   disabled={promoting}
-                  className="bg-primary-soft text-primary hover:bg-primary-soft/80"
                   onClick={() => promote(false)}
                 >
                   <ArrowUpRight className="h-3.5 w-3.5" />
                   Promote to POA&amp;M
                 </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={promoting}
-                  onClick={() => promote(true)}
-                >
-                  <ShieldAlert className="h-3.5 w-3.5 text-warning" />
-                  POA&amp;M + Risk
-                </Button>
+                <RowActionsMenu
+                  triggerVariant="header"
+                  ariaLabel="More finding actions"
+                  items={[
+                    {
+                      label: "Create POA&M + Risk",
+                      icon: <ShieldAlert className="h-3.5 w-3.5" />,
+                      onClick: () => promote(true),
+                    },
+                  ]}
+                />
               </>
             )}
           </div>
@@ -174,7 +172,7 @@ export function FindingShowPage({ id }: { id: string }) {
           <>
             {tab === "overview" && (
               <div className="space-y-4">
-                <SectionCard title="Finding details & disposition" hint="Click to edit · Auto-saves">
+                <SectionCard title="Finding details & disposition">
                   <EditableProse
                     value={f.description}
                     ariaLabel="Finding description"
@@ -184,7 +182,7 @@ export function FindingShowPage({ id }: { id: string }) {
                 </SectionCard>
 
                 {showDeactivation && (
-                  <SectionCard title="Deactivation & reactivation schedule" hint="Auto-saves">
+                  <SectionCard title="Deactivation & reactivation schedule">
                     <div className="space-y-3">
                       <div>
                         <div className="mb-1 text-xs font-medium text-muted-foreground">
@@ -354,7 +352,6 @@ export function AssessmentShowPage({ id }: { id: string }) {
         ]}
         currentTrailLabel={asmt.title}
         title={asmt.title}
-        subtitle={`${asmt.kind} · Lead ${asmt.lead_assessor}`}
         badges={<StatusBadge label={asmt.status} />}
         facts={[
           { label: "Kind", value: asmt.kind },
@@ -374,7 +371,7 @@ export function AssessmentShowPage({ id }: { id: string }) {
           <>
             {tab === "overview" && (
               <>
-                <SectionCard title="Assessment summary" hint="Click to edit · Auto-saves">
+                <SectionCard title="Assessment summary">
                   <EditableProse
                     value={asmt.summary}
                     ariaLabel="Assessment summary"
@@ -582,7 +579,7 @@ function AssessmentWorkspacePanel({
         </div>
 
         {ws && ws.plan_controls.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-border bg-muted/40 px-3 py-4 text-center text-xs text-muted-foreground">
+          <div className="rounded-lg border border-dashed border-border bg-card px-3 py-4 text-center text-xs text-muted-foreground">
             No controls scoped into this SAP yet. Add controls (e.g. AC-2, AU-6, SI-2) to begin
             assessment.
           </div>
@@ -636,7 +633,7 @@ function AssessmentWorkspacePanel({
           {(ws?.sar_revisions || []).map((rev) => (
             <div
               key={rev.id}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-2 text-xs"
             >
               <div>
                 <span className="font-semibold text-foreground">Rev {rev.rev_number}</span> ·{" "}
@@ -733,7 +730,6 @@ export function StigShowPage({ id }: { id: string }) {
         currentTrailLabel={rule.vuln_id}
         controlCode={rule.vuln_id}
         title={rule.title}
-        subtitle={`Rule ${rule.rule_id}`}
         badges={
           <>
             <StatusBadge label={rule.severity} />
@@ -756,7 +752,7 @@ export function StigShowPage({ id }: { id: string }) {
         main={
           <>
             {tab === "overview" && (
-              <SectionCard title="STIG check findings & comments" hint="Click to edit · Auto-saves">
+              <SectionCard title="STIG check findings & comments">
                 <div>
                   <div className="mb-1 text-xs font-medium text-muted-foreground">
                     Finding details

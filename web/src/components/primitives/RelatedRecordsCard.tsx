@@ -64,14 +64,14 @@ export function RelatedRecordsCard({
   addLabel = "Add",
 }: RelatedRecordsCardProps) {
   return (
-    <Card className="gap-0 overflow-hidden rounded-[10px] border-border bg-card p-0 text-card-foreground shadow-none">
-      <div className="flex items-center justify-between gap-2 border-b border-border bg-muted/40 px-3.5 py-2">
+    <Card className="gap-0 overflow-hidden rounded-lg border-border bg-card p-0 text-card-foreground shadow-none">
+      <div className="flex items-center justify-between gap-2 border-b border-border bg-card px-4 py-2.5">
         <div className="flex min-w-0 items-center gap-2">
           <span className="text-muted-foreground">{icon}</span>
           <h4 className="truncate text-[13px] font-semibold text-foreground">{title}</h4>
           <Badge
             variant="secondary"
-            className="num bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground"
+            className="num rounded-full bg-[#f0eff2] px-2 py-0.5 text-[11px] font-medium text-[#51525a]"
           >
             {items.length}
           </Badge>
@@ -100,7 +100,7 @@ export function RelatedRecordsCard({
           {items.map((item) => (
             <li
               key={`${item.kind}-${item.id}`}
-              className="group flex items-center justify-between gap-2 px-3.5 py-2 transition-colors hover:bg-muted/40"
+              className="group flex items-center justify-between gap-2 px-4 py-2.5 transition-colors hover:bg-[#f7f7f9]"
             >
               <button
                 type="button"
@@ -108,7 +108,7 @@ export function RelatedRecordsCard({
                 className="flex min-w-0 flex-1 items-center gap-2 text-left cursor-pointer"
               >
                 {item.code && (
-                  <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] font-semibold text-foreground">
+                  <span className="shrink-0 rounded-[4px] bg-[#f1f0f3] px-1.5 py-0.5 font-mono text-[11px] font-medium text-[#51525a]">
                     {item.code}
                   </span>
                 )}
@@ -345,7 +345,7 @@ export function MappedElementsStack({
 
   if (visible.length === 0) {
     return (
-      <div className="rounded-[10px] border border-dashed border-border bg-muted/30 px-4 py-6 text-center text-[13px] text-muted-foreground">
+      <div className="rounded-lg border border-dashed border-border bg-card px-4 py-6 text-center text-[13px] text-muted-foreground">
         No related records mapped yet.
       </div>
     );

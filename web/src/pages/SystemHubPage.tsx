@@ -1,14 +1,18 @@
 import React, { useEffect, useState } from "react";
-import { AlertCircle, CheckCircle2, Layers, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { AlertCircle, Download, Layers, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { api } from "../api/client";
+import { BoundaryArchitectureMap } from "../components/boundary/BoundaryArchitectureMap";
+import { SystemDecompositionTree } from "../components/boundary/SystemDecompositionTree";
 import { useApp } from "../context/AppContext";
 import type {
   ComponentRecord,
   Interconnection,
   InventoryAsset,
   ItcscField,
+  LruSoftwareArtifact,
   PpsmEntry,
   ProductCatalogEntry,
+  ProductRecord,
   ProgramAdoptionRecord,
   ProgramAdoptionsResp,
   SystemHubBundle,
@@ -27,25 +31,32 @@ import { DonutSummaryCard, ProgressSummaryCard } from "../components/primitives/
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { PPSM_CAL_LEVELS, toSelectOptions } from "../lib/vocabulary";
 
-type SysTab = "inventory" | "reuse" | "boundary" | "providers" | "interconnections";
+type SysTab =
+  | "decomposition"
+  | "inventory"
+  | "reuse"
+  | "boundary"
+  | "providers"
+  | "interconnections";
 
 type DeleteTarget =
   | { kind: "asset"; id: string; label: string }
   | { kind: "interconnection"; id: string; label: string }
   | { kind: "ppsm"; id: string; label: string };
 
-export function SystemHubPage({ initialTab = "inventory" }: { initialTab?: SysTab }) {
-  const { activeProgramId, revision, bump, toast, navigate } = useApp();
+export function SystemHubPage({ initialTab = "decomposition" }: { initialTab?: SysTab }) {
+  const { activeProgramId, activeProgram, revision, bump, toast, navigate } = useApp();
   const [tab, setTab] = useState<SysTab>(initialTab);
   const [bundle, setBundle] = useState<SystemHubBundle | null>(null);
   const [adoptionsData, setAdoptionsData] = useState<ProgramAdoptionsResp | null>(null);
+  const [products, setProducts] = useState<ProductRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [previewTarget, setPreviewTarget] = useState<PreviewTarget | null>(null);
@@ -102,11 +113,13 @@ export function SystemHubPage({ initialTab = "inventory" }: { initialTab?: SysTa
     void Promise.all([
       api.getSystemHub(activeProgramId),
       api.getProgramAdoptions(activeProgramId),
+      api.listProducts().catch(() => [] as ProductRecord[]),
     ])
-      .then(([res, adopt]) => {
+      .then(([res, adopt, prods]) => {
         if (cancelled) return;
         setBundle(res);
         setAdoptionsData(adopt);
+        setProducts(prods);
       })
       .catch((err) => {
         if (!cancelled) {
@@ -190,7 +203,8 @@ export function SystemHubPage({ initialTab = "inventory" }: { initialTab?: SysTa
 
   const switchTab = (next: SysTab) => {
     setTab(next);
-    if (next === "inventory") navigate("/system");
+    if (next === "decomposition") navigate("/system");
+    else if (next === "inventory") navigate("/inventory");
     else if (next === "reuse") navigate("/reuse");
     else if (next === "boundary") navigate("/boundary");
     else if (next === "providers") navigate("/providers");
@@ -780,6 +794,13 @@ export function SystemHubPage({ initialTab = "inventory" }: { initialTab?: SysTa
       <LineTabs
         ariaLabel="System and boundary views"
         tabs={[
+          {
+            id: "decomposition" as SysTab,
+            label: "Decomposition & SBOM",
+            count:
+              bundle?.system_rollups?.length ??
+              (bundle?.systems.filter((s) => !(s.parent_system_id || "").trim()).length || 0),
+          },
           { id: "inventory" as SysTab, label: "Inventory", count: bundle?.assets.length || 0 },
           {
             id: "reuse" as SysTab,
@@ -804,6 +825,18 @@ export function SystemHubPage({ initialTab = "inventory" }: { initialTab?: SysTa
           <AlertTitle>Unable to load system hub</AlertTitle>
           <AlertDescription>{loadError}</AlertDescription>
         </Alert>
+      )}
+
+      {tab === "decomposition" && (
+        <SystemDecompositionTree
+          programId={activeProgramId}
+          systems={bundle?.systems ?? []}
+          assets={bundle?.assets ?? []}
+          softwareArtifacts={bundle?.software_artifacts ?? []}
+          systemRollups={bundle?.system_rollups ?? []}
+          products={products}
+          onRefresh={bump}
+        />
       )}
 
       {tab === "reuse" && (
@@ -929,7 +962,7 @@ export function SystemHubPage({ initialTab = "inventory" }: { initialTab?: SysTa
           )}
           <section className="space-y-2.5">
             <h2 className="text-sm font-semibold text-foreground">
-              Hardware &amp; software inventory ({bundle?.assets.length || 0})
+              Hardware &amp; LRU inventory ({bundle?.assets.length || 0})
             </h2>
             <DataTable
               loading={loading}
@@ -943,129 +976,141 @@ export function SystemHubPage({ initialTab = "inventory" }: { initialTab?: SysTa
               emptyTitle="No hardware/software inventory assets recorded"
             />
           </section>
+
+          <section className="space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold text-foreground">
+                Software, firmware &amp; CycloneDX SBOMs ({bundle?.software_artifacts?.length || 0})
+              </h2>
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                className="rounded-full"
+                onClick={() => switchTab("decomposition")}
+              >
+                Open 4-tier SBOM explorer →
+              </Button>
+            </div>
+            <DataTable<LruSoftwareArtifact>
+              loading={loading}
+              rows={bundle?.software_artifacts || []}
+              rowKey={(sw) => sw.id}
+              searchText={(sw) => `${sw.code} ${sw.name} ${sw.supplier} ${sw.version}`}
+              emptyTitle="No software/firmware artifacts registered"
+              columns={[
+                {
+                  key: "code",
+                  header: "Code",
+                  sortValue: (sw) => sw.code,
+                  render: (sw) => (
+                    <span className="font-mono text-xs font-semibold text-primary">{sw.code}</span>
+                  ),
+                },
+                {
+                  key: "name",
+                  header: "Artifact",
+                  sortValue: (sw) => sw.name,
+                  render: (sw) => (
+                    <div>
+                      <div className="font-medium text-foreground">{sw.name}</div>
+                      <div className="text-[11px] text-muted-foreground">
+                        {sw.artifact_kind} · {sw.supplier || "Internal"}
+                      </div>
+                    </div>
+                  ),
+                },
+                {
+                  key: "ver",
+                  header: "Version",
+                  sortValue: (sw) => sw.version,
+                  render: (sw) => (
+                    <span className="font-mono text-xs">
+                      v{sw.version}
+                      {sw.target_version && sw.target_version !== sw.version
+                        ? ` → v${sw.target_version}`
+                        : ""}
+                    </span>
+                  ),
+                },
+                {
+                  key: "pkgs",
+                  header: "Packages / CVEs",
+                  sortValue: (sw) => sw.packages?.length ?? 0,
+                  render: (sw) => {
+                    const cves = (sw.packages ?? []).filter(
+                      (p) =>
+                        p.cve_id.trim().length > 0 &&
+                        !["clean", "mitigated", "patched"].includes((p.status || "").toLowerCase()),
+                    ).length;
+                    return (
+                      <span className="text-xs tabular-nums text-muted-foreground">
+                        {sw.packages?.length ?? 0} pkgs
+                        {cves > 0 ? (
+                          <span className="ml-1.5 rounded-full bg-danger-soft px-2 py-0.5 font-medium text-danger">
+                            {cves} CVE
+                          </span>
+                        ) : null}
+                      </span>
+                    );
+                  },
+                },
+                {
+                  key: "status",
+                  header: "SBOM Status",
+                  sortValue: (sw) => sw.sbom_status,
+                  render: (sw) => <StatusBadge label={sw.sbom_status} />,
+                },
+                {
+                  key: "dl",
+                  header: "Export",
+                  align: "right",
+                  render: (sw) => (
+                    <a
+                      href={api.softwareSbomDownloadUrl(sw.id)}
+                      download={`${sw.code}-sbom.cdx.json`}
+                      onClick={(e) => e.stopPropagation()}
+                      className="inline-flex h-6 items-center gap-1 rounded-full border border-border bg-card px-2.5 text-[11px] font-medium text-foreground hover:border-info-border hover:bg-primary-soft hover:text-primary"
+                    >
+                      <Download className="h-3 w-3" />
+                      .cdx.json
+                    </a>
+                  ),
+                },
+              ]}
+            />
+          </section>
         </div>
       )}
 
       {tab === "boundary" && (
         <div className="space-y-5">
-          <Card className="py-5">
-            <CardHeader className="px-5 pb-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <CardTitle className="text-sm">
-                    Interactive Authorization Boundary Diagram ({bundle?.systems.length || 0}{" "}
-                    Subsystems)
-                  </CardTitle>
-                  <CardDescription className="text-xs">
-                    3-column topology connecting External Partners ↔ Boundary Subsystems/LRUs ↔
-                    Inherited Common Providers. Click any box to inspect.
-                  </CardDescription>
-                </div>
-                <Button
-                  type="button"
-                  size="sm"
-                  className="bg-success text-success-foreground hover:bg-success/90"
-                  onClick={async () => {
-                    try {
-                      await api.reviewBoundary(activeProgramId);
-                      toast("SCA boundary review recorded");
-                      bump();
-                    } catch (err) {
-                      toast((err as Error).message, "error");
-                    }
-                  }}
-                >
-                  <CheckCircle2 className="h-3.5 w-3.5" />
-                  SCA Approve Boundary
-                </Button>
-              </div>
-            </CardHeader>
-            <CardContent className="px-5">
-              {loading && !bundle ? (
-                <Skeleton className="h-52 w-full rounded-xl" />
-              ) : (
-                <div className="relative overflow-x-auto rounded-xl border border-border bg-muted/40 p-4">
-                  <div className="grid min-w-[680px] grid-cols-3 gap-5 items-stretch">
-                    {/* Col 1: External Enclaves & ISAs */}
-                    <div className="space-y-2 rounded-lg border border-dashed border-warning/40 bg-warning-soft/40 p-3">
-                      <div className="text-[11px] font-semibold uppercase tracking-wide text-warning">
-                        External Partners &amp; ISAs
-                      </div>
-                      {(bundle?.interconnections || []).map((ic) => (
-                        <button
-                          key={ic.id}
-                          type="button"
-                          onClick={() => switchTab("interconnections")}
-                          className="w-full rounded-md border border-warning/30 bg-card px-2.5 py-2 text-left text-xs shadow-xs hover:border-warning cursor-pointer"
-                        >
-                          <div className="font-mono font-semibold text-warning">{ic.code}</div>
-                          <div className="font-medium text-foreground truncate">
-                            {ic.partner_system}
-                          </div>
-                          <div className="text-[11px] text-muted-foreground">
-                            {ic.direction} · {ic.classification}
-                          </div>
-                        </button>
-                      ))}
-                      {(bundle?.interconnections || []).length === 0 && (
-                        <div className="text-xs text-muted-foreground">
-                          No external interconnections.
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Col 2: Boundary Enclave Subsystems & LRUs */}
-                    <div className="space-y-2 rounded-lg border-2 border-primary bg-info-soft/40 p-3">
-                      <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-primary">
-                        <span>Authorization Boundary</span>
-                        <span>{bundle?.assets.length || 0} LRUs</span>
-                      </div>
-                      {(bundle?.systems || []).map((sys) => (
-                        <button
-                          key={sys.id}
-                          type="button"
-                          onClick={() => navigate(`/systems/${encodeURIComponent(sys.id)}`)}
-                          className="w-full rounded-md border border-primary/25 bg-card px-2.5 py-2 text-left text-xs shadow-xs hover:border-primary cursor-pointer"
-                        >
-                          <div className="flex items-center justify-between">
-                            <span className="font-mono font-semibold text-primary">{sys.code}</span>
-                            <StatusBadge label={sys.status} />
-                          </div>
-                          <div className="font-medium text-foreground truncate">{sys.name}</div>
-                          <div className="text-[11px] text-muted-foreground">{sys.kind}</div>
-                        </button>
-                      ))}
-                    </div>
-
-                    {/* Col 3: Inherited Providers & PPSM Ports */}
-                    <div className="space-y-2 rounded-lg border border-dashed border-success/40 bg-success-soft/40 p-3">
-                      <div className="text-[11px] font-semibold uppercase tracking-wide text-success">
-                        Inherited Common Providers
-                      </div>
-                      {(bundle?.providers || []).slice(0, 4).map((prv) => (
-                        <button
-                          key={prv.id}
-                          type="button"
-                          onClick={() => switchTab("providers")}
-                          className="w-full rounded-md border border-success/30 bg-card px-2.5 py-2 text-left text-xs shadow-xs hover:border-success cursor-pointer"
-                        >
-                          <div className="font-mono font-semibold text-success">{prv.code}</div>
-                          <div className="font-medium text-foreground truncate">{prv.name}</div>
-                          <div className="text-[11px] text-muted-foreground">
-                            {prv.inherited_controls.length} inherited controls
-                          </div>
-                        </button>
-                      ))}
-                      <div className="rounded-md border border-border bg-card p-2 text-[11px] text-muted-foreground">
-                        <strong>Active PPSM Rules:</strong> {(bundle?.ppsm || []).length}{" "}
-                        registered boundary ports
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              )}
-            </CardContent>
-          </Card>
+          {loading && !bundle ? (
+            <Skeleton className="h-64 w-full rounded-xl" />
+          ) : (
+            <BoundaryArchitectureMap
+              programName={activeProgram?.program.name || activeProgramId}
+              programCode={activeProgram?.program.code || activeProgramId}
+              systems={bundle?.systems ?? []}
+              assets={bundle?.assets ?? []}
+              softwareArtifacts={bundle?.software_artifacts ?? []}
+              systemRollups={bundle?.system_rollups ?? []}
+              interconnections={bundle?.interconnections ?? []}
+              ppsm={bundle?.ppsm ?? []}
+              providers={bundle?.providers ?? []}
+              itcsc={bundle?.itcsc ?? []}
+              onScaApprove={async () => {
+                try {
+                  await api.reviewBoundary(activeProgramId);
+                  toast("SCA boundary review recorded");
+                  bump();
+                } catch (err) {
+                  toast((err as Error).message, "error");
+                }
+              }}
+              onSelectSystem={(sid) => navigate(`/systems/${encodeURIComponent(sid)}`)}
+            />
+          )}
 
           {(bundle?.itcsc || []).map((field: ItcscField) => (
             <Card key={field.id} className="min-w-0 py-5">

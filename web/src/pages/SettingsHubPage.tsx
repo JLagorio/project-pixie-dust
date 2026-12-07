@@ -26,7 +26,7 @@ import { StatusBadge } from "../components/primitives/StatusBadge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
@@ -524,9 +524,6 @@ export function SettingsHubPage({ initialTab = "deadlines" }: { initialTab?: Set
             <Card className="max-w-3xl gap-5 py-6">
               <CardHeader className="border-b border-border pb-3">
                 <CardTitle className="text-sm">SLA &amp; renewal windows</CardTitle>
-                <CardDescription className="text-xs">
-                  Click any value to edit · Saves immediately
-                </CardDescription>
               </CardHeader>
               <CardContent className="grid gap-4 sm:grid-cols-2">
                 <div>
@@ -608,12 +605,7 @@ export function SettingsHubPage({ initialTab = "deadlines" }: { initialTab?: Set
           {tab === "notifications" && (
             <Card className="max-w-3xl gap-5 py-6">
               <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
-                <div>
-                  <CardTitle className="text-sm">Alert &amp; digest routing</CardTitle>
-                  <CardDescription className="text-xs">
-                    Changes save automatically on click or blur
-                  </CardDescription>
-                </div>
+                <CardTitle className="text-sm">Alert &amp; digest routing</CardTitle>
                 <Button type="button" variant="outline" size="sm" onClick={() => void openDigestPreview()}>
                   <Eye className="h-3.5 w-3.5" />
                   Preview digest
@@ -715,7 +707,7 @@ export function SettingsHubPage({ initialTab = "deadlines" }: { initialTab?: Set
         }
       >
         <div className="space-y-4 text-xs">
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/50 px-3.5 py-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card px-3.5 py-2.5">
             <div className="flex items-center gap-2 font-medium text-foreground">
               <Mail className="h-4 w-4 text-primary" />
               <span>To: {notifs.channel_email}</span>

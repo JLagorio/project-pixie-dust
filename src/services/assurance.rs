@@ -4,8 +4,8 @@ use serde_json::Value;
 use crate::error::AppResult;
 use crate::models::{
     AuditEvent, Control, ControlPosture, Evidence, Finding, LifecycleGate, PoamItem, Program,
-    ProgramOverview, ProgramSummaryRow, Requirement, Risk, SearchResult, SspRevision, SspSection,
-    StigRule, SystemRecord, TraceChain,
+    ProgramAdoptedProduct, ProgramOverview, ProgramSummaryRow, Requirement, Risk, SearchResult,
+    SspRevision, SspSection, StigRule, SystemBoundaryRollup, SystemRecord, TraceChain,
 };
 use crate::state::now_iso;
 
@@ -252,6 +252,9 @@ pub fn map_system(r: &rusqlite::Row<'_>) -> rusqlite::Result<SystemRecord> {
         description: r.get(8)?,
         created_at: r.get(9)?,
         boundary_status: r.get(10).unwrap_or_else(|_| "In Boundary".into()),
+        parent_system_id: r.get(11).unwrap_or_default(),
+        product_id: r.get(12).unwrap_or_default(),
+        assessment_status: r.get(13).unwrap_or_else(|_| "In Assessment".into()),
     })
 }
 
@@ -338,6 +341,7 @@ pub fn map_finding(r: &rusqlite::Row<'_>) -> rusqlite::Result<Finding> {
         created_at: r.get(12)?,
         deactivated_reason: r.get(13).unwrap_or_default(),
         reactivate_on: r.get(14).unwrap_or_default(),
+        system_id: r.get(15).unwrap_or_default(),
     })
 }
 
@@ -510,6 +514,25 @@ pub fn load_program_summaries(conn: &Connection, include_archived: bool) -> AppR
                 map_gate,
             )
             .ok();
+        let adopted_products = {
+            let mut pst = conn.prepare(
+                "SELECT DISTINCT COALESCE(pr.code, pa.source_code),
+                                 COALESCE(pr.name, pa.source_name),
+                                 COALESCE(pr.business_line, '')
+                 FROM program_adoptions pa
+                 LEFT JOIN products pr ON pr.id = pa.source_id
+                 WHERE pa.program_id = ?1 AND pa.source_kind = 'product'
+                 ORDER BY 1 ASC",
+            )?;
+            let rows = pst.query_map([&p.id], |r| {
+                Ok(ProgramAdoptedProduct {
+                    code: r.get(0)?,
+                    name: r.get(1)?,
+                    business_line: r.get(2)?,
+                })
+            })?;
+            rows.collect::<rusqlite::Result<Vec<_>>>().unwrap_or_default()
+        };
         out.push(ProgramSummaryRow {
             program: p,
             posture,
@@ -518,8 +541,233 @@ pub fn load_program_summaries(conn: &Connection, include_archived: bool) -> AppR
             open_risks,
             systems_count,
             next_gate,
+            adopted_products,
         });
     }
+    Ok(out)
+}
+
+pub fn load_system_boundary_rollups(
+    conn: &Connection,
+    program_id: &str,
+) -> AppResult<Vec<SystemBoundaryRollup>> {
+    let mut sys_stmt = conn.prepare(
+        "SELECT id, program_id, code, name, kind, baseline_name, owner, status, description, created_at, boundary_status, parent_system_id, product_id, assessment_status
+         FROM systems WHERE program_id = ?1 ORDER BY CASE WHEN parent_system_id='' THEN 0 ELSE 1 END, created_at ASC",
+    )?;
+    let all_systems = sys_stmt
+        .query_map([program_id], map_system)?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+
+    let mut prod_map: std::collections::HashMap<String, (String, String)> =
+        std::collections::HashMap::new();
+    if let Ok(mut pst) = conn.prepare("SELECT id, code, name FROM products")
+        && let Ok(rows) = pst.query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+            ))
+        })
+    {
+        for (pid, pcode, pname) in rows.flatten() {
+            prod_map.insert(pid, (pcode, pname));
+        }
+    }
+
+    let assets: Vec<(String, String, String, String)> = conn
+        .prepare("SELECT id, code, name, system_id FROM inventory_assets WHERE program_id = ?1")?
+        .query_map([program_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+
+    let sw_rows: Vec<(String, String, String, String)> = conn
+        .prepare(
+            "SELECT id, system_id, asset_id, sbom_status FROM lru_software_artifacts WHERE program_id = ?1",
+        )?
+        .query_map([program_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+
+    let pkg_cves: Vec<(String, String, String)> = conn
+        .prepare(
+            "SELECT software_id, cve_id, status FROM sbom_packages WHERE program_id = ?1 AND TRIM(cve_id) != ''",
+        )?
+        .query_map([program_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+
+    let findings_rows: Vec<(String, String, String)> = conn
+        .prepare(
+            "SELECT system_id, asset, status FROM findings WHERE program_id = ?1",
+        )?
+        .query_map([program_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+
+    let stig_rows: Vec<(String, String)> = conn
+        .prepare("SELECT system_id, status FROM stig_rules WHERE program_id = ?1")?
+        .query_map([program_id], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+
+    let impl_rows: Vec<(String, String)> = conn
+        .prepare("SELECT system_id, status FROM component_control_implementations WHERE program_id = ?1")?
+        .query_map([program_id], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+
+    let asmt_links: Vec<(String, String, i64, i64)> = conn
+        .prepare(
+            "SELECT a_sys.system_id, a.title, a_sys.controls_assessed, a_sys.controls_satisfied
+             FROM assessment_systems a_sys
+             JOIN assessments a ON a.id = a_sys.assessment_id
+             WHERE a_sys.program_id = ?1
+             ORDER BY a.window_start DESC",
+        )?
+        .query_map([program_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+
+    let posture = compute_posture(conn, program_id)?;
+
+    let roots: Vec<&SystemRecord> = all_systems
+        .iter()
+        .filter(|s| s.parent_system_id.trim().is_empty())
+        .collect();
+    let root_count = roots.len();
+
+    let mut out = Vec::with_capacity(roots.len());
+    for root in roots {
+        let mut scope_sys_ids: std::collections::HashSet<String> = std::collections::HashSet::new();
+        scope_sys_ids.insert(root.id.clone());
+
+        // Support nested children cleanly
+        loop {
+            let before = scope_sys_ids.len();
+            for s in &all_systems {
+                if !s.parent_system_id.trim().is_empty() && scope_sys_ids.contains(&s.parent_system_id) {
+                    scope_sys_ids.insert(s.id.clone());
+                }
+            }
+            if scope_sys_ids.len() == before {
+                break;
+            }
+        }
+        let subsystem_count = scope_sys_ids.len().saturating_sub(1) as i64;
+
+        let mut scope_asset_ids: std::collections::HashSet<String> = std::collections::HashSet::new();
+        let mut lru_tokens: Vec<String> = Vec::new();
+        for (aid, acode, aname, asys) in &assets {
+            if scope_sys_ids.contains(asys) || (root_count == 1 && asys.trim().is_empty()) {
+                scope_asset_ids.insert(aid.clone());
+                lru_tokens.push(acode.to_lowercase());
+                lru_tokens.push(aname.to_lowercase());
+            }
+        }
+        let lru_count = scope_asset_ids.len() as i64;
+
+        let mut scope_sw_ids: std::collections::HashSet<String> = std::collections::HashSet::new();
+        let mut sbom_verified_count = 0i64;
+        for (swid, swsys, swaid, sbst) in &sw_rows {
+            if scope_asset_ids.contains(swaid) || scope_sys_ids.contains(swsys) {
+                scope_sw_ids.insert(swid.clone());
+                if sbst.eq_ignore_ascii_case("Verified") {
+                    sbom_verified_count += 1;
+                }
+            }
+        }
+        let software_count = scope_sw_ids.len() as i64;
+
+        let cve_open_count = pkg_cves
+            .iter()
+            .filter(|(swid, _, pst)| {
+                scope_sw_ids.contains(swid)
+                    && !matches!(pst.to_lowercase().as_str(), "clean" | "mitigated" | "patched")
+            })
+            .count() as i64;
+
+        let open_findings_count = findings_rows
+            .iter()
+            .filter(|(fsid, fasset, fst)| {
+                if matches!(fst.to_lowercase().as_str(), "closed" | "fixed" | "deactivated") {
+                    return false;
+                }
+                if !fsid.trim().is_empty() {
+                    return scope_sys_ids.contains(fsid);
+                }
+                let fa = fasset.to_lowercase();
+                !fa.is_empty()
+                    && (fa.contains(&root.code.to_lowercase())
+                        || lru_tokens.iter().any(|t| !t.is_empty() && fa.contains(t)))
+            })
+            .count() as i64;
+
+        let stig_open_count = stig_rows
+            .iter()
+            .filter(|(ssid, st)| {
+                st.eq_ignore_ascii_case("Open")
+                    && (scope_sys_ids.contains(ssid) || (root_count == 1 && ssid.trim().is_empty()))
+            })
+            .count() as i64;
+
+        let mut sys_impl_total = 0i64;
+        let mut sys_impl_sat = 0i64;
+        for (isid, ist) in &impl_rows {
+            if scope_sys_ids.contains(isid) {
+                sys_impl_total += 1;
+                if ist.eq_ignore_ascii_case("Implemented") || ist.eq_ignore_ascii_case("Satisfied") {
+                    sys_impl_sat += 1;
+                }
+            }
+        }
+
+        let mut active_assessments = Vec::new();
+        let mut asmt_assessed = 0i64;
+        let mut asmt_sat = 0i64;
+        for (asid, atitle, ca, cs) in &asmt_links {
+            if scope_sys_ids.contains(asid) {
+                if !active_assessments.contains(atitle) {
+                    active_assessments.push(atitle.clone());
+                }
+                if *ca > asmt_assessed {
+                    asmt_assessed = *ca;
+                    asmt_sat = *cs;
+                }
+            }
+        }
+
+        let (controls_total, controls_satisfied) = if asmt_assessed > 0 {
+            (asmt_assessed, asmt_sat)
+        } else if sys_impl_total > 0 {
+            (sys_impl_total, sys_impl_sat)
+        } else {
+            (posture.total, posture.satisfied)
+        };
+
+        let (product_code, product_name) = prod_map
+            .get(&root.product_id)
+            .cloned()
+            .unwrap_or_default();
+
+        out.push(SystemBoundaryRollup {
+            system_id: root.id.clone(),
+            code: root.code.clone(),
+            name: root.name.clone(),
+            kind: root.kind.clone(),
+            owner: root.owner.clone(),
+            status: root.status.clone(),
+            boundary_status: root.boundary_status.clone(),
+            assessment_status: root.assessment_status.clone(),
+            product_id: root.product_id.clone(),
+            product_code,
+            product_name,
+            subsystem_count,
+            lru_count,
+            software_count,
+            sbom_verified_count,
+            cve_open_count,
+            open_findings_count,
+            stig_open_count,
+            controls_total,
+            controls_satisfied,
+            active_assessments,
+        });
+    }
+
     Ok(out)
 }
 
@@ -534,12 +782,13 @@ pub fn build_program_overview(conn: &Connection, program_id: &str) -> AppResult<
     let posture = compute_posture(conn, &pid)?;
 
     let mut sys_stmt = conn.prepare(
-        "SELECT id, program_id, code, name, kind, baseline_name, owner, status, description, created_at, boundary_status
-         FROM systems WHERE program_id = ?1 ORDER BY created_at ASC",
+        "SELECT id, program_id, code, name, kind, baseline_name, owner, status, description, created_at, boundary_status, parent_system_id, product_id, assessment_status
+         FROM systems WHERE program_id = ?1 ORDER BY CASE WHEN parent_system_id='' THEN 0 ELSE 1 END, created_at ASC",
     )?;
     let systems = sys_stmt
         .query_map([&pid], map_system)?
         .collect::<rusqlite::Result<Vec<_>>>()?;
+    let system_rollups = load_system_boundary_rollups(conn, &pid)?;
 
     let next_gate = conn
         .query_row(
@@ -593,6 +842,7 @@ pub fn build_program_overview(conn: &Connection, program_id: &str) -> AppResult<
         program,
         posture,
         systems,
+        system_rollups,
         next_gate,
         open_findings,
         open_poam,

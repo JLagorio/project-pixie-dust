@@ -7,6 +7,7 @@ import {
   Flag,
   Globe,
   History,
+  Link2,
   Lock,
   MessageSquare,
   Plus,
@@ -39,9 +40,15 @@ import { DatePicker } from "../primitives/DatePicker";
 import { Select } from "../primitives/Select";
 import { StatusBadge } from "../primitives/StatusBadge";
 
-export type UtilityPaneKey = "comments" | "issues" | "tasks" | "activity";
+export type UtilityPaneKey = "comments" | "tasks" | "issues" | "related" | "activity";
 
-const VALID_PANES: readonly UtilityPaneKey[] = ["comments", "issues", "tasks", "activity"];
+const VALID_PANES: readonly UtilityPaneKey[] = [
+  "comments",
+  "tasks",
+  "issues",
+  "related",
+  "activity",
+];
 
 type CommentVisibility = (typeof COMMENT_VISIBILITIES)[number];
 
@@ -131,7 +138,7 @@ const NOTE_MAX_CHARS = 1000;
 
 export function RecordUtilitiesBar() {
   const {
-    innerPath,
+    route,
     searchParams,
     setSearchParams,
     activeProgramId,
@@ -144,7 +151,10 @@ export function RecordUtilitiesBar() {
     navigate,
   } = useApp();
 
-  const routeMatch = useMemo(() => matchActiveRecordRoute(innerPath), [innerPath]);
+  const routeMatch = useMemo(
+    () => matchActiveRecordRoute(route, activeProgramId),
+    [route, activeProgramId],
+  );
   const [fallbackBundle, setFallbackBundle] = useState<RecordDetailBundle<unknown> | null>(null);
   const [loadingFallback, setLoadingFallback] = useState(false);
   const [lastPane, setLastPane] = useState<UtilityPaneKey>("comments");
@@ -158,11 +168,11 @@ export function RecordUtilitiesBar() {
     }
   }, [activePane]);
 
-  // Backward-compatible redirect: if a link points to ?tab=history on a record page,
+  // Backward-compatible redirect: if a link points to ?tab=history or ?tab=activity on a record page,
   // open the Activity pane in the right utilities bar instead.
   const urlTab = searchParams.get("tab");
   useEffect(() => {
-    if (!routeMatch || urlTab !== "history") return;
+    if (!routeMatch || (urlTab !== "history" && urlTab !== "activity")) return;
     setSearchParams((prev) => {
       prev.delete("tab");
       prev.set("panel", "activity");
@@ -249,7 +259,10 @@ export function RecordUtilitiesBar() {
   const [taskNotes, setTaskNotes] = useState("");
   const [savingTask, setSavingTask] = useState(false);
 
-  // ---------- Pane 4: Activity History filter ----------
+  // ---------- Pane 4: Related records filter ----------
+  const [relatedGroupFilter, setRelatedGroupFilter] = useState<string>("all");
+
+  // ---------- Pane 5: Activity History filter ----------
   const [activityFilter, setActivityFilter] = useState<"all" | "updates" | "notes" | "tasks">(
     "all",
   );
@@ -263,6 +276,7 @@ export function RecordUtilitiesBar() {
     setTaskFormOpen(false);
     setTaskTitle("");
     setTaskNotes("");
+    setRelatedGroupFilter("all");
   }, [routeMatch?.kind, routeMatch?.id]);
 
   if (!routeMatch) return null;
@@ -446,6 +460,157 @@ export function RecordUtilitiesBar() {
     return !ev.action.startsWith("comment.") && !ev.action.startsWith("task.");
   });
 
+  const relatedGroups = (() => {
+    const groups: Array<{
+      key: string;
+      label: string;
+      items: Array<{
+        id: string;
+        code?: string;
+        title: string;
+        status?: string;
+        route: string;
+      }>;
+    }> = [];
+    const kind = routeMatch.kind;
+
+    const adoptions = bundle?.program_extras?.adoptions ?? [];
+    if (adoptions.length > 0) {
+      groups.push({
+        key: "adoptions",
+        label: "Adopted reuse",
+        items: adoptions.map((a) => ({
+          id: a.id,
+          code: a.source_code,
+          title: a.source_name,
+          status: a.delta_status,
+          route:
+            a.source_kind === "component"
+              ? `/components/${encodeURIComponent(a.source_id)}`
+              : `/products/${encodeURIComponent(a.source_id)}`,
+        })),
+      });
+    }
+    if ((bundle?.systems?.length ?? 0) > 0) {
+      const rootOnly = (bundle?.systems ?? []).filter(
+        (s) => !(s.parent_system_id || "").trim(),
+      );
+      const list =
+        kind === "system"
+          ? (bundle?.systems ?? [])
+          : rootOnly.length > 0
+            ? rootOnly
+            : (bundle?.systems ?? []);
+      if (list.length > 0) {
+        groups.push({
+          key: "systems",
+          label: kind === "system" ? "Subsystems" : "Systems",
+          items: list.map((s) => ({
+            id: s.id,
+            code: s.code,
+            title: s.name,
+            status: s.assessment_status || s.status,
+            route: `/systems/${encodeURIComponent(s.id)}`,
+          })),
+        });
+      }
+    }
+    if (kind !== "assessment" && (bundle?.assessments?.length ?? 0) > 0) {
+      groups.push({
+        key: "assessments",
+        label: "Assessments",
+        items: (bundle?.assessments ?? []).map((a) => ({
+          id: a.id,
+          code: a.kind,
+          title: a.title,
+          status: a.status,
+          route: `/assessments/${encodeURIComponent(a.id)}`,
+        })),
+      });
+    }
+    if (kind !== "control" && (bundle?.controls?.length ?? 0) > 0) {
+      groups.push({
+        key: "controls",
+        label: "Controls",
+        items: (bundle?.controls ?? []).map((c) => ({
+          id: c.id,
+          code: c.code,
+          title: c.title,
+          status: c.implementation_status,
+          route: `/controls/${encodeURIComponent(c.code)}`,
+        })),
+      });
+    }
+    if (kind !== "requirement" && (bundle?.requirements?.length ?? 0) > 0) {
+      groups.push({
+        key: "requirements",
+        label: "Requirements",
+        items: (bundle?.requirements ?? []).map((r) => ({
+          id: r.id,
+          code: r.code,
+          title: r.title,
+          status: r.status,
+          route: `/requirements/${encodeURIComponent(r.id)}`,
+        })),
+      });
+    }
+    if (kind !== "evidence" && (bundle?.evidence?.length ?? 0) > 0) {
+      groups.push({
+        key: "evidence",
+        label: "Evidence",
+        items: (bundle?.evidence ?? []).map((e) => ({
+          id: e.id,
+          code: e.code,
+          title: e.title,
+          status: e.status,
+          route: `/evidence/${encodeURIComponent(e.id)}`,
+        })),
+      });
+    }
+    if (kind !== "risk" && (bundle?.risks?.length ?? 0) > 0) {
+      groups.push({
+        key: "risks",
+        label: "Risks",
+        items: (bundle?.risks ?? []).map((r) => ({
+          id: r.id,
+          code: r.severity,
+          title: r.title,
+          status: r.status,
+          route: `/risks/${encodeURIComponent(r.id)}`,
+        })),
+      });
+    }
+    if (kind !== "asset" && (bundle?.inventory_assets?.length ?? 0) > 0) {
+      groups.push({
+        key: "assets",
+        label: "Assets",
+        items: (bundle?.inventory_assets ?? []).map((a) => ({
+          id: a.id,
+          code: a.code,
+          title: a.name,
+          status: a.status,
+          route: `/inventory/${encodeURIComponent(a.id)}`,
+        })),
+      });
+    }
+    if (kind !== "stig" && (bundle?.stig_rules?.length ?? 0) > 0) {
+      groups.push({
+        key: "stig",
+        label: "STIG checks",
+        items: (bundle?.stig_rules ?? []).map((s) => ({
+          id: s.id,
+          code: s.vuln_id,
+          title: s.title,
+          status: s.status,
+          route: `/stig/${encodeURIComponent(s.id)}`,
+        })),
+      });
+    }
+    return groups;
+  })();
+
+  const relatedCount = relatedGroups.reduce((acc, g) => acc + g.items.length, 0);
+
   const railItems: Array<{
     key: UtilityPaneKey;
     label: string;
@@ -455,9 +620,15 @@ export function RecordUtilitiesBar() {
   }> = [
     {
       key: "comments",
-      label: "Notes",
+      label: "Comments & notes",
       icon: MessageSquare,
       badge: comments.length > 0 ? comments.length : undefined,
+    },
+    {
+      key: "tasks",
+      label: "Tasks",
+      icon: Flag,
+      badge: openTasks.length > 0 ? openTasks.length : undefined,
     },
     {
       key: "issues",
@@ -467,14 +638,14 @@ export function RecordUtilitiesBar() {
       badgeTone: openIssuesCount > 0 ? "warning" : "neutral",
     },
     {
-      key: "tasks",
-      label: "Tasks",
-      icon: Flag,
-      badge: openTasks.length > 0 ? openTasks.length : undefined,
+      key: "related",
+      label: "Related",
+      icon: Link2,
+      badge: relatedCount > 0 ? relatedCount : undefined,
     },
     {
       key: "activity",
-      label: "Activity history",
+      label: "Activity",
       icon: History,
     },
   ];
@@ -501,24 +672,23 @@ export function RecordUtilitiesBar() {
           <div>
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-base font-semibold tracking-[-0.01em] text-foreground">
-                Internal notes
+                Comments &amp; notes
               </h2>
               {identity.code && (
                 <Badge
                   variant="secondary"
-                  className="shrink-0 rounded-md bg-primary-soft px-2 py-0.5 font-mono text-[11.5px] font-semibold text-primary"
+                  className="shrink-0 rounded-full border border-info-border/80 bg-primary-soft px-2.5 py-0.5 font-mono text-[11px] font-semibold text-primary"
                 >
                   {identity.code}
                 </Badge>
               )}
             </div>
-            <p className="mt-1.5 text-[12.5px] leading-relaxed text-muted-foreground">
-              Add any feedback or questions you want to track for this {routeMatch.noun}.{" "}
+            <p className="mt-1 text-[12px] text-muted-foreground">
               {noteVisibility === "Internal"
-                ? "Internal notes stay with your workspace team and are not shared with external assessors."
+                ? "Workspace team only."
                 : noteVisibility === "Assessor"
-                  ? "Assessor-visible notes are shared with reviewers during assessment."
-                  : "External notes are visible to external partners and stakeholders."}
+                  ? "Shared with assessors."
+                  : "Visible to external stakeholders."}
             </p>
           </div>
 
@@ -575,7 +745,7 @@ export function RecordUtilitiesBar() {
                 type="submit"
                 size="sm"
                 disabled={!noteBody.trim() || savingNote}
-                className="h-9 rounded-lg px-4 text-[13px] font-semibold"
+                className="h-8 px-4 text-[13px] font-medium"
               >
                 {savingNote ? "Saving…" : "Save"}
               </Button>
@@ -598,7 +768,7 @@ export function RecordUtilitiesBar() {
               {comments.map((c) => (
                 <div
                   key={c.id}
-                  className="group rounded-[10px] border border-border bg-muted/40 p-3.5 transition hover:border-input hover:bg-card"
+                  className="group rounded-lg border border-border bg-card p-3.5 transition hover:border-input"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2">
@@ -676,7 +846,7 @@ export function RecordUtilitiesBar() {
               {identity.code && (
                 <Badge
                   variant="secondary"
-                  className="shrink-0 rounded-md bg-primary-soft px-2 py-0.5 font-mono text-[11.5px] font-semibold text-primary"
+                  className="shrink-0 rounded-full border border-info-border/80 bg-primary-soft px-2.5 py-0.5 font-mono text-[11px] font-semibold text-primary"
                 >
                   {identity.code}
                 </Badge>
@@ -684,8 +854,8 @@ export function RecordUtilitiesBar() {
             </div>
             <p className="mt-1 text-[12.5px] text-muted-foreground">
               {openIssuesCount === 0
-                ? `There are 0 open issues associated with this ${routeMatch.noun}.`
-                : `${openFindings.length} open finding${openFindings.length === 1 ? "" : "s"} and ${openPoams.length} active POA&M item${openPoams.length === 1 ? "" : "s"}.`}
+                ? "No open issues."
+                : `${openFindings.length} open finding${openFindings.length === 1 ? "" : "s"} · ${openPoams.length} active POA&M`}
             </p>
           </div>
 
@@ -699,9 +869,9 @@ export function RecordUtilitiesBar() {
                   setIssueSeverity("High");
                   setIssueFormKind("finding");
                 }}
-                className="h-8 rounded-lg border-primary text-xs font-semibold text-primary hover:bg-primary-soft hover:text-primary"
+                className="h-8 text-xs font-medium"
               >
-                <Plus className="h-3.5 w-3.5" />
+                <Plus className="h-3.5 w-3.5 text-primary" />
                 Log finding
               </Button>
               <Button
@@ -712,7 +882,7 @@ export function RecordUtilitiesBar() {
                   setIssueSeverity("Moderate");
                   setIssueFormKind("poam");
                 }}
-                className="h-8 rounded-lg border-input text-xs font-medium"
+                className="h-8 text-xs font-medium"
               >
                 <Plus className="h-3.5 w-3.5 text-muted-foreground" />
                 Create POA&amp;M
@@ -723,7 +893,7 @@ export function RecordUtilitiesBar() {
           {issueFormKind && (
             <form
               onSubmit={handleCreateIssue}
-              className="pa-utility-pane-enter space-y-3 rounded-[10px] border border-border bg-muted/40 p-3.5"
+              className="pa-utility-pane-enter space-y-3 rounded-lg border border-border bg-card p-3.5"
             >
               <div className="flex items-center justify-between">
                 <span className="text-[12.5px] font-semibold text-foreground">
@@ -933,7 +1103,7 @@ export function RecordUtilitiesBar() {
           {taskFormOpen && (
             <form
               onSubmit={handleCreateTask}
-              className="pa-utility-pane-enter space-y-3 rounded-[10px] border border-border bg-muted/40 p-3.5"
+              className="pa-utility-pane-enter space-y-3 rounded-lg border border-border bg-card p-3.5"
             >
               <div className="flex items-center justify-between">
                 <span className="text-[12.5px] font-semibold text-foreground">
@@ -1100,9 +1270,9 @@ export function RecordUtilitiesBar() {
                   <div
                     key={t.id}
                     className={cn(
-                      "rounded-[10px] border p-3 transition",
+                      "rounded-lg border p-3 transition",
                       isDone
-                        ? "border-border bg-muted/40 opacity-75"
+                        ? "border-border bg-card opacity-75"
                         : "border-border bg-card hover:border-input",
                     )}
                   >
@@ -1166,7 +1336,157 @@ export function RecordUtilitiesBar() {
       );
     }
 
-    // ---------- Pane 4: Activity History ----------
+    if (renderedPane === "related") {
+      const visibleGroups =
+        relatedGroupFilter === "all"
+          ? relatedGroups
+          : relatedGroups.filter((g) => g.key === relatedGroupFilter);
+      const programWorkspaces =
+        routeMatch.kind === "program"
+          ? [
+              { label: "SCTM workbook", route: "/sctm" },
+              { label: "Security plan (SSP)", route: "/ssp" },
+              { label: "Authorization", route: "/authorization" },
+              { label: "Lifecycle gates", route: "/lifecycle" },
+              { label: "Reuse & inheritance", route: "/reuse" },
+            ]
+          : [];
+
+      return (
+        <div className="space-y-4">
+          <div>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-base font-semibold tracking-[-0.01em] text-foreground">
+                Related
+              </h2>
+              {identity.code && (
+                <Badge
+                  variant="secondary"
+                  className="shrink-0 rounded-full border border-info-border/80 bg-primary-soft px-2.5 py-0.5 font-mono text-[11px] font-semibold text-primary"
+                >
+                  {identity.code}
+                </Badge>
+              )}
+            </div>
+            <p className="mt-1 text-[12.5px] text-muted-foreground">
+              {relatedCount === 0
+                ? `Linked systems, assessments, and assurance items for this ${routeMatch.noun}.`
+                : `${relatedCount} linked item${relatedCount === 1 ? "" : "s"} across ${relatedGroups.length} ${relatedGroups.length === 1 ? "category" : "categories"}.`}
+            </p>
+          </div>
+
+          {programWorkspaces.length > 0 && (
+            <div className="space-y-1.5">
+              <div className="text-[11px] font-semibold uppercase tracking-[0.04em] text-muted-foreground">
+                Program workspaces
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {programWorkspaces.map((ws) => (
+                  <button
+                    key={ws.route}
+                    type="button"
+                    onClick={() => navigate(ws.route)}
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-border bg-card px-2.5 py-1 text-[11.5px] font-medium text-foreground transition hover:border-info-border hover:bg-primary-soft/50 hover:text-primary"
+                  >
+                    <span>{ws.label}</span>
+                    <ArrowUpRight className="h-3 w-3 text-muted-foreground" />
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {relatedGroups.length > 1 && (
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => setRelatedGroupFilter("all")}
+                className={cn(
+                  "cursor-pointer rounded-full border px-2.5 py-1 text-[11px] font-medium transition",
+                  relatedGroupFilter === "all"
+                    ? "border-info-border bg-primary-soft font-semibold text-primary"
+                    : "border-border bg-card text-muted-foreground hover:text-foreground",
+                )}
+              >
+                All ({relatedCount})
+              </button>
+              {relatedGroups.map((g) => (
+                <button
+                  key={g.key}
+                  type="button"
+                  onClick={() => setRelatedGroupFilter(g.key)}
+                  className={cn(
+                    "cursor-pointer rounded-full border px-2.5 py-1 text-[11px] font-medium transition",
+                    relatedGroupFilter === g.key
+                      ? "border-info-border bg-primary-soft font-semibold text-primary"
+                      : "border-border bg-card text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {g.label} ({g.items.length})
+                </button>
+              ))}
+            </div>
+          )}
+
+          {visibleGroups.length === 0 ? (
+            <div className="rounded-xl border border-border bg-card p-5">
+              <div className="text-sm font-semibold text-foreground">No related records yet</div>
+              <p className="mt-1 text-[12.5px] leading-relaxed text-muted-foreground">
+                Linked subsystems, requirements, evidence, assessments, and risks for this{" "}
+                {routeMatch.noun} will appear here.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {visibleGroups.map((group) => (
+                <div key={group.key} className="space-y-2">
+                  <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-[0.04em] text-muted-foreground">
+                    <span>{group.label}</span>
+                    <span className="num">{group.items.length}</span>
+                  </div>
+                  <div className="space-y-1.5">
+                    {group.items.slice(0, 12).map((item) => (
+                      <button
+                        key={`${group.key}-${item.id}`}
+                        type="button"
+                        onClick={() => navigate(item.route)}
+                        className="group flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl border border-border bg-card px-3 py-2.5 text-left transition hover:border-info-border hover:bg-primary-soft/30"
+                      >
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex items-center gap-1.5">
+                            {item.code && (
+                              <span className="shrink-0 rounded-full border border-info-border/70 bg-primary-soft px-2 py-0.5 font-mono text-[10.5px] font-semibold text-primary">
+                                {item.code}
+                              </span>
+                            )}
+                            <span className="truncate text-[12.5px] font-semibold text-foreground group-hover:text-primary">
+                              {item.title}
+                            </span>
+                          </div>
+                          {item.status && (
+                            <div>
+                              <StatusBadge label={item.status} />
+                            </div>
+                          )}
+                        </div>
+                        <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground group-hover:text-primary" />
+                      </button>
+                    ))}
+                    {group.items.length > 12 && (
+                      <div className="px-1 text-[11px] text-muted-foreground">
+                        Showing top 12 of {group.items.length} items.
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    // ---------- Pane 5: Activity History ----------
     return (
       <div className="space-y-4">
         <div>

@@ -63,7 +63,7 @@ export function Dialog({
         </DialogHeader>
         <div className="overflow-y-auto px-6 py-5">{children}</div>
         {footer && (
-          <DialogFooter className="border-t border-border bg-muted/40 px-6 py-3.5 sm:justify-end [&_button]:rounded-lg [&_button]:whitespace-nowrap">
+          <DialogFooter className="border-t border-border bg-card px-6 py-3.5 sm:justify-end [&_button]:rounded-md [&_button]:whitespace-nowrap">
             {footer}
           </DialogFooter>
         )}

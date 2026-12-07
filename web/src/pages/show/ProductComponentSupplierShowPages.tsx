@@ -469,9 +469,9 @@ export function ProductShowPage({ id }: { id: string }) {
                 </Button>
               </div>
 
-              <div className="overflow-hidden rounded-xl border border-border bg-card">
+              <div className="overflow-hidden rounded-lg border border-border bg-card">
                 <Table className="min-w-[680px]">
-                  <TableHeader className="bg-muted/60">
+                  <TableHeader className="bg-[#fafafb]">
                     <TableRow>
                       <TableHead className="px-4">Part</TableHead>
                       <TableHead className="px-3">Kind</TableHead>
@@ -494,7 +494,7 @@ export function ProductShowPage({ id }: { id: string }) {
                         const previewCtls = el.claimed_controls.slice(0, 6);
                         const extraCtls = el.claimed_controls.length - previewCtls.length;
                         return (
-                          <TableRow key={el.id} className={isSubsystem ? "bg-muted/30" : undefined}>
+                          <TableRow key={el.id} className={isSubsystem ? "bg-[#fafafb]" : undefined}>
                             <TableCell
                               className="py-3 pr-4 align-top whitespace-normal"
                               style={{ paddingLeft: `${16 + depth * 22}px` }}
@@ -640,9 +640,9 @@ export function ProductShowPage({ id }: { id: string }) {
                 </Button>
               </div>
 
-              <div className="overflow-hidden rounded-xl border border-border bg-card">
+              <div className="overflow-hidden rounded-lg border border-border bg-card">
                 <Table className="min-w-[680px]">
-                  <TableHeader className="bg-muted/60">
+                  <TableHeader className="bg-[#fafafb]">
                     <TableRow>
                       <TableHead className="px-4">Control</TableHead>
                       <TableHead className="px-3">Determination</TableHead>
@@ -697,9 +697,9 @@ export function ProductShowPage({ id }: { id: string }) {
         })()}
 
       {tab === "adopters" && (
-        <div className="overflow-hidden rounded-xl border border-border bg-card">
+        <div className="overflow-hidden rounded-lg border border-border bg-card">
           <Table>
-            <TableHeader className="bg-muted/60">
+            <TableHeader className="bg-[#fafafb]">
               <TableRow>
                 <TableHead className="px-4">Program</TableHead>
                 <TableHead className="px-3">Delta standing</TableHead>
@@ -1088,7 +1088,7 @@ export function ComponentShowPage({ id }: { id: string }) {
                   {cmp.description || "Reusable component in the workspace library."}
                 </p>
                 {sourceProduct && (
-                  <div className="flex items-center justify-between rounded-lg bg-muted/60 px-3.5 py-2.5 text-xs">
+                  <div className="flex items-center justify-between rounded-lg border border-border bg-card px-3.5 py-2.5 text-xs">
                     <span className="text-muted-foreground">Extracted from product</span>
                     <Button
                       type="button"
@@ -1135,9 +1135,9 @@ export function ComponentShowPage({ id }: { id: string }) {
               </SectionCard>
             )}
             {tab === "claims" && (
-              <div className="overflow-hidden rounded-xl border border-border bg-card">
+              <div className="overflow-hidden rounded-lg border border-border bg-card">
                 <Table>
-                  <TableHeader className="bg-muted/60">
+                  <TableHeader className="bg-[#fafafb]">
                     <TableRow>
                       <TableHead className="px-4">Control</TableHead>
                       <TableHead className="px-3">Inherited standing</TableHead>
@@ -1297,7 +1297,6 @@ export function SupplierShowPage({ id }: { id: string }) {
         currentTrailLabel={sup.name}
         controlCode={sup.code}
         title={sup.name}
-        subtitle={`${sup.cmmc_level} · Contact ${sup.contact}`}
         badges={
           <>
             <StatusBadge label={sup.scrm_status} />
@@ -1313,7 +1312,7 @@ export function SupplierShowPage({ id }: { id: string }) {
 
       <AsideLayout
         main={
-          <SectionCard title="SCRM review notes" hint="Click to edit · Auto-saves">
+          <SectionCard title="SCRM review notes">
             <EditableProse
               value={sup.notes}
               ariaLabel="SCRM review notes"

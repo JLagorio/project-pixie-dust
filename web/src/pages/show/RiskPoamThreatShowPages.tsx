@@ -73,7 +73,6 @@ export function PoamShowPage({ id }: { id: string }) {
         currentTrailLabel={p.code}
         controlCode={p.code}
         title={p.title}
-        subtitle={`Control ${p.control_code || "—"} · Due ${p.due_date}`}
         badges={
           <>
             <StatusBadge label={p.severity} />
@@ -104,7 +103,7 @@ export function PoamShowPage({ id }: { id: string }) {
           <>
             {tab === "overview" && (
               <>
-                <SectionCard title="Milestones & remediation plan" hint="Click to edit · Auto-saves">
+                <SectionCard title="Milestones & remediation plan">
                   <EditableProse
                     value={p.milestones}
                     ariaLabel="POA&M milestones"
@@ -278,7 +277,7 @@ function PoamMilestonesPanel({ poamId, users }: { poamId: string; users: string[
         </div>
 
         {milestones.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-border bg-muted/40 px-3 py-4 text-center text-xs text-muted-foreground">
+          <div className="rounded-lg border border-dashed border-border bg-card px-3 py-4 text-center text-xs text-muted-foreground">
             No structured milestones yet. Add checkpoints for OSCAL / eMASS export.
           </div>
         ) : (
@@ -444,7 +443,6 @@ export function RiskShowPage({ id }: { id: string }) {
         ]}
         currentTrailLabel={r.title}
         title={r.title}
-        subtitle={`Likelihood ${r.likelihood} · Impact ${r.impact}`}
         badges={
           <>
             <StatusBadge label={r.severity} />
@@ -491,7 +489,7 @@ export function RiskShowPage({ id }: { id: string }) {
           <>
             {tab === "overview" && (
               <>
-                <SectionCard title="Risk determination & rationale" hint="Click to edit · Auto-saves">
+                <SectionCard title="Risk determination & rationale">
                   <EditableProse
                     value={r.rationale}
                     ariaLabel="Risk rationale"
@@ -674,7 +672,7 @@ function RiskAcceptanceLedgerPanel({
           return (
             <div
               key={stepRole}
-              className="space-y-1 rounded-lg border border-border bg-muted/40 p-3"
+              className="space-y-1 rounded-lg border border-border bg-card p-3"
             >
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-foreground">{stepRole}</span>
@@ -781,7 +779,6 @@ export function ThreatShowPage({ id }: { id: string }) {
         currentTrailLabel={threat.mitre_id}
         controlCode={threat.mitre_id}
         title={threat.name}
-        subtitle={`MITRE ATT&CK Tactic: ${threat.tactic}`}
         badges={
           <>
             <StatusBadge label={threat.mitigation_status} />
@@ -813,7 +810,6 @@ export function ThreatShowPage({ id }: { id: string }) {
               <div className="space-y-4">
                 <SectionCard
                   title="Mitigation posture & analysis notes"
-                  hint="Click to edit · Auto-saves"
                 >
                   <EditableProse
                     value={threat.notes}
@@ -826,7 +822,7 @@ export function ThreatShowPage({ id }: { id: string }) {
 
                 <SectionCard title={`Countering NIST SP 800-53 controls (${threat.mapped_controls.length})`}>
                   {threat.mapped_controls.length === 0 ? (
-                    <div className="rounded-lg border border-dashed border-border bg-muted/40 px-3 py-4 text-center text-xs text-muted-foreground">
+                    <div className="rounded-lg border border-dashed border-border bg-card px-3 py-4 text-center text-xs text-muted-foreground">
                       No countering controls mapped to {threat.mitre_id}.
                     </div>
                   ) : (

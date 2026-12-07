@@ -102,7 +102,7 @@ export function WorkspaceSettingsPage() {
                 ["Uploaded files", health.files_count],
                 ["Audit events", health.audit_count],
               ].map(([label, val]) => (
-                <div key={String(label)} className="rounded-lg border border-border bg-muted/50 p-3">
+                <div key={String(label)} className="rounded-lg border border-border bg-card p-3">
                   <div className="whitespace-nowrap text-xs text-muted-foreground">{label}</div>
                   <div className="num mt-1 text-xl font-semibold text-foreground">{val}</div>
                 </div>

@@ -50,18 +50,20 @@ pub fn migrate(conn: &Connection) -> AppResult<()> {
         );
 
         CREATE TABLE IF NOT EXISTS systems (
-            id               TEXT PRIMARY KEY,
-            program_id       TEXT NOT NULL REFERENCES programs(id) ON DELETE CASCADE,
-            code             TEXT NOT NULL,
-            name             TEXT NOT NULL,
-            kind             TEXT NOT NULL DEFAULT 'Subsystem',
-            baseline_name    TEXT NOT NULL DEFAULT 'NIST SP 800-53 Rev 5 High',
-            owner            TEXT NOT NULL DEFAULT '',
-            status           TEXT NOT NULL DEFAULT 'Active',
-            description      TEXT NOT NULL DEFAULT '',
-            created_at       TEXT NOT NULL,
-            parent_system_id TEXT NOT NULL DEFAULT '',
-            boundary_status  TEXT NOT NULL DEFAULT 'In Boundary'
+            id                TEXT PRIMARY KEY,
+            program_id        TEXT NOT NULL REFERENCES programs(id) ON DELETE CASCADE,
+            code              TEXT NOT NULL,
+            name              TEXT NOT NULL,
+            kind              TEXT NOT NULL DEFAULT 'Subsystem',
+            baseline_name     TEXT NOT NULL DEFAULT 'NIST SP 800-53 Rev 5 High',
+            owner             TEXT NOT NULL DEFAULT '',
+            status            TEXT NOT NULL DEFAULT 'Active',
+            description       TEXT NOT NULL DEFAULT '',
+            created_at        TEXT NOT NULL,
+            parent_system_id  TEXT NOT NULL DEFAULT '',
+            boundary_status   TEXT NOT NULL DEFAULT 'In Boundary',
+            product_id        TEXT NOT NULL DEFAULT '',
+            assessment_status TEXT NOT NULL DEFAULT 'In Assessment'
         );
 
         CREATE TABLE IF NOT EXISTS controls (
@@ -164,7 +166,8 @@ pub fn migrate(conn: &Connection) -> AppResult<()> {
             description        TEXT NOT NULL DEFAULT '',
             created_at         TEXT NOT NULL,
             deactivated_reason TEXT NOT NULL DEFAULT '',
-            reactivate_on      TEXT NOT NULL DEFAULT ''
+            reactivate_on      TEXT NOT NULL DEFAULT '',
+            system_id          TEXT NOT NULL DEFAULT ''
         );
 
         CREATE TABLE IF NOT EXISTS stig_rules (
@@ -1031,6 +1034,54 @@ pub fn migrate(conn: &Connection) -> AppResult<()> {
             ai_highlights_json       TEXT NOT NULL DEFAULT '[]'
         );
 
+        CREATE TABLE IF NOT EXISTS lru_software_artifacts (
+            id                TEXT PRIMARY KEY,
+            program_id        TEXT NOT NULL REFERENCES programs(id) ON DELETE CASCADE,
+            system_id         TEXT NOT NULL DEFAULT '',
+            asset_id          TEXT NOT NULL REFERENCES inventory_assets(id) ON DELETE CASCADE,
+            code              TEXT NOT NULL,
+            name              TEXT NOT NULL,
+            artifact_kind     TEXT NOT NULL DEFAULT 'Firmware',
+            version           TEXT NOT NULL DEFAULT '1.0.0',
+            target_version    TEXT NOT NULL DEFAULT '',
+            component_id      TEXT NOT NULL DEFAULT '',
+            sha256            TEXT NOT NULL DEFAULT '',
+            sbom_format       TEXT NOT NULL DEFAULT 'CycloneDX 1.5',
+            sbom_status       TEXT NOT NULL DEFAULT 'Verified',
+            sbom_generated_at TEXT NOT NULL DEFAULT '',
+            supplier          TEXT NOT NULL DEFAULT '',
+            updated_at        TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS sbom_packages (
+            id            TEXT PRIMARY KEY,
+            software_id   TEXT NOT NULL REFERENCES lru_software_artifacts(id) ON DELETE CASCADE,
+            program_id    TEXT NOT NULL REFERENCES programs(id) ON DELETE CASCADE,
+            purl          TEXT NOT NULL DEFAULT '',
+            package_name  TEXT NOT NULL,
+            version       TEXT NOT NULL,
+            fixed_version TEXT NOT NULL DEFAULT '',
+            license       TEXT NOT NULL DEFAULT 'Proprietary',
+            cve_id        TEXT NOT NULL DEFAULT '',
+            cve_severity  TEXT NOT NULL DEFAULT '',
+            cvss_score    TEXT NOT NULL DEFAULT '',
+            finding_id    TEXT NOT NULL DEFAULT '',
+            status        TEXT NOT NULL DEFAULT 'Clean'
+        );
+
+        CREATE TABLE IF NOT EXISTS assessment_systems (
+            id                 TEXT PRIMARY KEY,
+            assessment_id      TEXT NOT NULL REFERENCES assessments(id) ON DELETE CASCADE,
+            program_id         TEXT NOT NULL REFERENCES programs(id) ON DELETE CASCADE,
+            system_id          TEXT NOT NULL REFERENCES systems(id) ON DELETE CASCADE,
+            scope_note         TEXT NOT NULL DEFAULT '',
+            status             TEXT NOT NULL DEFAULT 'In Assessment',
+            controls_assessed  INTEGER NOT NULL DEFAULT 0,
+            controls_satisfied INTEGER NOT NULL DEFAULT 0,
+            open_findings      INTEGER NOT NULL DEFAULT 0,
+            UNIQUE(assessment_id, system_id)
+        );
+
         CREATE INDEX IF NOT EXISTS idx_ref_params_ctl ON ref_parameters(control_code);
         CREATE INDEX IF NOT EXISTS idx_ref_obj_ctl ON ref_objectives(control_code);
         CREATE INDEX IF NOT EXISTS idx_ref_cci_ctl ON ref_ccis(control_code);
@@ -1043,6 +1094,11 @@ pub fn migrate(conn: &Connection) -> AppResult<()> {
         CREATE INDEX IF NOT EXISTS idx_asmt_det_ctl ON assessment_determinations(program_id, control_code);
         CREATE INDEX IF NOT EXISTS idx_poam_ms_poam ON poam_milestones(poam_id);
         CREATE INDEX IF NOT EXISTS idx_gate_app_gate ON gate_approvals(gate_id);
+        CREATE INDEX IF NOT EXISTS idx_sw_asset ON lru_software_artifacts(asset_id);
+        CREATE INDEX IF NOT EXISTS idx_sw_prog ON lru_software_artifacts(program_id);
+        CREATE INDEX IF NOT EXISTS idx_sbom_pkg_sw ON sbom_packages(software_id);
+        CREATE INDEX IF NOT EXISTS idx_asmt_sys_asmt ON assessment_systems(assessment_id);
+        CREATE INDEX IF NOT EXISTS idx_asmt_sys_sys ON assessment_systems(system_id);
         ",
     )?;
 
@@ -1293,6 +1349,83 @@ fn run_versioned_migrations(conn: &Connection) -> AppResult<()> {
 
         tx.execute_batch("PRAGMA user_version = 6;")?;
         tx.commit()?;
+    }
+
+    if current_ver < 7 {
+        add_column_if_missing(conn, "systems", "product_id TEXT NOT NULL DEFAULT ''", "product_id")?;
+        add_column_if_missing(
+            conn,
+            "systems",
+            "assessment_status TEXT NOT NULL DEFAULT 'In Assessment'",
+            "assessment_status",
+        )?;
+        add_column_if_missing(conn, "findings", "system_id TEXT NOT NULL DEFAULT ''", "system_id")?;
+
+        conn.execute_batch(
+            "
+            CREATE TABLE IF NOT EXISTS lru_software_artifacts (
+                id                TEXT PRIMARY KEY,
+                program_id        TEXT NOT NULL REFERENCES programs(id) ON DELETE CASCADE,
+                system_id         TEXT NOT NULL DEFAULT '',
+                asset_id          TEXT NOT NULL REFERENCES inventory_assets(id) ON DELETE CASCADE,
+                code              TEXT NOT NULL,
+                name              TEXT NOT NULL,
+                artifact_kind     TEXT NOT NULL DEFAULT 'Firmware',
+                version           TEXT NOT NULL DEFAULT '1.0.0',
+                target_version    TEXT NOT NULL DEFAULT '',
+                component_id      TEXT NOT NULL DEFAULT '',
+                sha256            TEXT NOT NULL DEFAULT '',
+                sbom_format       TEXT NOT NULL DEFAULT 'CycloneDX 1.5',
+                sbom_status       TEXT NOT NULL DEFAULT 'Verified',
+                sbom_generated_at TEXT NOT NULL DEFAULT '',
+                supplier          TEXT NOT NULL DEFAULT '',
+                updated_at        TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS sbom_packages (
+                id            TEXT PRIMARY KEY,
+                software_id   TEXT NOT NULL REFERENCES lru_software_artifacts(id) ON DELETE CASCADE,
+                program_id    TEXT NOT NULL REFERENCES programs(id) ON DELETE CASCADE,
+                purl          TEXT NOT NULL DEFAULT '',
+                package_name  TEXT NOT NULL,
+                version       TEXT NOT NULL,
+                fixed_version TEXT NOT NULL DEFAULT '',
+                license       TEXT NOT NULL DEFAULT 'Proprietary',
+                cve_id        TEXT NOT NULL DEFAULT '',
+                cve_severity  TEXT NOT NULL DEFAULT '',
+                cvss_score    TEXT NOT NULL DEFAULT '',
+                finding_id    TEXT NOT NULL DEFAULT '',
+                status        TEXT NOT NULL DEFAULT 'Clean'
+            );
+
+            CREATE TABLE IF NOT EXISTS assessment_systems (
+                id                 TEXT PRIMARY KEY,
+                assessment_id      TEXT NOT NULL REFERENCES assessments(id) ON DELETE CASCADE,
+                program_id         TEXT NOT NULL REFERENCES programs(id) ON DELETE CASCADE,
+                system_id          TEXT NOT NULL REFERENCES systems(id) ON DELETE CASCADE,
+                scope_note         TEXT NOT NULL DEFAULT '',
+                status             TEXT NOT NULL DEFAULT 'In Assessment',
+                controls_assessed  INTEGER NOT NULL DEFAULT 0,
+                controls_satisfied INTEGER NOT NULL DEFAULT 0,
+                open_findings      INTEGER NOT NULL DEFAULT 0,
+                UNIQUE(assessment_id, system_id)
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_sw_asset ON lru_software_artifacts(asset_id);
+            CREATE INDEX IF NOT EXISTS idx_sw_prog ON lru_software_artifacts(program_id);
+            CREATE INDEX IF NOT EXISTS idx_sbom_pkg_sw ON sbom_packages(software_id);
+            CREATE INDEX IF NOT EXISTS idx_asmt_sys_asmt ON assessment_systems(assessment_id);
+            CREATE INDEX IF NOT EXISTS idx_asmt_sys_sys ON assessment_systems(system_id);
+            ",
+        )?;
+
+        crate::db::seed_v2::ensure_decomposition_and_multisystem_seeded(conn)?;
+        conn.execute_batch("PRAGMA user_version = 7;")?;
+    }
+
+    if current_ver < 8 {
+        crate::db::seed_v2::ensure_decomposition_and_multisystem_seeded(conn)?;
+        conn.execute_batch("PRAGMA user_version = 8;")?;
     }
 
     Ok(())

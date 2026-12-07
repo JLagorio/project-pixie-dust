@@ -357,14 +357,14 @@ export function DocumentsHubPage({ initialTab = "ssp" }: { initialTab?: DocTab }
               </CardHeader>
               <CardContent className="space-y-2 px-5">
                 {(sysHub?.interconnections || []).length === 0 ? (
-                  <div className="rounded-lg border border-dashed border-border bg-muted/40 p-4 text-center text-xs text-muted-foreground">
+                  <div className="rounded-lg border border-dashed border-border bg-card p-4 text-center text-xs text-muted-foreground">
                     No external interconnections registered.
                   </div>
                 ) : (
                   (sysHub?.interconnections || []).map((ic) => (
                     <div
                       key={ic.id}
-                      className="rounded-lg border border-border bg-muted/40 p-3 text-xs space-y-1"
+                      className="rounded-lg border border-border bg-card p-3 text-xs space-y-1"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-semibold text-foreground">
@@ -389,14 +389,14 @@ export function DocumentsHubPage({ initialTab = "ssp" }: { initialTab?: DocTab }
               </CardHeader>
               <CardContent className="space-y-2 px-5">
                 {(sysHub?.itcsc || []).length === 0 ? (
-                  <div className="rounded-lg border border-dashed border-border bg-muted/40 p-4 text-center text-xs text-muted-foreground">
+                  <div className="rounded-lg border border-dashed border-border bg-card p-4 text-center text-xs text-muted-foreground">
                     No ITCSC fields recorded.
                   </div>
                 ) : (
                   (sysHub?.itcsc || []).map((f) => (
                     <div
                       key={f.id}
-                      className="flex items-center justify-between gap-2 rounded-lg border border-border bg-muted/40 p-3 text-xs"
+                      className="flex items-center justify-between gap-2 rounded-lg border border-border bg-card p-3 text-xs"
                     >
                       <div className="min-w-0">
                         <div className="font-semibold text-foreground">{f.label}</div>
@@ -659,7 +659,7 @@ export function DocumentsHubPage({ initialTab = "ssp" }: { initialTab?: DocTab }
           )}
 
           {polStep === 5 && (
-            <div className="rounded-lg border border-border bg-muted/40 p-3.5 text-xs space-y-1.5">
+            <div className="rounded-lg border border-border bg-card p-3.5 text-xs space-y-1.5">
               <div>
                 <strong>Code / Title:</strong> {pCode || "—"} · {pTitle || "—"}
               </div>

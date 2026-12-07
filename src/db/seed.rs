@@ -155,6 +155,9 @@ pub fn clear_all_tables(tx: &Transaction<'_>) -> AppResult<()> {
     tx.execute_batch(
         "
         DROP TABLE IF EXISTS state;
+        DELETE FROM assessment_systems;
+        DELETE FROM sbom_packages;
+        DELETE FROM lru_software_artifacts;
         DELETE FROM change_impacts;
         DELETE FROM package_shares;
         DELETE FROM authorization_packages;

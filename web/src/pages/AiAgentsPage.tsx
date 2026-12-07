@@ -195,7 +195,7 @@ export function AiAgentsPage() {
                       </div>
                     </CardHeader>
                     <CardContent className="space-y-3 px-5">
-                      <div className="rounded-lg border border-border bg-muted/60 p-3 text-xs leading-relaxed text-foreground">
+                      <div className="rounded-lg border border-border bg-card p-3 text-xs leading-relaxed text-foreground">
                         {d.proposed_text}
                       </div>
                       <div className="text-xs text-muted-foreground">

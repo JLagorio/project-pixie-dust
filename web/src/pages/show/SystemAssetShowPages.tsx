@@ -1,6 +1,7 @@
-import { useState } from "react";
-import { Plus } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Download, Plus } from "lucide-react";
 import { api } from "@/api/client";
+import { SystemDecompositionTree } from "@/components/boundary/SystemDecompositionTree";
 import { DataTable, type ColumnDef } from "@/components/primitives/DataTable";
 import { Dialog } from "@/components/primitives/Dialog";
 import { EditableSelect, EditableText, EditableProse } from "@/components/primitives/Editable";
@@ -11,6 +12,7 @@ import {
   TraceBand,
 } from "@/components/primitives/RecordLayout";
 import { PreviewTarget, RecordPreviewDrawer } from "@/components/primitives/RecordPreviewDrawer";
+import { RowActionsMenu } from "@/components/primitives/RowActionsMenu";
 import { StatusBadge } from "@/components/primitives/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -25,10 +27,12 @@ import {
   SYSTEM_STATUSES,
 } from "@/lib/vocabulary";
 import type {
+  Assessment,
   Control,
   Evidence,
   Finding,
   InventoryAsset,
+  LruSoftwareArtifact,
   Requirement,
   StigRule,
   SystemRecord,
@@ -42,7 +46,14 @@ export function SystemShowPage({ id }: { id: string }) {
   const { bundle, loading, error } = useRecordBundle<SystemRecord>("system", id, true);
   const sys = bundle?.record ?? null;
   const [tab, setTab] = useState<
-    "overview" | "controls" | "requirements" | "evidence" | "assets" | "findings"
+    | "overview"
+    | "decomposition"
+    | "controls"
+    | "requirements"
+    | "evidence"
+    | "assets"
+    | "assessments"
+    | "findings"
   >("overview");
   const [preview, setPreview] = useState<PreviewTarget | null>(null);
   const [reqOpen, setReqOpen] = useState(false);
@@ -259,7 +270,42 @@ export function SystemShowPage({ id }: { id: string }) {
     }
   };
 
+  const sysSoftware = bundle.system_extras?.software_artifacts ?? [];
+  const parentSys = bundle.system_extras?.parent_system ?? null;
+  const linkedProduct = bundle.system_extras?.product ?? null;
+  const scopedSystems = [sys, ...(bundle.systems ?? []).filter((s) => s.id !== sys.id)];
   const fndStigCount = bundle.findings.length + bundle.stig_rules.length;
+
+  const asmtCols: ColumnDef<Assessment>[] = [
+    {
+      key: "title",
+      header: "Assessment",
+      sortValue: (a) => a.title,
+      render: (a) => <span className="font-semibold text-foreground">{a.title}</span>,
+    },
+    { key: "kind", header: "Type", sortValue: (a) => a.kind, render: (a) => a.kind },
+    {
+      key: "lead",
+      header: "Lead assessor",
+      sortValue: (a) => a.lead_assessor,
+      render: (a) => a.lead_assessor,
+    },
+    {
+      key: "window",
+      header: "Window",
+      render: (a) => (
+        <span className="font-mono text-xs text-muted-foreground">
+          {a.window_start || "—"} → {a.window_end || "—"}
+        </span>
+      ),
+    },
+    {
+      key: "status",
+      header: "Status",
+      sortValue: (a) => a.status,
+      render: (a) => <StatusBadge label={a.status} />,
+    },
+  ];
 
   return (
     <div className="space-y-6">
@@ -267,46 +313,75 @@ export function SystemShowPage({ id }: { id: string }) {
         trail={[
           { label: progCode, route: "/overview" },
           { label: "System & boundary", route: "/system" },
+          ...(parentSys
+            ? [{ label: parentSys.code, route: `/systems/${encodeURIComponent(parentSys.id)}` }]
+            : []),
         ]}
         currentTrailLabel={sys.code}
         controlCode={sys.code}
         title={sys.name}
-        subtitle={`${sys.kind} · Baseline ${sys.baseline_name || "Unassigned"}`}
         badges={
           <>
-            <StatusBadge label={sys.status} />
+            <StatusBadge label={sys.boundary_status || sys.status} />
+            <StatusBadge label={sys.assessment_status || "In Progress"} />
             <StatusBadge label={sys.kind} />
+            {linkedProduct && (
+              <span className="rounded-full border border-info-border bg-primary-soft px-2.5 py-0.5 text-[11px] font-medium text-primary">
+                Product {linkedProduct.code}
+              </span>
+            )}
           </>
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Button type="button" variant="outline" size="sm" onClick={() => setReqOpen(true)}>
-              <Plus className="h-3.5 w-3.5" />
-              Allocate requirement
-            </Button>
+            <a
+              href={api.systemSbomDownloadUrl(sys.id)}
+              download={`${sys.code}-system-sbom.cdx.json`}
+              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border bg-card px-3 text-xs font-medium text-foreground hover:border-info-border hover:bg-primary-soft hover:text-primary"
+            >
+              <Download className="h-3.5 w-3.5" />
+              System SBOM (.cdx.json)
+            </a>
             <Button
               type="button"
-              variant="secondary"
               size="sm"
-              className="bg-primary-soft text-primary hover:bg-primary-soft/80"
+              className="rounded-full"
               onClick={() => setAssetOpen(true)}
             >
               <Plus className="h-3.5 w-3.5" />
               Add asset
             </Button>
+            <RowActionsMenu
+              triggerVariant="header"
+              ariaLabel="More system actions"
+              items={[
+                {
+                  label: "Allocate requirement",
+                  icon: <Plus className="h-3.5 w-3.5" />,
+                  onClick: () => setReqOpen(true),
+                },
+              ]}
+            />
           </div>
         }
         facts={[
           { label: "Baseline", value: sys.baseline_name || "Unassigned" },
           { label: "Owner", value: sys.owner || "Unassigned" },
-          { label: "Boundary assets", value: bundle.inventory_assets.length },
+          { label: "LRUs / Assets", value: bundle.inventory_assets.length },
+          { label: "SW / Firmware", value: sysSoftware.length },
         ]}
         tabs={[
           { key: "overview", label: "Overview" },
+          {
+            key: "decomposition",
+            label: "Decomposition & SBOM",
+            count: sysSoftware.length || bundle.inventory_assets.length,
+          },
           { key: "controls", label: "Controls", count: bundle.controls.length },
           { key: "requirements", label: "Requirements", count: bundle.requirements.length },
           { key: "evidence", label: "Evidence", count: bundle.evidence.length },
           { key: "assets", label: "Assets", count: bundle.inventory_assets.length },
+          { key: "assessments", label: "Assessments", count: bundle.assessments.length },
           { key: "findings", label: "Findings & STIG", count: fndStigCount },
         ]}
         activeTab={tab}
@@ -315,13 +390,24 @@ export function SystemShowPage({ id }: { id: string }) {
 
       <TraceBand stages={buildChainStages(bundle, "system")} activeStage="system" />
 
+      {tab === "decomposition" && (
+        <SystemDecompositionTree
+          programId={sys.program_id || activeProgramId}
+          systems={scopedSystems}
+          assets={bundle.inventory_assets}
+          softwareArtifacts={sysSoftware}
+          allowAddSystem={false}
+          initialSystemFilter={sys.parent_system_id ? "all" : sys.id}
+          onRefresh={bump}
+        />
+      )}
+
       {tab === "overview" && (
         <AsideLayout
           main={
             <>
               <SectionCard
                 title="System boundary & architectural scope"
-                hint="Click to edit · Auto-saves"
               >
                 <EditableProse
                   value={sys.description}
@@ -458,6 +544,18 @@ export function SystemShowPage({ id }: { id: string }) {
           searchText={(a) => `${a.code} ${a.name} ${a.vendor}`}
           onRowClick={(a) => navigate(`/inventory/${encodeURIComponent(a.id)}`)}
           onPreview={(a) => setPreview({ kind: "asset", id: a.id })}
+        />
+      )}
+
+      {tab === "assessments" && (
+        <DataTable
+          rows={bundle.assessments}
+          rowKey={(a) => a.id}
+          columns={asmtCols}
+          searchPlaceholder="Filter assessments covering this system…"
+          searchText={(a) => `${a.title} ${a.kind} ${a.lead_assessor}`}
+          onRowClick={(a) => navigate(`/assessments/${encodeURIComponent(a.id)}`)}
+          emptyTitle="No assessments scoped to this system yet"
         />
       )}
 
@@ -604,9 +702,28 @@ export function SystemShowPage({ id }: { id: string }) {
 /* ==================== INVENTORY ASSET SHOW PAGE ==================== */
 
 export function AssetShowPage({ id }: { id: string }) {
-  const { users, toast, bump } = useApp();
+  const { users, toast, bump, revision } = useApp();
   const { bundle, loading, error } = useRecordBundle<InventoryAsset>("asset", id, true);
   const asset = bundle?.record ?? null;
+  const [swArtifacts, setSwArtifacts] = useState<LruSoftwareArtifact[]>([]);
+
+  useEffect(() => {
+    if (!asset?.program_id) return;
+    let cancelled = false;
+    api
+      .getSystemHub(asset.program_id)
+      .then((hub) => {
+        if (!cancelled) {
+          setSwArtifacts((hub.software_artifacts ?? []).filter((sw) => sw.asset_id === asset.id));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setSwArtifacts([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [asset?.id, asset?.program_id, revision]);
 
   if (!bundle || !asset) {
     return (
@@ -640,7 +757,6 @@ export function AssetShowPage({ id }: { id: string }) {
         currentTrailLabel={asset.code}
         controlCode={asset.code}
         title={asset.name}
-        subtitle={`${asset.asset_type} · ${asset.vendor}`}
         badges={
           <>
             <StatusBadge label={asset.status} />
@@ -655,7 +771,83 @@ export function AssetShowPage({ id }: { id: string }) {
       />
 
       <AsideLayout
-        main={<MappedElementsSection bundle={bundle} />}
+        main={
+          <div className="space-y-5">
+            <SectionCard
+              title={`Tier-4 Software, Firmware & SBOMs (${swArtifacts.length})`}
+            >
+              {swArtifacts.length === 0 ? (
+                <p className="text-[13px] text-muted-foreground">
+                  No software or firmware artifacts mapped to {asset.code} yet. Open System & boundary → Decomposition & SBOM to register firmware.
+                </p>
+              ) : (
+                <div className="space-y-2.5">
+                  {swArtifacts.map((sw) => {
+                    const cves = (sw.packages ?? []).filter((p) => p.cve_id.trim().length > 0);
+                    return (
+                      <div
+                        key={sw.id}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/15 px-3.5 py-2.5"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-mono text-xs font-semibold text-primary">
+                              {sw.code}
+                            </span>
+                            <span className="text-[13.5px] font-semibold text-foreground">
+                              {sw.name}
+                            </span>
+                            <span className="font-mono text-xs text-muted-foreground">
+                              v{sw.version}
+                            </span>
+                            <StatusBadge label={sw.sbom_status} />
+                          </div>
+                          <p className="mt-0.5 text-[12px] text-muted-foreground tabular-nums">
+                            {sw.artifact_kind} · {sw.supplier || asset.vendor} ·{" "}
+                            {sw.packages?.length ?? 0} packages
+                            {cves.length > 0 ? ` · ${cves.length} CVE(s)` : ""}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="xs"
+                            className="rounded-full"
+                            onClick={async () => {
+                              try {
+                                await api.generateSoftwareSbom(sw.id);
+                                toast(`Generated CycloneDX 1.5 SBOM for ${sw.code}`);
+                                bump();
+                              } catch (err) {
+                                toast(
+                                  err instanceof Error ? err.message : "Could not generate SBOM",
+                                  "error",
+                                );
+                              }
+                            }}
+                          >
+                            Generate SBOM
+                          </Button>
+                          <a
+                            href={api.softwareSbomDownloadUrl(sw.id)}
+                            download={`${sw.code}-sbom.cdx.json`}
+                            className="inline-flex h-6 items-center gap-1 rounded-full border border-border bg-card px-2.5 text-[11.5px] font-medium text-foreground hover:border-info-border hover:bg-primary-soft hover:text-primary"
+                          >
+                            <Download className="h-3 w-3" />
+                            .cdx.json
+                          </a>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </SectionCard>
+
+            <MappedElementsSection bundle={bundle} />
+          </div>
+        }
         aside={
           <DetailsCard
             title="Asset details"

@@ -13,13 +13,14 @@ use crate::models::{
     Assessment, AuditEvent, Comment, Control, Evidence, Finding, InventoryAsset, PoamItem,
     RecordDetailBundle, Requirement, Risk, StigRule, SystemRecord, Task, ThreatTechnique,
 };
+use crate::routes::assurance::load_assessment_scopes;
 use crate::routes::catalog::{map_component, map_framework, map_product, map_supplier};
 use crate::routes::governance::{map_plan, map_policy, map_threat};
-use crate::routes::system::map_asset;
+use crate::routes::system::{load_program_software_artifacts, map_asset};
 use crate::routes::workspace::map_task;
 use crate::services::assurance::{
-    map_audit, map_control, map_evidence, map_finding, map_poam, map_requirement, map_risk,
-    map_stig, map_system,
+    map_audit, map_control, map_evidence, map_finding, map_poam, map_program, map_requirement,
+    map_risk, map_stig, map_system,
 };
 use crate::state::AppState;
 
@@ -44,6 +45,7 @@ fn map_assessment(r: &rusqlite::Row<'_>) -> rusqlite::Result<Assessment> {
         window_end: r.get(7)?,
         summary: r.get(8)?,
         created_at: r.get(9)?,
+        target_systems: vec![],
     })
 }
 
@@ -183,7 +185,7 @@ fn load_findings_for_codes(
     }
     let mut stmt = conn.prepare(
         "SELECT id, program_id, assessment_id, title, kind, severity, control_code, asset, status,
-                owner, due_date, description, created_at, deactivated_reason, reactivate_on
+                owner, due_date, description, created_at, deactivated_reason, reactivate_on, system_id
          FROM findings WHERE program_id = ?1 ORDER BY created_at DESC",
     )?;
     let all = stmt
@@ -424,8 +426,8 @@ fn extract_lru_codes(text: &str) -> Vec<String> {
 
 fn load_all_program_systems(conn: &Connection, program_id: &str) -> AppResult<Vec<SystemRecord>> {
     let mut stmt = conn.prepare(
-        "SELECT id, program_id, code, name, kind, baseline_name, owner, status, description, created_at, boundary_status
-         FROM systems WHERE program_id = ?1 ORDER BY created_at ASC",
+        "SELECT id, program_id, code, name, kind, baseline_name, owner, status, description, created_at, boundary_status, parent_system_id, product_id, assessment_status
+         FROM systems WHERE program_id = ?1 ORDER BY CASE WHEN parent_system_id='' THEN 0 ELSE 1 END, created_at ASC",
     )?;
     let rows = stmt
         .query_map([program_id], map_system)?
@@ -554,22 +556,72 @@ fn populate_system_relations(
 ) -> AppResult<()> {
     let all_systems = load_all_program_systems(conn, &sys.program_id)?;
     let all_assets = load_all_program_assets(conn, &sys.program_id)?;
-    let sole_system = all_systems.len() == 1;
+    let root_systems_count = all_systems
+        .iter()
+        .filter(|s| s.parent_system_id.trim().is_empty())
+        .count();
+    let sole_system = all_systems.len() == 1 || (sys.parent_system_id.is_empty() && root_systems_count == 1);
 
-    let linked_asset_ids: HashSet<String> = conn
-        .prepare("SELECT id FROM inventory_assets WHERE program_id = ?1 AND system_id = ?2")
-        .and_then(|mut s| {
-            s.query_map(params![&sys.program_id, &sys.id], |r| r.get::<_, String>(0))
-                .map(|rows| rows.filter_map(|x| x.ok()).collect())
+    // Collect descendant subsystems when viewing a parent system
+    let mut scope_sys_ids: HashSet<String> = HashSet::new();
+    scope_sys_ids.insert(sys.id.clone());
+    loop {
+        let before = scope_sys_ids.len();
+        for s in &all_systems {
+            if !s.parent_system_id.trim().is_empty() && scope_sys_ids.contains(&s.parent_system_id) {
+                scope_sys_ids.insert(s.id.clone());
+            }
+        }
+        if scope_sys_ids.len() == before {
+            break;
+        }
+    }
+
+    // Populate child subsystems (or parent system if viewing a subsystem)
+    let related_systems: Vec<SystemRecord> = all_systems
+        .iter()
+        .filter(|s| {
+            s.id != sys.id
+                && (scope_sys_ids.contains(&s.id)
+                    || (!sys.parent_system_id.is_empty() && s.id == sys.parent_system_id))
         })
-        .unwrap_or_default();
+        .cloned()
+        .collect();
+    bundle.systems = related_systems.clone();
+
+    let mut linked_asset_ids: HashSet<String> = HashSet::new();
+    if let Ok(mut st) =
+        conn.prepare("SELECT id, system_id FROM inventory_assets WHERE program_id = ?1")
+        && let Ok(rows) =
+            st.query_map([&sys.program_id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+    {
+        for (aid, asys) in rows.flatten() {
+            if scope_sys_ids.contains(&asys) {
+                linked_asset_ids.insert(aid);
+            }
+        }
+    }
+
+    let scope_systems_for_token: Vec<&SystemRecord> = all_systems
+        .iter()
+        .filter(|s| scope_sys_ids.contains(&s.id))
+        .collect();
 
     bundle.inventory_assets = all_assets
         .into_iter()
-        .filter(|a| linked_asset_ids.contains(&a.id) || system_matches_asset(sys, a, sole_system))
+        .filter(|a| {
+            linked_asset_ids.contains(&a.id)
+                || scope_systems_for_token
+                    .iter()
+                    .any(|sc| system_matches_asset(sc, a, sole_system))
+        })
         .collect();
 
     let mut tokens: Vec<String> = vec![sys.code.clone(), sys.name.clone()];
+    for s in &related_systems {
+        tokens.push(s.code.clone());
+        tokens.push(s.name.clone());
+    }
     for a in &bundle.inventory_assets {
         tokens.push(a.code.clone());
         tokens.push(a.name.clone());
@@ -582,14 +634,19 @@ fn populate_system_relations(
 
     let any_token_in = |text: &str| -> bool { tokens.iter().any(|t| contains_ci(text, t)) };
 
-    // Requirements allocated via relational table or legacy string match
-    let allocated_req_ids: HashSet<String> = conn
-        .prepare("SELECT requirement_id FROM requirement_allocations WHERE system_id = ?1")
-        .and_then(|mut s| {
-            s.query_map([&sys.id], |r| r.get::<_, String>(0))
-                .map(|rows| rows.filter_map(|x| x.ok()).collect())
-        })
-        .unwrap_or_default();
+    // Requirements allocated via relational table or legacy string match across system + child subsystems
+    let mut allocated_req_ids: HashSet<String> = HashSet::new();
+    if let Ok(mut s) =
+        conn.prepare("SELECT requirement_id, system_id FROM requirement_allocations WHERE program_id = ?1")
+        && let Ok(rows) =
+            s.query_map([&sys.program_id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+    {
+        for (rid, rsid) in rows.flatten() {
+            if scope_sys_ids.contains(&rsid) {
+                allocated_req_ids.insert(rid);
+            }
+        }
+    }
     let mut r_stmt = conn.prepare(
         "SELECT id, program_id, code, title, statement, allocated_to, control_codes, owner, status, created_at, origin
          FROM requirements WHERE program_id = ?1 ORDER BY code ASC",
@@ -607,10 +664,10 @@ fn populate_system_relations(
         })
         .collect();
 
-    // Findings affecting this system's assets or subsystem
+    // Findings affecting this system (direct system_id or asset/title/desc match)
     let mut f_stmt = conn.prepare(
         "SELECT id, program_id, assessment_id, title, kind, severity, control_code, asset, status,
-                owner, due_date, description, created_at, deactivated_reason, reactivate_on
+                owner, due_date, description, created_at, deactivated_reason, reactivate_on, system_id
          FROM findings WHERE program_id = ?1 ORDER BY created_at DESC",
     )?;
     let all_findings = f_stmt
@@ -620,20 +677,26 @@ fn populate_system_relations(
         .into_iter()
         .filter(|f| {
             sole_system
+                || (!f.system_id.is_empty() && scope_sys_ids.contains(&f.system_id))
                 || any_token_in(&f.asset)
                 || any_token_in(&f.title)
                 || any_token_in(&f.description)
         })
         .collect();
 
-    // Controls: union of component_control_implementations, requirement-mapped codes, finding control codes, and narrative mentions
-    let rel_control_ids: HashSet<String> = conn
-        .prepare("SELECT control_id FROM component_control_implementations WHERE system_id = ?1")
-        .and_then(|mut s| {
-            s.query_map([&sys.id], |r| r.get::<_, String>(0))
-                .map(|rows| rows.filter_map(|x| x.ok()).collect())
-        })
-        .unwrap_or_default();
+    // Controls: union of component_control_implementations across scope, requirement-mapped codes, finding control codes, and narrative mentions
+    let mut rel_control_ids: HashSet<String> = HashSet::new();
+    if let Ok(mut s) = conn.prepare(
+        "SELECT control_id, system_id FROM component_control_implementations WHERE program_id = ?1",
+    ) && let Ok(rows) =
+        s.query_map([&sys.program_id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+    {
+        for (cid, csid) in rows.flatten() {
+            if scope_sys_ids.contains(&csid) {
+                rel_control_ids.insert(cid);
+            }
+        }
+    }
     let mut ctl_codes: HashSet<String> = HashSet::new();
     for r in &bundle.requirements {
         for c in &r.control_codes {
@@ -761,6 +824,57 @@ fn populate_system_relations(
     }
     let audit_refs: Vec<&str> = audit_ids.iter().map(|s| s.as_str()).collect();
     bundle.audit_events = load_audit_events(conn, &audit_refs, Some(&sys.program_id), Some(&sys.code))?;
+
+    // Assessments covering this system (or root parent)
+    let target_root = if sys.parent_system_id.trim().is_empty() {
+        sys.id.clone()
+    } else {
+        sys.parent_system_id.clone()
+    };
+    if let Ok(mut a_st) = conn.prepare(
+        "SELECT a.id, a.program_id, a.title, a.kind, a.lead_assessor, a.status, a.window_start, a.window_end, a.summary, a.created_at
+         FROM assessments a
+         JOIN assessment_systems asys ON asys.assessment_id = a.id
+         WHERE asys.system_id = ?1 OR asys.system_id = ?2
+         ORDER BY a.window_start DESC",
+    ) && let Ok(rows) = a_st.query_map(params![&sys.id, &target_root], map_assessment)
+    {
+        bundle.assessments = rows.filter_map(|x| x.ok()).collect();
+    }
+
+    // Tier-4 software / firmware artifacts + optional parent & product info in system_extras
+    let scope_asset_ids: HashSet<String> =
+        bundle.inventory_assets.iter().map(|a| a.id.clone()).collect();
+    let all_sw = load_program_software_artifacts(conn, &sys.program_id)?;
+    let scoped_sw: Vec<_> = all_sw
+        .into_iter()
+        .filter(|sw| scope_sys_ids.contains(&sw.system_id) || scope_asset_ids.contains(&sw.asset_id))
+        .collect();
+    let parent_system = if !sys.parent_system_id.trim().is_empty() {
+        all_systems
+            .iter()
+            .find(|s| s.id == sys.parent_system_id)
+            .cloned()
+    } else {
+        None
+    };
+    let product = if !sys.product_id.trim().is_empty() {
+        conn.query_row(
+            "SELECT id, code, name, business_line, owner, status, compliance_pct, description, updated_at
+             FROM products WHERE id = ?1 LIMIT 1",
+            [&sys.product_id],
+            map_product,
+        )
+        .ok()
+    } else {
+        None
+    };
+    bundle.system_extras = Some(serde_json::json!({
+        "software_artifacts": scoped_sw,
+        "parent_system": parent_system,
+        "product": product,
+    }));
+
     Ok(())
 }
 
@@ -793,20 +907,136 @@ pub async fn get_record_detail(
         tasks: vec![],
         comments: vec![],
         control_extras: None,
+        program_extras: None,
+        system_extras: None,
     };
 
     match kind_norm.as_str() {
+        "program" => {
+            let prog = db
+                .query_row(
+                    "SELECT id, code, name, host, acq_phase, rmf_step, confidentiality, integrity, availability, owner, status, description, archived, created_at, updated_at, business_line, sponsor, start_date, target_date
+                     FROM programs WHERE id = ?1 OR UPPER(code) = UPPER(?1) LIMIT 1",
+                    params![id],
+                    map_program,
+                )
+                .map_err(|_| AppError::NotFound(format!("Program '{id}' not found")))?;
+
+            bundle.program_id = Some(prog.id.clone());
+            bundle.program_code = Some(prog.code.clone());
+            bundle.record =
+                serde_json::to_value(&prog).map_err(|e| AppError::Internal(e.to_string()))?;
+
+            bundle.systems = load_all_program_systems(&db, &prog.id)?;
+            bundle.inventory_assets = load_all_program_assets(&db, &prog.id)?;
+
+            let mut f_stmt = db.prepare(
+                "SELECT id, program_id, assessment_id, title, kind, severity, control_code, asset, status,
+                        owner, due_date, description, created_at, deactivated_reason, reactivate_on
+                 FROM findings
+                 WHERE program_id = ?1
+                 ORDER BY CASE status WHEN 'Open' THEN 0 WHEN 'In remediation' THEN 1 ELSE 2 END, created_at DESC",
+            )?;
+            bundle.findings = f_stmt
+                .query_map([&prog.id], map_finding)?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+
+            let mut p_stmt = db.prepare(
+                "SELECT id, program_id, code, title, control_code, finding_id, severity, status, owner,
+                        due_date, milestones, resources, created_at
+                 FROM poam_items WHERE program_id = ?1 ORDER BY due_date ASC",
+            )?;
+            bundle.poam_items = p_stmt
+                .query_map([&prog.id], map_poam)?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+
+            let mut rk_stmt = db.prepare(
+                "SELECT id, program_id, title, severity, likelihood, impact, status, owner, control_code,
+                        finding_id, poam_id, due_date, ao_decision, rationale, created_at, response, accepted_until
+                 FROM risks WHERE program_id = ?1 ORDER BY created_at DESC",
+            )?;
+            bundle.risks = rk_stmt
+                .query_map([&prog.id], map_risk)?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+
+            let mut a_stmt = db.prepare(
+                "SELECT id, program_id, title, kind, lead_assessor, status, window_start, window_end, summary, created_at
+                 FROM assessments WHERE program_id = ?1 ORDER BY window_start DESC",
+            )?;
+            bundle.assessments = a_stmt
+                .query_map([&prog.id], map_assessment)?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+
+            let mut r_stmt = db.prepare(
+                "SELECT id, program_id, code, title, statement, allocated_to, control_codes, owner, status, created_at, origin
+                 FROM requirements WHERE program_id = ?1 ORDER BY code ASC LIMIT 40",
+            )?;
+            bundle.requirements = r_stmt
+                .query_map([&prog.id], map_requirement)?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+
+            let mut e_stmt = db.prepare(
+                "SELECT id, program_id, code, title, kind, requirement_code, control_code, owner, status,
+                        file_id, file_name, collected_at, renew_by, review_note, reviewed_by, reviewed_at,
+                        source_system, external_id, external_url, content_preview, diagram_spec_json
+                 FROM evidence
+                 WHERE program_id = ?1
+                 ORDER BY CASE WHEN status IN ('Pending review', 'Needs revision') THEN 0 ELSE 1 END, collected_at DESC
+                 LIMIT 30",
+            )?;
+            bundle.evidence = e_stmt
+                .query_map([&prog.id], map_evidence)?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+
+            let mut ev_stmt = db.prepare(
+                "SELECT id, actor, action, entity_type, entity_id, program_id, summary, created_at
+                 FROM audit_events
+                 WHERE program_id = ?1
+                    OR (LOWER(entity_type) = 'program' AND (entity_id = ?1 OR UPPER(entity_id) = UPPER(?2)))
+                 ORDER BY id DESC
+                 LIMIT 50",
+            )?;
+            bundle.audit_events = ev_stmt
+                .query_map(params![&prog.id, &prog.code], map_audit)?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+
+            let adoptions: Vec<serde_json::Value> = db
+                .prepare(
+                    "SELECT pa.id, pa.source_kind, pa.source_id,
+                            COALESCE(pr.code, cm.code, pa.source_id) AS source_code,
+                            COALESCE(pr.name, cm.name, pa.source_id) AS source_name,
+                            pa.delta_status
+                     FROM program_adoptions pa
+                     LEFT JOIN products pr ON pa.source_kind = 'product' AND pr.id = pa.source_id
+                     LEFT JOIN components cm ON pa.source_kind = 'component' AND cm.id = pa.source_id
+                     WHERE pa.program_id = ?1
+                     ORDER BY pa.adopted_at ASC",
+                )?
+                .query_map([&prog.id], |r| {
+                    Ok(serde_json::json!({
+                        "id": r.get::<_, String>(0)?,
+                        "source_kind": r.get::<_, String>(1)?,
+                        "source_id": r.get::<_, String>(2)?,
+                        "source_code": r.get::<_, String>(3)?,
+                        "source_name": r.get::<_, String>(4)?,
+                        "delta_status": r.get::<_, String>(5)?,
+                    }))
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+
+            bundle.program_extras = Some(serde_json::json!({ "adoptions": adoptions }));
+        }
         "system" => {
             let sys = if let Some(pid) = resolved_pid.as_deref() {
                 db.query_row(
-                    "SELECT id, program_id, code, name, kind, baseline_name, owner, status, description, created_at, boundary_status
+                    "SELECT id, program_id, code, name, kind, baseline_name, owner, status, description, created_at, boundary_status, parent_system_id, product_id, assessment_status
                      FROM systems WHERE (id = ?1 OR UPPER(code) = UPPER(?1)) AND program_id = ?2 LIMIT 1",
                     params![id, pid],
                     map_system,
                 )
             } else {
                 db.query_row(
-                    "SELECT id, program_id, code, name, kind, baseline_name, owner, status, description, created_at, boundary_status
+                    "SELECT id, program_id, code, name, kind, baseline_name, owner, status, description, created_at, boundary_status, parent_system_id, product_id, assessment_status
                      FROM systems WHERE id = ?1 OR UPPER(code) = UPPER(?1) LIMIT 1",
                     params![id],
                     map_system,
@@ -972,7 +1202,7 @@ pub async fn get_record_detail(
             let f = if let Some(pid) = resolved_pid.as_deref() {
                 db.query_row(
                     "SELECT id, program_id, assessment_id, title, kind, severity, control_code, asset, status,
-                            owner, due_date, description, created_at, deactivated_reason, reactivate_on
+                            owner, due_date, description, created_at, deactivated_reason, reactivate_on, system_id
                      FROM findings WHERE id = ?1 AND program_id = ?2 LIMIT 1",
                     params![id, pid],
                     map_finding,
@@ -980,7 +1210,7 @@ pub async fn get_record_detail(
             } else {
                 db.query_row(
                     "SELECT id, program_id, assessment_id, title, kind, severity, control_code, asset, status,
-                            owner, due_date, description, created_at, deactivated_reason, reactivate_on
+                            owner, due_date, description, created_at, deactivated_reason, reactivate_on, system_id
                      FROM findings WHERE id = ?1 LIMIT 1",
                     params![id],
                     map_finding,
@@ -1176,7 +1406,7 @@ pub async fn get_record_detail(
             )?;
         }
         "assessment" => {
-            let a = if let Some(pid) = resolved_pid.as_deref() {
+            let mut a = if let Some(pid) = resolved_pid.as_deref() {
                 db.query_row(
                     "SELECT id, program_id, title, kind, lead_assessor, status, window_start, window_end, summary, created_at
                      FROM assessments WHERE id = ?1 AND program_id = ?2 LIMIT 1",
@@ -1193,12 +1423,22 @@ pub async fn get_record_detail(
             }
             .map_err(|_| AppError::NotFound(format!("Assessment '{id}' not found")))?;
 
+            a.target_systems = load_assessment_scopes(&db, &a.id);
             bundle.program_id = Some(a.program_id.clone());
             bundle.program_code = program_code_for(&db, Some(&a.program_id));
             bundle.record = serde_json::to_value(&a).map_err(|e| AppError::Internal(e.to_string()))?;
+            let scope_ids: HashSet<String> = a
+                .target_systems
+                .iter()
+                .map(|s| s.system_id.clone())
+                .collect();
+            bundle.systems = load_all_program_systems(&db, &a.program_id)?
+                .into_iter()
+                .filter(|s| scope_ids.contains(&s.id))
+                .collect();
             let mut f_stmt = db.prepare(
                 "SELECT id, program_id, assessment_id, title, kind, severity, control_code, asset, status,
-                        owner, due_date, description, created_at, deactivated_reason, reactivate_on
+                        owner, due_date, description, created_at, deactivated_reason, reactivate_on, system_id
                  FROM findings WHERE assessment_id = ?1 ORDER BY created_at DESC",
             )?;
             bundle.findings = f_stmt
@@ -1297,7 +1537,7 @@ pub async fn get_record_detail(
 
             let mut f_stmt = db.prepare(
                 "SELECT id, program_id, assessment_id, title, kind, severity, control_code, asset, status,
-                        owner, due_date, description, created_at, deactivated_reason, reactivate_on
+                        owner, due_date, description, created_at, deactivated_reason, reactivate_on, system_id
                  FROM findings WHERE program_id = ?1 ORDER BY created_at DESC",
             )?;
             let name_l = asset.name.to_lowercase();
@@ -1487,79 +1727,93 @@ fn populate_record_utilities(conn: &Connection, bundle: &mut RecordDetailBundle)
             .collect::<rusqlite::Result<Vec<_>>>()?;
     }
 
-    // 2. Tasks linked directly to this record (or via child assurance chain on control/system/requirement)
-    let mut allowed_sources: HashSet<(String, String)> = HashSet::new();
+    // 2. Tasks linked directly to this record (or all program tasks when viewing a program)
     let kind_l = bundle.kind.to_lowercase();
-    if !rec_id.is_empty() {
-        allowed_sources.insert((kind_l.clone(), rec_id.to_uppercase()));
-    }
-    if !rec_code.is_empty() {
-        allowed_sources.insert((kind_l.clone(), rec_code.to_uppercase()));
-    }
-    if matches!(kind_l.as_str(), "control" | "system" | "requirement") {
-        for ev in &bundle.evidence {
-            allowed_sources.insert(("evidence".into(), ev.id.to_uppercase()));
-            if !ev.code.trim().is_empty() {
-                allowed_sources.insert(("evidence".into(), ev.code.trim().to_uppercase()));
-            }
+    if kind_l == "program"
+        && let Some(pid) = bundle.program_id.as_deref()
+    {
+        let mut t_stmt = conn.prepare(
+            "SELECT id, program_id, title, kind, status, priority, owner, due_date, source_type, source_id, notes, created_at
+             FROM tasks
+             WHERE program_id = ?1
+             ORDER BY CASE status WHEN 'Blocked' THEN 0 WHEN 'Open' THEN 1 WHEN 'In progress' THEN 2 ELSE 3 END, due_date ASC",
+        )?;
+        bundle.tasks = t_stmt
+            .query_map([pid], map_task)?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+    } else {
+        let mut allowed_sources: HashSet<(String, String)> = HashSet::new();
+        if !rec_id.is_empty() {
+            allowed_sources.insert((kind_l.clone(), rec_id.to_uppercase()));
         }
-        for fnd in &bundle.findings {
-            allowed_sources.insert(("finding".into(), fnd.id.to_uppercase()));
+        if !rec_code.is_empty() {
+            allowed_sources.insert((kind_l.clone(), rec_code.to_uppercase()));
         }
-        for poam in &bundle.poam_items {
-            allowed_sources.insert(("poam".into(), poam.id.to_uppercase()));
-            if !poam.code.trim().is_empty() {
-                allowed_sources.insert(("poam".into(), poam.code.trim().to_uppercase()));
-            }
-        }
-        for st in &bundle.stig_rules {
-            allowed_sources.insert(("stig".into(), st.id.to_uppercase()));
-            if !st.rule_id.trim().is_empty() {
-                allowed_sources.insert(("stig".into(), st.rule_id.trim().to_uppercase()));
-            }
-            if !st.vuln_id.trim().is_empty() {
-                allowed_sources.insert(("stig".into(), st.vuln_id.trim().to_uppercase()));
-            }
-        }
-    }
-
-    if !allowed_sources.is_empty() {
-        let all_tasks: Vec<Task> = if let Some(pid) = bundle.program_id.as_deref() {
-            let mut t_stmt = conn.prepare(
-                "SELECT id, program_id, title, kind, status, priority, owner, due_date, source_type, source_id, notes, created_at
-                 FROM tasks
-                 WHERE program_id = ?1
-                 ORDER BY CASE status WHEN 'Blocked' THEN 0 WHEN 'Open' THEN 1 WHEN 'In progress' THEN 2 ELSE 3 END, due_date ASC",
-            )?;
-            t_stmt
-                .query_map([pid], map_task)?
-                .collect::<rusqlite::Result<Vec<_>>>()?
-        } else {
-            let mut t_stmt = conn.prepare(
-                "SELECT id, program_id, title, kind, status, priority, owner, due_date, source_type, source_id, notes, created_at
-                 FROM tasks
-                 ORDER BY CASE status WHEN 'Blocked' THEN 0 WHEN 'Open' THEN 1 WHEN 'In progress' THEN 2 ELSE 3 END, due_date ASC",
-            )?;
-            t_stmt
-                .query_map([], map_task)?
-                .collect::<rusqlite::Result<Vec<_>>>()?
-        };
-
-        bundle.tasks = all_tasks
-            .into_iter()
-            .filter(|t| {
-                if let (Some(st), Some(sid)) = (
-                    t.source_type.as_deref().map(str::trim),
-                    t.source_id.as_deref().map(str::trim),
-                ) {
-                    !st.is_empty()
-                        && !sid.is_empty()
-                        && allowed_sources.contains(&(st.to_lowercase(), sid.to_uppercase()))
-                } else {
-                    false
+        if matches!(kind_l.as_str(), "control" | "system" | "requirement") {
+            for ev in &bundle.evidence {
+                allowed_sources.insert(("evidence".into(), ev.id.to_uppercase()));
+                if !ev.code.trim().is_empty() {
+                    allowed_sources.insert(("evidence".into(), ev.code.trim().to_uppercase()));
                 }
-            })
-            .collect();
+            }
+            for fnd in &bundle.findings {
+                allowed_sources.insert(("finding".into(), fnd.id.to_uppercase()));
+            }
+            for poam in &bundle.poam_items {
+                allowed_sources.insert(("poam".into(), poam.id.to_uppercase()));
+                if !poam.code.trim().is_empty() {
+                    allowed_sources.insert(("poam".into(), poam.code.trim().to_uppercase()));
+                }
+            }
+            for st in &bundle.stig_rules {
+                allowed_sources.insert(("stig".into(), st.id.to_uppercase()));
+                if !st.rule_id.trim().is_empty() {
+                    allowed_sources.insert(("stig".into(), st.rule_id.trim().to_uppercase()));
+                }
+                if !st.vuln_id.trim().is_empty() {
+                    allowed_sources.insert(("stig".into(), st.vuln_id.trim().to_uppercase()));
+                }
+            }
+        }
+
+        if !allowed_sources.is_empty() {
+            let all_tasks: Vec<Task> = if let Some(pid) = bundle.program_id.as_deref() {
+                let mut t_stmt = conn.prepare(
+                    "SELECT id, program_id, title, kind, status, priority, owner, due_date, source_type, source_id, notes, created_at
+                     FROM tasks
+                     WHERE program_id = ?1
+                     ORDER BY CASE status WHEN 'Blocked' THEN 0 WHEN 'Open' THEN 1 WHEN 'In progress' THEN 2 ELSE 3 END, due_date ASC",
+                )?;
+                t_stmt
+                    .query_map([pid], map_task)?
+                    .collect::<rusqlite::Result<Vec<_>>>()?
+            } else {
+                let mut t_stmt = conn.prepare(
+                    "SELECT id, program_id, title, kind, status, priority, owner, due_date, source_type, source_id, notes, created_at
+                     FROM tasks
+                     ORDER BY CASE status WHEN 'Blocked' THEN 0 WHEN 'Open' THEN 1 WHEN 'In progress' THEN 2 ELSE 3 END, due_date ASC",
+                )?;
+                t_stmt
+                    .query_map([], map_task)?
+                    .collect::<rusqlite::Result<Vec<_>>>()?
+            };
+
+            bundle.tasks = all_tasks
+                .into_iter()
+                .filter(|t| {
+                    if let (Some(st), Some(sid)) = (
+                        t.source_type.as_deref().map(str::trim),
+                        t.source_id.as_deref().map(str::trim),
+                    ) {
+                        !st.is_empty()
+                            && !sid.is_empty()
+                            && allowed_sources.contains(&(st.to_lowercase(), sid.to_uppercase()))
+                    } else {
+                        false
+                    }
+                })
+                .collect();
+        }
     }
 
     // 3. Merge direct comment/task/entity audit events (even if program_id was NULL) & sort newest first

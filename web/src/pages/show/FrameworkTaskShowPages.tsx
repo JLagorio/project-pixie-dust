@@ -4,6 +4,7 @@ import { api } from "@/api/client";
 import { ConfirmDialog } from "@/components/primitives/ConfirmDialog";
 import { EditableDate, EditableProse, EditableSelect } from "@/components/primitives/Editable";
 import { AsideLayout, DetailsCard, RecordPageHeader } from "@/components/primitives/RecordLayout";
+import { RowActionsMenu } from "@/components/primitives/RowActionsMenu";
 import { StatusBadge } from "@/components/primitives/StatusBadge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -56,7 +57,6 @@ export function FrameworkShowPage({ id }: { id: string }) {
         currentTrailLabel={fw.name}
         controlCode={fw.code}
         title={fw.name}
-        subtitle={`${fw.kind} · ${fw.control_count} controls`}
         badges={<StatusBadge label={fw.status} />}
         facts={[
           { label: "Kind", value: fw.kind },
@@ -171,7 +171,6 @@ export function TaskShowPage({ id }: { id: string }) {
         ]}
         currentTrailLabel={task.title}
         title={task.title}
-        subtitle={`${task.kind} · Owner ${task.owner}`}
         badges={
           <>
             <StatusBadge label={task.priority} />
@@ -179,16 +178,18 @@ export function TaskShowPage({ id }: { id: string }) {
           </>
         }
         actions={
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="border-danger-border bg-danger-soft text-danger hover:bg-danger-soft/80"
-            onClick={() => setDeleteOpen(true)}
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-            Delete
-          </Button>
+          <RowActionsMenu
+            triggerVariant="header"
+            ariaLabel="Task actions"
+            items={[
+              {
+                label: "Delete task",
+                icon: <Trash2 className="h-3.5 w-3.5" />,
+                danger: true,
+                onClick: () => setDeleteOpen(true),
+              },
+            ]}
+          />
         }
         facts={[
           { label: "Kind", value: task.kind },
@@ -199,7 +200,7 @@ export function TaskShowPage({ id }: { id: string }) {
 
       <AsideLayout
         main={
-          <SectionCard title="Task notes & progress" hint="Click to edit · Auto-saves">
+          <SectionCard title="Task notes & progress">
             <EditableProse
               value={task.notes}
               ariaLabel="Task notes"

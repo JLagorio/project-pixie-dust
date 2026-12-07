@@ -6,7 +6,6 @@ import { DataTable, type ColumnDef, type FilterDef } from "../components/primiti
 import { Dialog } from "../components/primitives/Dialog";
 import { LineTabs } from "../components/primitives/LineTabs";
 import { PreviewTarget, RecordPreviewDrawer } from "../components/primitives/RecordPreviewDrawer";
-import { Select } from "../components/primitives/Select";
 import { StatusBadge } from "../components/primitives/StatusBadge";
 import {
   DonutSummaryCard,
@@ -83,7 +82,6 @@ export function ControlsPage({
   // Register controls
   const [selectedResTech, setSelectedResTech] = useState<string>("");
   const [showTailoredOut, setShowTailoredOut] = useState(false);
-  const [groupBy, setGroupBy] = useState<"none" | "family" | "responsibility" | "impl">("none");
   const [tableFilterValues, setTableFilterValues] = useState<Record<string, string>>({});
 
   // Edit Baseline Stack Modal
@@ -264,23 +262,6 @@ export function ControlsPage({
     [filteredControls],
   );
 
-  const groupedEntries = useMemo(() => {
-    if (groupBy === "none") return null;
-    const map = new Map<string, Control[]>();
-    for (const c of filteredControls) {
-      const key =
-        groupBy === "family"
-          ? c.family
-          : groupBy === "responsibility"
-            ? c.responsibility
-            : c.implementation_status;
-      const arr = map.get(key) || [];
-      arr.push(c);
-      map.set(key, arr);
-    }
-    return Array.from(map.entries()).sort(([a], [b]) => a.localeCompare(b));
-  }, [filteredControls, groupBy]);
-
   const matrixSystems = useMemo(() => {
     const cov = summary?.component_coverage || [];
     const map = new Map<string, { id: string; code: string; name: string }>();
@@ -311,7 +292,7 @@ export function ControlsPage({
         className: "max-w-[265px]",
         render: (c) => (
           <div className="flex items-baseline gap-2 min-w-0">
-            <span className="shrink-0 whitespace-nowrap font-mono text-[12.5px] font-semibold text-primary">
+            <span className="shrink-0 whitespace-nowrap font-mono text-[12.5px] font-medium text-foreground">
               {c.code}
             </span>
             <span className="truncate font-medium text-foreground">{c.title}</span>
@@ -519,40 +500,17 @@ export function ControlsPage({
           }
         }}
         right={
-          tab === "register" && (selectedResTech || groupBy !== "none") ? (
-            <>
-              {selectedResTech && (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="xs"
-                  onClick={() => setSelectedResTech("")}
-                  className="bg-info-soft text-primary hover:bg-info-soft/80"
-                >
-                  <span>800-160v2: {activeResTechTitle}</span>
-                  <X className="h-3 w-3" />
-                </Button>
-              )}
-              {groupBy !== "none" && (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="xs"
-                  onClick={() => setGroupBy("none")}
-                  className="bg-info-soft text-primary hover:bg-info-soft/80"
-                >
-                  <span>
-                    Grouped by{" "}
-                    {groupBy === "family"
-                      ? "Family"
-                      : groupBy === "responsibility"
-                        ? "Responsibility"
-                        : "Implementation"}
-                  </span>
-                  <X className="h-3 w-3" />
-                </Button>
-              )}
-            </>
+          tab === "register" && selectedResTech ? (
+            <Button
+              type="button"
+              variant="secondary"
+              size="xs"
+              onClick={() => setSelectedResTech("")}
+              className="bg-info-soft text-primary hover:bg-info-soft/80"
+            >
+              <span>800-160v2: {activeResTechTitle}</span>
+              <X className="h-3 w-3" />
+            </Button>
           ) : undefined
         }
       />
@@ -630,6 +588,7 @@ export function ControlsPage({
                     fraction: `${satCount}/${activeControls}`,
                     pct: satPct,
                     barColor: "var(--success)",
+                    onClick: () => toggleAssessmentFilter("Satisfied"),
                   },
                   {
                     label: "Baseline stack",
@@ -644,7 +603,7 @@ export function ControlsPage({
         )
       )}
 
-      {tab === "register" && !groupedEntries && (
+      {tab === "register" && (
         <DataTable
           loading={loading}
           rows={filteredControls}
@@ -662,79 +621,56 @@ export function ControlsPage({
               href: api.exportProgramCsvUrl(activeProgramId, "sctm"),
             },
           ]}
+          groupByOptions={[
+            {
+              value: "family",
+              label: "Control family",
+              groupKey: (c) => c.family,
+              groupMeta: (_key, groupRows) => {
+                const sat = groupRows.filter((r) => r.assessment_status === "Satisfied").length;
+                const pct = groupRows.length ? Math.round((sat / groupRows.length) * 100) : 0;
+                return (
+                  <>
+                    <span className="hidden h-1.5 w-28 overflow-hidden rounded-full bg-muted sm:block">
+                      <span
+                        className="block h-full rounded-full bg-success"
+                        style={{ width: `${pct}%` }}
+                      />
+                    </span>
+                    <span className="num text-[12.5px] font-medium text-muted-foreground">
+                      {sat} satisfied
+                    </span>
+                  </>
+                );
+              },
+            },
+            {
+              value: "responsibility",
+              label: "Responsibility",
+              groupKey: (c) => c.responsibility,
+            },
+            {
+              value: "impl",
+              label: "Implementation",
+              groupKey: (c) => c.implementation_status,
+            },
+          ]}
           displayExtra={
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[12px] font-medium text-muted-foreground">Group by</span>
-                <div className="w-32">
-                  <Select
-                    variant="compact"
-                    ariaLabel="Group controls by"
-                    value={groupBy}
-                    onChange={(v) =>
-                      setGroupBy(v as "none" | "family" | "responsibility" | "impl")
-                    }
-                    options={[
-                      { value: "none", label: "None" },
-                      { value: "family", label: "Family" },
-                      { value: "responsibility", label: "Responsibility" },
-                      { value: "impl", label: "Implementation" },
-                    ]}
-                  />
-                </div>
-              </div>
-              {((summary?.tailored_out ?? 0) > 0 || showTailoredOut) && (
-                <label className="flex items-center justify-between gap-2 text-[12px] text-muted-foreground cursor-pointer select-none">
-                  <span>Show tailored-out ({summary?.tailored_out ?? 0})</span>
-                  <Checkbox
-                    checked={showTailoredOut}
-                    onCheckedChange={(v) => setShowTailoredOut(Boolean(v))}
-                  />
-                </label>
-              )}
-            </div>
+            ((summary?.tailored_out ?? 0) > 0 || showTailoredOut) ? (
+              <label className="flex items-center justify-between gap-2 text-[12px] text-muted-foreground cursor-pointer select-none">
+                <span>Show tailored-out ({summary?.tailored_out ?? 0})</span>
+                <Checkbox
+                  checked={showTailoredOut}
+                  onCheckedChange={(v) => setShowTailoredOut(Boolean(v))}
+                />
+              </label>
+            ) : undefined
           }
           filters={tableFilters}
           onRowClick={(c) => navigate(`/controls/${encodeURIComponent(c.code)}`)}
           onPreview={(c) => setPreviewTarget({ kind: "control", id: c.id })}
           previewLabel={(c) => `Preview ${c.code}`}
         />
-      )}
-
-      {tab === "register" && groupedEntries && (
-        <div className="space-y-3">
-          {groupedEntries.map(([groupName, groupRows]) => (
-            <Card key={groupName} className="overflow-hidden py-0">
-              <div className="flex items-center justify-between border-b border-border bg-muted/50 px-4 py-2">
-                <span className="text-xs font-semibold text-foreground">{groupName}</span>
-                <span className="num text-xs font-medium text-muted-foreground">
-                  {groupRows.length}
-                </span>
-              </div>
-              <div className="divide-y divide-border">
-                {groupRows.map((c) => (
-                  <div
-                    key={c.id}
-                    onClick={() => navigate(`/controls/${encodeURIComponent(c.code)}`)}
-                    className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 hover:bg-muted/40 cursor-pointer"
-                  >
-                    <div className="flex min-w-0 items-center gap-2">
-                      <span className="font-mono text-xs font-semibold text-primary">{c.code}</span>
-                      <span className="truncate text-[13px] font-medium text-foreground">
-                        {c.title}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <StatusBadge label={c.implementation_status} />
-                      <StatusBadge label={c.assessment_status} />
-                      <span className="text-xs text-muted-foreground">{c.owner}</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </Card>
-          ))}
-        </div>
       )}
 
       {tab === "matrix" && (
@@ -755,7 +691,7 @@ export function ControlsPage({
             ) : (
               <Table className="text-xs">
                 <TableHeader>
-                  <TableRow className="bg-muted/50 hover:bg-muted/50">
+                  <TableRow className="bg-[#fafafb] hover:bg-[#fafafb]">
                     <TableHead className="h-9 px-3 text-[11.5px] font-semibold text-muted-foreground">
                       Subsystem
                     </TableHead>
@@ -863,7 +799,7 @@ export function ControlsPage({
                   return (
                     <div
                       key={tech.code}
-                      className="rounded-lg border border-border bg-muted/40 p-3.5 space-y-1.5"
+                      className="rounded-lg border border-border bg-card p-3.5 space-y-1.5"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-semibold text-foreground">{tech.title}</span>
@@ -990,7 +926,7 @@ export function ControlsPage({
                     <label
                       key={pr.id}
                       className={`flex items-start gap-2.5 px-3 py-2.5 text-xs cursor-pointer transition ${
-                        checked ? "bg-info-soft/50" : "hover:bg-muted/40"
+                        checked ? "bg-info-soft/50" : "hover:bg-[#f7f7f9]"
                       }`}
                     >
                       <Checkbox
@@ -1031,7 +967,7 @@ export function ControlsPage({
           </label>
 
           {layerDiff && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/40 px-3.5 py-2.5 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card px-3.5 py-2.5 text-xs">
               <div className="flex flex-wrap items-center gap-3">
                 <span className="num font-medium text-success">+{layerDiff.added.length} added</span>
                 {layerDiff.removed.length > 0 && (
@@ -1109,7 +1045,7 @@ export function ControlsPage({
                   type="button"
                   onClick={() => setPickedCode(rc.code)}
                   className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs cursor-pointer ${
-                    sel ? "bg-info-soft text-primary" : "bg-card hover:bg-muted/50"
+                    sel ? "bg-info-soft text-primary" : "bg-card hover:bg-[#f7f7f9]"
                   }`}
                 >
                   <div className="min-w-0 flex-1 truncate">

@@ -74,7 +74,7 @@ export function CommentsThread({ entityType, entityId }: { entityType: string; e
               .slice(0, 2)
               .toUpperCase();
             return (
-              <div key={c.id} className="rounded-xl border border-border bg-muted/40 p-3">
+              <div key={c.id} className="rounded-lg border border-border bg-card p-3.5">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex min-w-0 items-center gap-2">
                     <Avatar size="sm" className="h-6 w-6">

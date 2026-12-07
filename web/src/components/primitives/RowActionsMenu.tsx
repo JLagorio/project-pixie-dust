@@ -15,9 +15,11 @@ export interface RowActionItem {
 export function RowActionsMenu({
   items,
   ariaLabel = "Row actions",
+  triggerVariant = "row",
 }: {
   items: RowActionItem[];
   ariaLabel?: string;
+  triggerVariant?: "row" | "header";
 }) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
@@ -67,8 +69,8 @@ export function RowActionsMenu({
       <Button
         ref={btnRef}
         type="button"
-        variant="ghost"
-        size="icon-xs"
+        variant={triggerVariant === "header" ? "outline" : "ghost"}
+        size={triggerVariant === "header" ? "icon-sm" : "icon-xs"}
         aria-label={ariaLabel}
         aria-haspopup="menu"
         aria-expanded={open}
@@ -77,8 +79,16 @@ export function RowActionsMenu({
           setOpen((v) => !v);
         }}
         className={cn(
-          "h-7 w-7 rounded-md hover:bg-muted hover:text-foreground",
-          open ? "bg-muted text-foreground" : "text-muted-foreground group-hover/row:text-foreground",
+          "rounded-full",
+          triggerVariant === "header"
+            ? cn(
+                "h-8 w-8 border-border bg-background text-muted-foreground hover:border-info-border hover:bg-primary-soft/35 hover:text-primary",
+                open && "border-info-border bg-primary-soft text-primary",
+              )
+            : cn(
+                "h-7 w-7 hover:bg-primary-soft/50 hover:text-primary",
+                open ? "bg-primary-soft text-primary" : "text-muted-foreground group-hover/row:text-foreground",
+              ),
         )}
       >
         <MoreHorizontal className="h-4 w-4" />

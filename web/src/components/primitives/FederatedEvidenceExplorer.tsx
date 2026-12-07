@@ -246,7 +246,7 @@ export function FederatedEvidenceExplorer({
               value={queryInput}
               onChange={(e) => setQueryInput(e.target.value)}
               placeholder="Search Jama, Cameo, SharePoint, Confluence, Box, Quip, LucidDiagram…"
-              className="h-8 w-full rounded-md border-input bg-muted/40 pr-7 pl-8 text-[13px] md:text-[13px]"
+              className="h-8 w-full rounded-md border-input bg-background pr-7 pl-8 text-[13px] md:text-[13px]"
             />
             {queryInput && (
               <button
@@ -336,7 +336,7 @@ export function FederatedEvidenceExplorer({
       {/* Fixed Email-Inbox Body */}
       <div className="flex min-h-0 flex-1 overflow-hidden">
         {/* Left Fixed Sidebar */}
-        <aside className="hidden w-[200px] shrink-0 flex-col overflow-y-auto border-r border-border bg-muted/40 px-2 py-3 md:flex">
+        <aside className="hidden w-[200px] shrink-0 flex-col overflow-y-auto border-r border-border bg-[#fafafb] px-2 py-3 md:flex">
           <div className="px-2.5 pb-1.5 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
             Sources
           </div>
@@ -420,7 +420,7 @@ export function FederatedEvidenceExplorer({
             )}
           >
             {/* Mobile Compact Filter Strip (< md) */}
-            <div className="flex items-center gap-2 border-b border-border bg-muted/40 px-3 py-2 text-xs md:hidden">
+            <div className="flex items-center gap-2 border-b border-border bg-[#fafafb] px-3 py-2 text-xs md:hidden">
               <Select
                 variant="compact"
                 ariaLabel="Filter by source"
@@ -467,7 +467,7 @@ export function FederatedEvidenceExplorer({
                         "group flex cursor-pointer items-start gap-3 px-4 py-3 transition-colors",
                         selected
                           ? "bg-primary-soft/60 shadow-[inset_2px_0_0_var(--primary)]"
-                          : "hover:bg-muted/40",
+                          : "hover:bg-[#f7f7f9]",
                       )}
                     >
                       <div
@@ -618,7 +618,7 @@ export function FederatedEvidenceExplorer({
 
               {/* Collapsible Control/Citation Mapping Drawer Strip */}
               {configOpen && (
-                <div className="shrink-0 space-y-3 border-b border-border bg-muted/40 px-5 py-3">
+                <div className="shrink-0 space-y-3 border-b border-border bg-card px-5 py-3">
                   <div className="grid gap-3 sm:grid-cols-3">
                     <div>
                       <Label className="mb-1 block text-[11px] font-medium text-muted-foreground">

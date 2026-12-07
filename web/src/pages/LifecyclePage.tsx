@@ -153,7 +153,7 @@ export function LifecyclePage() {
                             ? "border-success/30 bg-success-soft/60 hover:border-success/60"
                             : inReview
                               ? "border-info/30 bg-info-soft/50 hover:border-info/60"
-                              : "border-border bg-muted/40 hover:border-primary/50"
+                              : "border-border bg-card hover:border-primary/50"
                         }`}
                       >
                         <div className="flex items-center justify-between gap-1 text-[10.5px] font-mono text-muted-foreground">
@@ -401,7 +401,7 @@ function GateRoleSignOffPanel({ gateId, onSigned }: { gateId: string; onSigned: 
         {detailsLoading ? (
           <Skeleton className="h-12 w-full" />
         ) : approvals.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+          <div className="rounded-lg border border-dashed border-border bg-card px-3 py-2 text-xs text-muted-foreground">
             No individual role sign-offs recorded yet for this gate.
           </div>
         ) : (
@@ -409,7 +409,7 @@ function GateRoleSignOffPanel({ gateId, onSigned }: { gateId: string; onSigned: 
             {approvals.map((a) => (
               <div
                 key={a.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-2 text-xs"
               >
                 <div>
                   <span className="font-mono font-semibold text-primary">{a.rmf_role}</span> ·{" "}
@@ -436,7 +436,7 @@ function GateRoleSignOffPanel({ gateId, onSigned }: { gateId: string; onSigned: 
           {outcomes.map((o) => (
             <div
               key={o.id}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/40 px-3 py-1.5 text-xs"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-1.5 text-xs"
             >
               <div className="min-w-0">
                 <span className="font-mono font-semibold text-foreground">{o.outcome_code}</span>{" "}
@@ -448,7 +448,7 @@ function GateRoleSignOffPanel({ gateId, onSigned }: { gateId: string; onSigned: 
         </div>
       )}
 
-      <div className="rounded-lg border border-border bg-muted/40 p-3 space-y-2.5">
+      <div className="rounded-lg border border-border bg-card p-3 space-y-2.5">
         <div className="text-xs font-semibold text-foreground">Record Role Sign-Off</div>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
           <Select

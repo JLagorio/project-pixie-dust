@@ -51,6 +51,79 @@ export interface SystemRecord {
   description: string;
   created_at: string;
   boundary_status?: string;
+  parent_system_id?: string;
+  product_id?: string;
+  assessment_status?: string;
+}
+
+export interface SbomPackage {
+  id: string;
+  software_id: string;
+  program_id: string;
+  purl: string;
+  package_name: string;
+  version: string;
+  fixed_version: string;
+  license: string;
+  cve_id: string;
+  cve_severity: string;
+  cvss_score: string;
+  finding_id: string;
+  status: string;
+}
+
+export interface LruSoftwareArtifact {
+  id: string;
+  program_id: string;
+  system_id: string;
+  asset_id: string;
+  code: string;
+  name: string;
+  artifact_kind: string;
+  version: string;
+  target_version: string;
+  component_id: string;
+  sha256: string;
+  sbom_format: string;
+  sbom_status: string;
+  sbom_generated_at: string;
+  supplier: string;
+  updated_at: string;
+  packages: SbomPackage[];
+}
+
+export interface AssessmentSystemScope {
+  system_id: string;
+  system_code: string;
+  system_name: string;
+  status: string;
+  controls_assessed: number;
+  controls_satisfied: number;
+  open_findings: number;
+}
+
+export interface SystemBoundaryRollup {
+  system_id: string;
+  code: string;
+  name: string;
+  kind: string;
+  owner: string;
+  status: string;
+  boundary_status: string;
+  assessment_status: string;
+  product_id: string;
+  product_code: string;
+  product_name: string;
+  subsystem_count: number;
+  lru_count: number;
+  software_count: number;
+  sbom_verified_count: number;
+  cve_open_count: number;
+  open_findings_count: number;
+  stig_open_count: number;
+  controls_total: number;
+  controls_satisfied: number;
+  active_assessments: string[];
 }
 
 export interface Control {
@@ -131,12 +204,14 @@ export interface Assessment {
   window_end: string;
   summary: string;
   created_at: string;
+  target_systems?: AssessmentSystemScope[];
 }
 
 export interface Finding {
   id: string;
   program_id: string;
   assessment_id: string | null;
+  system_id?: string | null;
   title: string;
   kind: string;
   severity: string;
@@ -301,6 +376,12 @@ export interface ControlPosture {
   implemented: number;
 }
 
+export interface ProgramAdoptedProduct {
+  code: string;
+  name: string;
+  business_line: string;
+}
+
 export interface ProgramSummaryRow {
   program: Program;
   posture: ControlPosture;
@@ -309,12 +390,14 @@ export interface ProgramSummaryRow {
   open_risks: number;
   systems_count: number;
   next_gate: LifecycleGate | null;
+  adopted_products?: ProgramAdoptedProduct[];
 }
 
 export interface ProgramOverview {
   program: Program;
   posture: ControlPosture;
   systems: SystemRecord[];
+  system_rollups?: SystemBoundaryRollup[];
   next_gate: LifecycleGate | null;
   open_findings: number;
   open_poam: number;
@@ -630,6 +713,8 @@ export interface SystemHubBundle {
   ppsm: PpsmEntry[];
   itcsc: ItcscField[];
   providers: CommonProviderRecord[];
+  software_artifacts?: LruSoftwareArtifact[];
+  system_rollups?: SystemBoundaryRollup[];
 }
 
 export interface SecurityPlanRecord {
@@ -1014,6 +1099,21 @@ export interface RecordDetailBundle<T = Record<string, unknown>> {
   tasks?: Task[];
   comments?: Comment[];
   control_extras?: ControlExtras;
+  program_extras?: {
+    adoptions?: Array<{
+      id: string;
+      source_kind: string;
+      source_id: string;
+      source_code: string;
+      source_name: string;
+      delta_status: string;
+    }>;
+  };
+  system_extras?: {
+    software_artifacts?: LruSoftwareArtifact[];
+    parent_system?: SystemRecord | null;
+    product?: ProductRecord | null;
+  };
 }
 
 export interface RefControlSummary {

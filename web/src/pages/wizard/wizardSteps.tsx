@@ -381,7 +381,7 @@ export function WizardStepStart({
             <button
               type="button"
               onClick={() => itcscInputRef.current?.click()}
-              className="flex w-full flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-input bg-muted/40 px-6 py-8 text-center transition hover:border-primary hover:bg-primary-soft/40 cursor-pointer"
+              className="flex w-full flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-input bg-card px-6 py-8 text-center transition hover:border-primary hover:bg-primary-soft/40 cursor-pointer"
             >
               <Upload className="h-5 w-5 text-muted-foreground" />
               <span className="text-[14px] font-semibold text-foreground">
@@ -397,7 +397,7 @@ export function WizardStepStart({
 
       {/* Blank */}
       {startMode === "blank" && (
-        <Alert className="bg-muted/40">
+        <Alert className="bg-card">
           <Info className="h-4 w-4 text-muted-foreground" />
           <AlertDescription>
             You will name the system, categorize it and add its elements in step 3, Systems, by hand
@@ -451,7 +451,7 @@ export function WizardStepStart({
             <button
               type="button"
               onClick={() => sspInputRef.current?.click()}
-              className="flex w-full flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-input bg-muted/40 px-6 py-8 text-center transition hover:border-primary hover:bg-primary-soft/40 cursor-pointer"
+              className="flex w-full flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-input bg-card px-6 py-8 text-center transition hover:border-primary hover:bg-primary-soft/40 cursor-pointer"
             >
               <Upload className="h-5 w-5 text-muted-foreground" />
               <span className="text-[14px] font-semibold text-foreground">
@@ -765,7 +765,7 @@ export function WizardStepSystems({
             </button>
           ))}
         </div>
-        <Alert className="bg-muted/40">
+        <Alert className="bg-card">
           <Info className="h-4 w-4 text-muted-foreground" />
           <AlertDescription>{activeHostObj.summary}</AlertDescription>
         </Alert>
@@ -1021,7 +1021,7 @@ export function WizardStepSystems({
                 )}
 
                 {ordered.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-border bg-muted/40 p-5 text-center text-[13px] text-muted-foreground">
+                  <div className="rounded-lg border border-dashed border-border bg-card p-5 text-center text-[13px] text-muted-foreground">
                     No elements yet. Add elements by hand or pull published components from the
                     Component Library.
                   </div>
@@ -1041,7 +1041,7 @@ export function WizardStepSystems({
                           key={el.k}
                           className={`relative flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-[13px] ${
                             off
-                              ? "bg-muted/40 opacity-60"
+                              ? "bg-[#fafafb] opacity-60"
                               : mod
                                 ? "bg-warning-soft/50"
                                 : "bg-card"
@@ -1297,7 +1297,7 @@ export function WizardStepBaseline({
     <div className="space-y-6">
       <div className="space-y-1.5">
         <h3 className="text-[14px] font-semibold text-foreground">Catalog edition</h3>
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-muted/40 px-4 py-3 text-[13.5px]">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card px-4 py-3 text-[13.5px]">
           <span className="font-semibold text-foreground">NIST SP 800-53 Rev 5 · 5.2.0</span>
           <span className="text-[12.5px] text-muted-foreground">
             Published workspace catalog edition
@@ -1522,7 +1522,7 @@ export function WizardStepBaseline({
 
         {!selectedOverlays.includes("cnssi-1253-classified") &&
           overlayProfiles.some((o) => o.id === "cnssi-1253-classified") && (
-            <Alert className="flex flex-wrap items-center justify-between gap-2 bg-muted/40 py-2.5">
+            <Alert className="flex flex-wrap items-center justify-between gap-2 bg-card py-2.5">
               <div className="flex items-center gap-2 text-[12.5px] text-muted-foreground">
                 <Info className="h-4 w-4" />
                 <span>
@@ -1601,7 +1601,7 @@ export function WizardStepBaseline({
         <h3 className="text-[14px] font-semibold text-foreground">Stack</h3>
         <div className="overflow-hidden rounded-xl border border-border bg-card">
           <Table className="text-[13px]">
-            <TableHeader className="bg-muted/60">
+            <TableHeader className="bg-[#fafafb]">
               <TableRow>
                 <TableHead className="px-4">Layer</TableHead>
                 <TableHead className="px-3 text-right">Added</TableHead>
@@ -1668,7 +1668,7 @@ export function WizardStepBaseline({
         {baselineView === "grid" ? (
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             {stack.famCounts.map((fc) => (
-              <div key={fc.f} className="rounded-lg border border-border bg-muted/40 px-3 py-2">
+              <div key={fc.f} className="rounded-lg border border-border bg-card px-3 py-2">
                 <div className="flex items-center justify-between text-[12.5px]">
                   <span className="font-mono font-semibold text-foreground">{fc.f}</span>
                   <span className="num font-semibold text-foreground">{fc.total}</span>
@@ -1680,7 +1680,7 @@ export function WizardStepBaseline({
         ) : (
           <div className="overflow-hidden rounded-xl border border-border bg-card">
             <Table className="text-[12.5px]">
-              <TableHeader className="bg-muted/60">
+              <TableHeader className="bg-[#fafafb]">
                 <TableRow>
                   <TableHead className="px-3.5">Family</TableHead>
                   <TableHead className="px-3 text-right">Controls</TableHead>
@@ -1972,7 +1972,7 @@ export function WizardStepReview({
         </Card>
       ))}
 
-      <Card className="bg-muted/40 py-4 gap-0">
+      <Card className="bg-card py-4 gap-0">
         <CardContent className="space-y-2.5 px-4">
           <h3 className="text-[14px] font-semibold text-foreground">What creating writes</h3>
           <ul className="space-y-1.5 text-[13px] text-foreground">

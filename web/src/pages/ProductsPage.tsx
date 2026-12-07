@@ -776,7 +776,7 @@ export function ProductsPage({ initialTab = "products" }: { initialTab?: Tab }) 
             const adoptedHere = c.adopted_programs.includes(activeProgramId);
             const hasDrift = Boolean(c.offered_version && c.offered_version !== c.version);
             return (
-              <Card key={c.id} className="gap-1 bg-muted/50 py-3">
+              <Card key={c.id} className="gap-1 bg-card py-3">
                 <CardContent className="space-y-1 px-3">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-semibold text-foreground">

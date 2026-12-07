@@ -29,8 +29,8 @@ export function DonutSummaryCard({
   headerRight?: React.ReactNode;
 }) {
   const total = segments.reduce((acc, s) => acc + s.value, 0);
-  const size = 96;
-  const stroke = 10;
+  const size = 104;
+  const stroke = 11;
   const r = (size - stroke) / 2;
   const c = 2 * Math.PI * r;
 
@@ -48,7 +48,7 @@ export function DonutSummaryCard({
     });
 
   return (
-    <Card className="flex flex-col justify-between gap-2.5 rounded-xl border-border bg-card p-4 text-card-foreground shadow-none">
+    <Card className="flex flex-col justify-between gap-3 rounded-lg border-border bg-card p-5 text-card-foreground shadow-none">
       <CardHeader className="flex flex-row items-center justify-between gap-2 p-0">
         <CardTitle className="text-sm font-semibold text-foreground">{title}</CardTitle>
         {headerRight}
@@ -91,7 +91,7 @@ export function DonutSummaryCard({
             })}
           </svg>
           <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
-            <span className="num text-[20px] font-bold leading-tight tracking-[-0.02em] text-foreground">
+            <span className="num text-[26px] font-semibold leading-tight tracking-[-0.02em] text-foreground">
               {centerValue}
             </span>
             <span className="text-[11px] font-medium text-muted-foreground">{centerLabel}</span>
@@ -109,17 +109,17 @@ export function DonutSummaryCard({
                 disabled={!clickable}
                 onClick={() => onSelect?.(seg.key)}
                 className={cn(
-                  "flex w-full items-center justify-between gap-3 rounded-lg px-2 py-1 text-left text-[12.5px] transition",
+                  "flex w-full items-center justify-between gap-3 rounded-md px-2 py-1 text-left text-[12.5px] transition",
                   isActive
                     ? "bg-primary-soft font-semibold text-primary"
                     : clickable
-                      ? "text-foreground hover:bg-muted cursor-pointer"
+                      ? "text-foreground hover:bg-[#f7f7f9] cursor-pointer"
                       : "text-foreground",
                 )}
               >
                 <span className="flex min-w-0 items-center gap-2">
                   <span
-                    className="h-2 w-2 shrink-0 rounded-full"
+                    className="h-2.5 w-2.5 shrink-0 rounded-[2px]"
                     style={{ backgroundColor: seg.color }}
                     aria-hidden="true"
                   />
@@ -164,7 +164,7 @@ export function ProgressSummaryCard({
   insetMetrics?: InsetMetricItem[];
 }) {
   return (
-    <Card className="flex flex-col justify-between gap-2.5 rounded-xl border-border bg-card p-4 text-card-foreground shadow-none">
+    <Card className="flex flex-col justify-between gap-3 rounded-lg border-border bg-card p-5 text-card-foreground shadow-none">
       <CardHeader className="flex flex-row items-center justify-between gap-2 p-0">
         <CardTitle className="text-sm font-semibold text-foreground">{title}</CardTitle>
         {headerRight}
@@ -173,12 +173,12 @@ export function ProgressSummaryCard({
       <CardContent className="grid gap-4 p-0 sm:grid-cols-[minmax(0,1fr)_220px] sm:items-center">
         <div className="min-w-0 space-y-2.5">
           <div>
-            <div className="num text-[24px] font-bold leading-tight tracking-[-0.02em] text-foreground">
+            <div className="num text-[30px] font-semibold leading-tight tracking-[-0.02em] text-foreground">
               {headline}
             </div>
             <div className="mt-0.5 text-xs text-muted-foreground">{subtitle}</div>
           </div>
-          <div className="flex h-2 w-full overflow-hidden rounded-full bg-muted">
+          <div className="flex h-2 w-full overflow-hidden rounded-full bg-border">
             {segments.map((seg, i) =>
               seg.pct > 0 ? (
                 <div
@@ -204,8 +204,8 @@ export function ProgressSummaryCard({
                   key={m.label}
                   {...(m.onClick ? { type: "button" as const, onClick: m.onClick } : {})}
                   className={cn(
-                    "block w-full rounded-lg bg-muted/60 px-3 py-2 text-left",
-                    m.onClick && "transition hover:bg-muted cursor-pointer",
+                    "block w-full rounded-md border border-border bg-[#fafafb] px-3 py-2 text-left",
+                    m.onClick && "transition hover:bg-[#f2f2f5] cursor-pointer",
                   )}
                 >
                   <div className="flex items-center justify-between gap-2 text-xs">
