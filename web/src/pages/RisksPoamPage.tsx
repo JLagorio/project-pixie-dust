@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { CheckCircle2, Plus, ShieldAlert, Trash2, X } from "lucide-react";
+import { AlertCircle, CheckCircle2, Plus, ShieldAlert, Trash2, X } from "lucide-react";
 import { api } from "../api/client";
 import { useApp } from "../context/AppContext";
 import type { PoamItem, RefAttackTechnique, Risk, ThreatTechnique } from "../types";
@@ -19,9 +19,20 @@ import {
   riskScoreNumber,
   ScoreCircle,
 } from "../components/primitives/Visualizations";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
 import {
+  computeRiskSeverity,
   FINDING_SEVERITIES,
   POAM_STATUSES,
+  RISK_LEVEL_5,
+  RISK_RESPONSES,
   RISK_STATUSES,
   toSelectOptions,
 } from "../lib/vocabulary";
@@ -34,20 +45,24 @@ export function RisksPoamPage({ initialTab = "poam" }: { initialTab?: RiskTab })
   const [poams, setPoams] = useState<PoamItem[]>([]);
   const [risks, setRisks] = useState<Risk[]>([]);
   const [threats, setThreats] = useState<ThreatTechnique[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [previewTarget, setPreviewTarget] = useState<PreviewTarget | null>(null);
   const [poamFilters, setPoamFilters] = useState<Record<string, string>>({});
 
   const [newPoamOpen, setNewPoamOpen] = useState(false);
   const [pTitle, setPTitle] = useState("");
   const [pCtl, setPCtl] = useState("SI-2");
-  const [pSev, setPSev] = useState("High");
+  const [pSev, setPSev] = useState<string>("High");
   const [pOwner, setPOwner] = useState(actor);
   const [pDue, setPDue] = useState("");
   const [pMilestones, setPMilestones] = useState("");
 
   const [newRiskOpen, setNewRiskOpen] = useState(false);
   const [rTitle, setRTitle] = useState("");
-  const [rSev, setRSev] = useState("Moderate");
+  const [rLikelihood, setRLikelihood] = useState<string>("Moderate");
+  const [rImpact, setRImpact] = useState<string>("Moderate");
+  const [rResponse, setRResponse] = useState<string>(RISK_RESPONSES[0]);
   const [rCtl, setRCtl] = useState("AC-11");
   const [rRationale, setRRationale] = useState("");
   const [deletePoamTarget, setDeletePoamTarget] = useState<PoamItem | null>(null);
@@ -62,10 +77,25 @@ export function RisksPoamPage({ initialTab = "poam" }: { initialTab?: RiskTab })
 
   useEffect(() => {
     if (!attackOpen || attackCatalog.length > 0) return;
+    let cancelled = false;
     void api
       .listReferenceAttackTechniques({})
-      .then(setAttackCatalog)
-      .catch(() => setAttackCatalog([]));
+      .then((rows) => {
+        if (!cancelled) setAttackCatalog(rows);
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          toast(
+            err instanceof Error ? err.message : "Failed to load MITRE ATT&CK catalog",
+            "error",
+          );
+          setAttackCatalog([]);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [attackOpen, attackCatalog.length]);
 
   useEffect(() => {
@@ -73,15 +103,31 @@ export function RisksPoamPage({ initialTab = "poam" }: { initialTab?: RiskTab })
   }, [initialTab]);
 
   useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setLoadError(null);
     void Promise.all([
       api.listPoam(activeProgramId),
       api.listRisks(activeProgramId),
       api.listThreats(activeProgramId),
-    ]).then(([p, r, t]) => {
-      setPoams(p);
-      setRisks(r);
-      setThreats(t);
-    });
+    ])
+      .then(([p, r, t]) => {
+        if (cancelled) return;
+        setPoams(p);
+        setRisks(r);
+        setThreats(t);
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setLoadError(err instanceof Error ? err.message : "Failed to load risks and POA&M");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [activeProgramId, revision]);
 
   const handleCreatePoam = async (e: React.FormEvent) => {
@@ -110,9 +156,13 @@ export function RisksPoamPage({ initialTab = "poam" }: { initialTab?: RiskTab })
     e.preventDefault();
     if (!rTitle.trim()) return;
     try {
+      const computedSev = computeRiskSeverity(rLikelihood, rImpact);
       await api.createRisk(activeProgramId, {
         title: rTitle.trim(),
-        severity: rSev,
+        likelihood: rLikelihood,
+        impact: rImpact,
+        severity: computedSev,
+        response: rResponse,
         control_code: rCtl,
         owner: actor,
         rationale: rRationale,
@@ -133,7 +183,7 @@ export function RisksPoamPage({ initialTab = "poam" }: { initialTab?: RiskTab })
       header: "POA&M item",
       sortValue: (p) => p.title,
       csvValue: (p) => p.title,
-      render: (p) => <span className="font-medium text-slate-900">{p.title}</span>,
+      render: (p) => <span className="font-medium text-foreground">{p.title}</span>,
     },
     {
       key: "ctl",
@@ -141,7 +191,7 @@ export function RisksPoamPage({ initialTab = "poam" }: { initialTab?: RiskTab })
       nowrap: true,
       sortValue: (p) => p.control_code,
       render: (p) => (
-        <span className="shrink-0 whitespace-nowrap font-mono text-xs font-medium text-[#4a4f5c]">
+        <span className="shrink-0 whitespace-nowrap font-mono text-xs font-medium text-muted-foreground">
           {p.control_code || "—"}
         </span>
       ),
@@ -195,9 +245,16 @@ export function RisksPoamPage({ initialTab = "poam" }: { initialTab?: RiskTab })
                     label: "Mark completed",
                     icon: <CheckCircle2 className="h-3.5 w-3.5" />,
                     onClick: async () => {
-                      await api.updatePoam(p.id, { status: "Completed" });
-                      toast(`${p.code} completed`);
-                      bump();
+                      try {
+                        await api.updatePoam(p.id, { status: "Completed" });
+                        toast(`${p.code} completed`);
+                        bump();
+                      } catch (err) {
+                        toast(
+                          err instanceof Error ? err.message : "Failed to update POA&M",
+                          "error",
+                        );
+                      }
                     },
                   },
                 ]
@@ -219,14 +276,14 @@ export function RisksPoamPage({ initialTab = "poam" }: { initialTab?: RiskTab })
       key: "title",
       header: "Risk statement",
       sortValue: (r) => r.title,
-      render: (r) => <span className="font-medium text-slate-900">{r.title}</span>,
+      render: (r) => <span className="font-medium text-foreground">{r.title}</span>,
     },
     {
       key: "ao",
       header: "AO decision",
       sortValue: (r) => r.ao_decision || "",
       render: (r) => (
-        <span className="text-xs text-slate-600">{r.ao_decision || "Pending"}</span>
+        <span className="text-xs text-muted-foreground">{r.ao_decision || "Pending"}</span>
       ),
     },
     {
@@ -235,7 +292,7 @@ export function RisksPoamPage({ initialTab = "poam" }: { initialTab?: RiskTab })
       nowrap: true,
       sortValue: (r) => r.control_code,
       render: (r) => (
-        <span className="shrink-0 whitespace-nowrap font-mono text-xs font-medium text-[#4a4f5c]">
+        <span className="shrink-0 whitespace-nowrap font-mono text-xs font-medium text-muted-foreground">
           {r.control_code || "—"}
         </span>
       ),
@@ -283,29 +340,27 @@ export function RisksPoamPage({ initialTab = "poam" }: { initialTab?: RiskTab })
     },
   ];
 
+  const computedRiskSev = computeRiskSeverity(rLikelihood, rImpact);
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1>Risks &amp; POA&amp;M</h1>
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setNewRiskOpen(true)}
-            className="inline-flex h-8 items-center rounded-lg border border-[#d6dae2] bg-white px-3 text-[12.5px] font-medium text-[#1f2128] hover:border-[#bcc2cf] hover:bg-[#fafbfc] cursor-pointer"
-          >
+          <Button type="button" variant="outline" size="sm" onClick={() => setNewRiskOpen(true)}>
             Create risk
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
+            size="sm"
             onClick={() => {
               setPOwner(actor);
               setNewPoamOpen(true);
             }}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#0b5cff] px-3 text-[12.5px] font-medium text-white hover:bg-[#0a4fdb] cursor-pointer"
           >
             <Plus className="h-3.5 w-3.5" />
             Create POA&amp;M
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -328,6 +383,14 @@ export function RisksPoamPage({ initialTab = "poam" }: { initialTab?: RiskTab })
         }}
       />
 
+      {loadError && (
+        <Alert variant="destructive">
+          <AlertCircle className="h-4 w-4" />
+          <AlertTitle>Unable to load risks &amp; POA&amp;M</AlertTitle>
+          <AlertDescription>{loadError}</AlertDescription>
+        </Alert>
+      )}
+
       {tab === "poam" && (() => {
         const total = poams.length;
         const completed = poams.filter((p) => p.status === "Completed").length;
@@ -343,64 +406,79 @@ export function RisksPoamPage({ initialTab = "poam" }: { initialTab?: RiskTab })
 
         return (
           <div className="space-y-4">
-            {total > 0 && (
+            {loading && total === 0 ? (
               <div className="grid gap-4 lg:grid-cols-12">
-                <div className="lg:col-span-5">
-                  <DonutSummaryCard
-                    title="POA&M severity"
-                    centerValue={String(crit + high)}
-                    centerLabel="Crit / High"
-                    activeKey={poamFilters.severity || null}
-                    onSelect={(sev) =>
-                      setPoamFilters((prev) => ({
-                        ...prev,
-                        severity: prev.severity === sev ? "" : sev,
-                      }))
-                    }
-                    segments={[
-                      ...(crit > 0
-                        ? [{ key: "Critical", label: "Critical", value: crit, color: "#d93f3d" }]
-                        : []),
-                      { key: "High", label: "High", value: high, color: "#e57a00" },
-                      { key: "Moderate", label: "Moderate", value: mod, color: "#eab308" },
-                      ...(low > 0
-                        ? [{ key: "Low", label: "Low", value: low, color: "#109868" }]
-                        : []),
-                    ]}
-                  />
-                </div>
-                <div className="lg:col-span-7">
-                  <ProgressSummaryCard
-                    title="Remediation progress"
-                    headline={`${completedPct}%`}
-                    subtitle={`${completed} of ${total} POA&M items completed`}
-                    segments={[
-                      { pct: completedPct, color: "#109868" },
-                      { pct: inProgPct, color: "#0b5cff" },
-                      { pct: openPct, color: "#e58f00" },
-                    ]}
-                    footerLeft={`${inProg} in progress · ${open} open`}
-                    footerRight={`${total} total`}
-                    insetMetrics={[
-                      {
-                        label: "In progress",
-                        fraction: `${inProg}/${total}`,
-                        pct: inProgPct,
-                        barColor: "#0b5cff",
-                      },
-                      {
-                        label: "Completed",
-                        fraction: `${completed}/${total}`,
-                        pct: completedPct,
-                        barColor: "#109868",
-                      },
-                    ]}
-                  />
-                </div>
+                <Skeleton className="h-44 rounded-xl lg:col-span-5" />
+                <Skeleton className="h-44 rounded-xl lg:col-span-7" />
               </div>
+            ) : (
+              total > 0 && (
+                <div className="grid gap-4 lg:grid-cols-12">
+                  <div className="lg:col-span-5">
+                    <DonutSummaryCard
+                      title="POA&M severity"
+                      centerValue={String(crit + high)}
+                      centerLabel="Crit / High"
+                      activeKey={poamFilters.severity || null}
+                      onSelect={(sev) =>
+                        setPoamFilters((prev) => ({
+                          ...prev,
+                          severity: prev.severity === sev ? "" : sev,
+                        }))
+                      }
+                      segments={[
+                        ...(crit > 0
+                          ? [
+                              {
+                                key: "Critical",
+                                label: "Critical",
+                                value: crit,
+                                color: "var(--danger)",
+                              },
+                            ]
+                          : []),
+                        { key: "High", label: "High", value: high, color: "var(--warning)" },
+                        { key: "Moderate", label: "Moderate", value: mod, color: "var(--info)" },
+                        ...(low > 0
+                          ? [{ key: "Low", label: "Low", value: low, color: "var(--success)" }]
+                          : []),
+                      ]}
+                    />
+                  </div>
+                  <div className="lg:col-span-7">
+                    <ProgressSummaryCard
+                      title="Remediation progress"
+                      headline={`${completedPct}%`}
+                      subtitle={`${completed} of ${total} POA&M items completed`}
+                      segments={[
+                        { pct: completedPct, color: "var(--success)" },
+                        { pct: inProgPct, color: "var(--primary)" },
+                        { pct: openPct, color: "var(--warning)" },
+                      ]}
+                      footerLeft={`${inProg} in progress · ${open} open`}
+                      footerRight={`${total} total`}
+                      insetMetrics={[
+                        {
+                          label: "In progress",
+                          fraction: `${inProg}/${total}`,
+                          pct: inProgPct,
+                          barColor: "var(--primary)",
+                        },
+                        {
+                          label: "Completed",
+                          fraction: `${completed}/${total}`,
+                          pct: completedPct,
+                          barColor: "var(--success)",
+                        },
+                      ]}
+                    />
+                  </div>
+                </div>
+              )
             )}
 
             <DataTable
+              loading={loading}
               rows={poams}
               rowKey={(p) => p.id}
               columns={pCols}
@@ -413,11 +491,11 @@ export function RisksPoamPage({ initialTab = "poam" }: { initialTab?: RiskTab })
               extraExports={[
                 {
                   label: "Program POA&M (CSV)",
-                  href: `/api/programs/${encodeURIComponent(activeProgramId)}/export/poam`,
+                  href: api.exportProgramCsvUrl(activeProgramId, "poam"),
                 },
                 {
                   label: "OSCAL POA&M (JSON)",
-                  href: `/api/programs/${encodeURIComponent(activeProgramId)}/poam/export/oscal`,
+                  href: api.exportPoamOscalUrl(activeProgramId),
                 },
               ]}
               filters={[
@@ -444,100 +522,109 @@ export function RisksPoamPage({ initialTab = "poam" }: { initialTab?: RiskTab })
 
       {tab === "risks" && (
         <div className="space-y-4">
-          <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="text-sm font-semibold text-slate-900">
-                  5×5 Risk Matrix (Likelihood × Impact)
-                </h2>
-                <p className="text-xs text-slate-500">
-                  Click any cell to filter the risk register below by Likelihood &amp; Impact pair.
-                </p>
-              </div>
-              {matrixFilter && (
-                <button
-                  type="button"
-                  onClick={() => setMatrixFilter(null)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-100 cursor-pointer"
-                >
-                  <X className="h-3 w-3" />
-                  Clear matrix filter ({matrixFilter.likelihood} × {matrixFilter.impact})
-                </button>
-              )}
-            </div>
-            {(() => {
-              const levels = ["Very Low", "Low", "Moderate", "High", "Very High"];
-              const normLevel = (v: string) => {
-                const l = (v || "Moderate").trim().toLowerCase();
-                if (l === "very low") return "Very Low";
-                if (l === "low") return "Low";
-                if (l === "medium" || l === "moderate") return "Moderate";
-                if (l === "high") return "High";
-                if (l === "very high" || l === "critical") return "Very High";
-                return "Moderate";
-              };
-              const heatClass = (li: number, ii: number) => {
-                const score = (li + 1) * (ii + 1);
-                if (score >= 16) return "bg-rose-50 border-rose-200 text-rose-800 hover:bg-rose-100";
-                if (score >= 9) return "bg-amber-50 border-amber-200 text-amber-800 hover:bg-amber-100";
-                if (score >= 4) return "bg-yellow-50/70 border-yellow-200 text-yellow-800 hover:bg-yellow-100";
-                return "bg-emerald-50 border-emerald-200 text-emerald-800 hover:bg-emerald-100";
-              };
-              return (
-                <div className="overflow-x-auto">
-                  <div className="min-w-[520px] grid grid-cols-6 gap-1.5 text-center text-xs">
-                    <div className="flex items-center justify-center font-semibold text-slate-500">
-                      L ↓ / I →
-                    </div>
-                    {levels.map((imp) => (
-                      <div key={imp} className="py-1 font-semibold text-slate-600">
-                        {imp}
-                      </div>
-                    ))}
-                    {[...levels].reverse().map((lik, revIdx) => {
-                      const li = 4 - revIdx;
-                      return (
-                        <React.Fragment key={lik}>
-                          <div className="flex items-center justify-end pr-2 font-semibold text-slate-600">
-                            {lik}
-                          </div>
-                          {levels.map((imp, ii) => {
-                            const count = risks.filter(
-                              (r) =>
-                                normLevel(r.likelihood) === lik && normLevel(r.impact) === imp,
-                            ).length;
-                            const active =
-                              matrixFilter?.likelihood === lik && matrixFilter?.impact === imp;
-                            return (
-                              <button
-                                key={`${lik}-${imp}`}
-                                type="button"
-                                onClick={() =>
-                                  setMatrixFilter((prev) =>
-                                    prev?.likelihood === lik && prev?.impact === imp
-                                      ? null
-                                      : { likelihood: lik, impact: imp },
-                                  )
-                                }
-                                className={`h-10 rounded-lg border font-mono text-xs font-bold transition cursor-pointer ${heatClass(
-                                  li,
-                                  ii,
-                                )} ${active ? "ring-2 ring-blue-600 ring-offset-1" : ""}`}
-                              >
-                                {count}
-                              </button>
-                            );
-                          })}
-                        </React.Fragment>
-                      );
-                    })}
-                  </div>
+          <Card className="py-4">
+            <CardHeader className="px-4 pb-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <CardTitle className="text-sm">5×5 Risk Matrix (Likelihood × Impact)</CardTitle>
+                  <CardDescription className="text-xs">
+                    Click any cell to filter the risk register below by Likelihood &amp; Impact
+                    pair.
+                  </CardDescription>
                 </div>
-              );
-            })()}
-          </div>
+                {matrixFilter && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    onClick={() => setMatrixFilter(null)}
+                    className="border-primary/30 bg-info-soft text-primary hover:bg-info-soft/80"
+                  >
+                    <X className="h-3 w-3" />
+                    Clear matrix filter ({matrixFilter.likelihood} × {matrixFilter.impact})
+                  </Button>
+                )}
+              </div>
+            </CardHeader>
+            <CardContent className="px-4">
+              {(() => {
+                const levels = RISK_LEVEL_5;
+                const normLevel = (v: string) => {
+                  const l = (v || "Moderate").trim().toLowerCase();
+                  if (l === "very low") return "Very Low";
+                  if (l === "low") return "Low";
+                  if (l === "medium" || l === "moderate") return "Moderate";
+                  if (l === "high") return "High";
+                  if (l === "very high" || l === "critical") return "Very High";
+                  return "Moderate";
+                };
+                const heatClass = (li: number, ii: number) => {
+                  const score = (li + 1) * (ii + 1);
+                  if (score >= 16)
+                    return "bg-danger-soft border-danger/30 text-danger hover:bg-danger-soft/80";
+                  if (score >= 9)
+                    return "bg-warning-soft border-warning/30 text-warning hover:bg-warning-soft/80";
+                  if (score >= 4)
+                    return "bg-info-soft border-info/30 text-info hover:bg-info-soft/80";
+                  return "bg-success-soft border-success/30 text-success hover:bg-success-soft/80";
+                };
+                return (
+                  <div className="overflow-x-auto">
+                    <div className="min-w-[520px] grid grid-cols-6 gap-1.5 text-center text-xs">
+                      <div className="flex items-center justify-center font-semibold text-muted-foreground">
+                        L ↓ / I →
+                      </div>
+                      {levels.map((imp) => (
+                        <div key={imp} className="py-1 font-semibold text-muted-foreground">
+                          {imp}
+                        </div>
+                      ))}
+                      {[...levels].reverse().map((lik, revIdx) => {
+                        const li = 4 - revIdx;
+                        return (
+                          <React.Fragment key={lik}>
+                            <div className="flex items-center justify-end pr-2 font-semibold text-muted-foreground">
+                              {lik}
+                            </div>
+                            {levels.map((imp, ii) => {
+                              const count = risks.filter(
+                                (r) =>
+                                  normLevel(r.likelihood) === lik && normLevel(r.impact) === imp,
+                              ).length;
+                              const active =
+                                matrixFilter?.likelihood === lik && matrixFilter?.impact === imp;
+                              return (
+                                <button
+                                  key={`${lik}-${imp}`}
+                                  type="button"
+                                  onClick={() =>
+                                    setMatrixFilter((prev) =>
+                                      prev?.likelihood === lik && prev?.impact === imp
+                                        ? null
+                                        : { likelihood: lik, impact: imp },
+                                    )
+                                  }
+                                  className={`h-10 rounded-lg border font-mono text-xs font-bold transition cursor-pointer ${heatClass(
+                                    li,
+                                    ii,
+                                  )} ${active ? "ring-2 ring-primary ring-offset-1" : ""}`}
+                                >
+                                  {count}
+                                </button>
+                              );
+                            })}
+                          </React.Fragment>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
+            </CardContent>
+          </Card>
 
           <DataTable
+            loading={loading}
             rows={
               matrixFilter
                 ? risks.filter((r) => {
@@ -559,6 +646,12 @@ export function RisksPoamPage({ initialTab = "poam" }: { initialTab?: RiskTab })
             searchPlaceholder="Search risks…"
             searchText={(r) => `${r.title} ${r.control_code} ${r.owner} ${r.rationale}`}
             exportName={`${activeProgram?.program.code || "program"}-risks`}
+            extraExports={[
+              {
+                label: "Program Risks (CSV)",
+                href: api.exportProgramCsvUrl(activeProgramId, "risks"),
+              },
+            ]}
             filters={[
               {
                 key: "status",
@@ -576,56 +669,116 @@ export function RisksPoamPage({ initialTab = "poam" }: { initialTab?: RiskTab })
 
       {tab === "threats" && (
         <div className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3">
-            <span className="text-xs text-slate-600">
-              Program threat model mapped to NIST SP 800-53 controls ({threats.length} technique(s)).
-            </span>
-            <button
-              type="button"
-              onClick={() => setAttackOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 cursor-pointer"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              Add from MITRE ATT&amp;CK Catalog
-            </button>
-          </div>
-          {threats.map((thr) => (
-            <div key={thr.id} className="rounded-xl border border-slate-200 bg-white p-5 space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <ShieldAlert className="h-4 w-4 text-amber-600" />
-                  <span className="font-mono text-xs font-semibold text-blue-700">{thr.mitre_id}</span>
-                  <span className="text-sm font-semibold text-slate-900">{thr.name}</span>
-                  <span className="text-xs text-slate-500">({thr.tactic})</span>
-                </div>
-                <div className="w-44">
-                  <Select
-                    variant="compact"
-                    ariaLabel={`Mitigation status for ${thr.mitre_id}`}
-                    value={thr.mitigation_status}
-                    options={["Mitigated", "Partially mitigated", "Exposed"].map((v) => ({
-                      value: v,
-                      label: v,
-                    }))}
-                    onChange={async (val) => {
-                      await api.updateThreat(thr.id, { mitigation_status: val });
-                      bump();
-                      toast(`${thr.mitre_id} mitigation → ${val}`);
-                    }}
-                  />
-                </div>
-              </div>
-              <p className="text-xs text-slate-600">{thr.notes}</p>
-              <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                <span className="shrink-0 whitespace-nowrap text-[11px] font-medium text-slate-500">Countered by:</span>
-                {thr.mapped_controls.map((c) => (
-                  <span key={c} className="shrink-0 whitespace-nowrap rounded-full bg-[#f2f3f5] px-2 py-0.5 font-mono text-[11px] text-[#4a4f5c]">
-                    {c}
-                  </span>
-                ))}
-              </div>
+          <Card className="py-3">
+            <CardContent className="flex flex-wrap items-center justify-between gap-2 px-4">
+              <span className="text-xs text-muted-foreground">
+                Program threat model mapped to NIST SP 800-53 controls ({threats.length}{" "}
+                technique(s)).
+              </span>
+              <Button type="button" size="sm" onClick={() => setAttackOpen(true)}>
+                <Plus className="h-3.5 w-3.5" />
+                Add from MITRE ATT&amp;CK Catalog
+              </Button>
+            </CardContent>
+          </Card>
+
+          {loading && threats.length === 0 ? (
+            <div className="space-y-3">
+              {Array.from({ length: 3 }).map((_, i) => (
+                <Skeleton key={i} className="h-28 w-full rounded-xl" />
+              ))}
             </div>
-          ))}
+          ) : threats.length === 0 ? (
+            <Card>
+              <CardContent className="flex flex-col items-center justify-center py-12 text-center">
+                <ShieldAlert className="h-8 w-8 text-muted-foreground" />
+                <h2 className="mt-3 text-sm font-semibold text-foreground">
+                  No ATT&amp;CK threat techniques mapped
+                </h2>
+                <p className="mt-1 max-w-md text-xs text-muted-foreground">
+                  Import adversarial techniques from the MITRE ATT&amp;CK catalog to track
+                  countermeasure coverage.
+                </p>
+                <Button
+                  type="button"
+                  size="sm"
+                  className="mt-4"
+                  onClick={() => setAttackOpen(true)}
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Add from MITRE ATT&amp;CK Catalog
+                </Button>
+              </CardContent>
+            </Card>
+          ) : (
+            threats.map((thr) => (
+              <Card
+                key={thr.id}
+                role="button"
+                tabIndex={0}
+                onClick={() => navigate(`/threats/${encodeURIComponent(thr.id)}`)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    navigate(`/threats/${encodeURIComponent(thr.id)}`);
+                  }
+                }}
+                className="py-5 transition hover:border-primary/40 cursor-pointer"
+              >
+                <CardContent className="space-y-2 px-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <ShieldAlert className="h-4 w-4 text-warning" />
+                      <span className="font-mono text-xs font-semibold text-primary">
+                        {thr.mitre_id}
+                      </span>
+                      <span className="text-sm font-semibold text-foreground">{thr.name}</span>
+                      <span className="text-xs text-muted-foreground">({thr.tactic})</span>
+                    </div>
+                    <div className="w-44" onClick={(e) => e.stopPropagation()}>
+                      <Select
+                        variant="compact"
+                        ariaLabel={`Mitigation status for ${thr.mitre_id}`}
+                        value={thr.mitigation_status}
+                        options={toSelectOptions([
+                          "Mitigated",
+                          "Partially mitigated",
+                          "Exposed",
+                        ])}
+                        onChange={async (val) => {
+                          try {
+                            await api.updateThreat(thr.id, { mitigation_status: val });
+                            bump();
+                            toast(`${thr.mitre_id} mitigation → ${val}`);
+                          } catch (err) {
+                            toast(
+                              err instanceof Error ? err.message : "Failed to update threat",
+                              "error",
+                            );
+                          }
+                        }}
+                      />
+                    </div>
+                  </div>
+                  <p className="text-xs text-muted-foreground">{thr.notes}</p>
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                    <span className="shrink-0 whitespace-nowrap text-[11px] font-medium text-muted-foreground">
+                      Countered by:
+                    </span>
+                    {thr.mapped_controls.map((c) => (
+                      <Badge
+                        key={c}
+                        variant="secondary"
+                        className="font-mono text-[11px] font-normal"
+                      >
+                        {c}
+                      </Badge>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+            ))
+          )}
         </div>
       )}
 
@@ -665,46 +818,47 @@ export function RisksPoamPage({ initialTab = "poam" }: { initialTab?: RiskTab })
         title="Create POA&M item"
         footer={
           <>
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               onClick={() => setNewPoamOpen(false)}
-              className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 cursor-pointer"
             >
               Cancel
-            </button>
-            <button
-              type="submit"
-              form="new-poam-form"
-              className="rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-medium text-white cursor-pointer"
-            >
+            </Button>
+            <Button type="submit" form="new-poam-form" size="sm">
               Create POA&amp;M
-            </button>
+            </Button>
           </>
         }
       >
         <form id="new-poam-form" onSubmit={handleCreatePoam} className="space-y-4">
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">Title</label>
-            <input
+          <div className="space-y-1.5">
+            <Label htmlFor="poam-title" className="text-xs">
+              Title
+            </Label>
+            <Input
+              id="poam-title"
               type="text"
               required
               value={pTitle}
               onChange={(e) => setPTitle(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
             />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Control</label>
-              <input
+            <div className="space-y-1.5">
+              <Label htmlFor="poam-ctl" className="text-xs">
+                Control
+              </Label>
+              <Input
+                id="poam-ctl"
                 type="text"
                 value={pCtl}
                 onChange={(e) => setPCtl(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
               />
             </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Severity</label>
+            <div className="space-y-1.5">
+              <Label className="text-xs">Severity</Label>
               <Select
                 value={pSev}
                 onChange={setPSev}
@@ -713,26 +867,28 @@ export function RisksPoamPage({ initialTab = "poam" }: { initialTab?: RiskTab })
             </div>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Owner</label>
+            <div className="space-y-1.5">
+              <Label className="text-xs">Owner</Label>
               <Select
                 value={pOwner}
                 onChange={setPOwner}
                 options={users.map((u) => ({ value: u.name, label: u.name }))}
               />
             </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Due date</label>
+            <div className="space-y-1.5">
+              <Label className="text-xs">Due date</Label>
               <DatePicker value={pDue} onChange={setPDue} />
             </div>
           </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">Milestones</label>
-            <textarea
+          <div className="space-y-1.5">
+            <Label htmlFor="poam-ms" className="text-xs">
+              Milestones
+            </Label>
+            <Textarea
+              id="poam-ms"
               rows={3}
               value={pMilestones}
               onChange={(e) => setPMilestones(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
             />
           </div>
         </form>
@@ -744,62 +900,87 @@ export function RisksPoamPage({ initialTab = "poam" }: { initialTab?: RiskTab })
         title="Create risk"
         footer={
           <>
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               onClick={() => setNewRiskOpen(false)}
-              className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 cursor-pointer"
             >
               Cancel
-            </button>
-            <button
-              type="submit"
-              form="new-risk-form"
-              className="rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-medium text-white cursor-pointer"
-            >
+            </Button>
+            <Button type="submit" form="new-risk-form" size="sm">
               Create risk
-            </button>
+            </Button>
           </>
         }
       >
         <form id="new-risk-form" onSubmit={handleCreateRisk} className="space-y-4">
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">Risk statement</label>
-            <input
+          <div className="space-y-1.5">
+            <Label htmlFor="risk-title" className="text-xs">
+              Risk statement
+            </Label>
+            <Input
+              id="risk-title"
               type="text"
               required
               value={rTitle}
               onChange={(e) => setRTitle(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
             />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Severity</label>
+            <div className="space-y-1.5">
+              <Label className="text-xs">Likelihood</Label>
               <Select
-                value={rSev}
-                onChange={setRSev}
-                options={toSelectOptions(FINDING_SEVERITIES)}
+                value={rLikelihood}
+                onChange={setRLikelihood}
+                options={toSelectOptions(RISK_LEVEL_5)}
               />
             </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Control</label>
-              <input
-                type="text"
-                value={rCtl}
-                onChange={(e) => setRCtl(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
+            <div className="space-y-1.5">
+              <Label className="text-xs">Impact</Label>
+              <Select
+                value={rImpact}
+                onChange={setRImpact}
+                options={toSelectOptions(RISK_LEVEL_5)}
               />
             </div>
           </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div className="space-y-1.5">
+              <Label className="text-xs">Computed severity</Label>
+              <div className="flex h-9 items-center rounded-md border border-border bg-muted/40 px-3">
+                <StatusBadge label={computedRiskSev} />
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs">Risk response</Label>
+              <Select
+                value={rResponse}
+                onChange={setRResponse}
+                options={toSelectOptions(RISK_RESPONSES)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="risk-ctl" className="text-xs">
+                Control
+              </Label>
+              <Input
+                id="risk-ctl"
+                type="text"
+                value={rCtl}
+                onChange={(e) => setRCtl(e.target.value)}
+              />
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="risk-rat" className="text-xs">
               Mitigation rationale
-            </label>
-            <textarea
+            </Label>
+            <Textarea
+              id="risk-rat"
               rows={2}
               value={rRationale}
               onChange={(e) => setRRationale(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
             />
           </div>
         </form>
@@ -809,15 +990,20 @@ export function RisksPoamPage({ initialTab = "poam" }: { initialTab?: RiskTab })
         open={attackOpen}
         onClose={() => setAttackOpen(false)}
         title="Add threat from MITRE ATT&CK catalog"
+        footer={
+          <Button type="button" variant="outline" size="sm" onClick={() => setAttackOpen(false)}>
+            Done
+          </Button>
+        }
       >
         <div className="space-y-3">
-          <input
+          <Input
             value={attackSearch}
             onChange={(e) => setAttackSearch(e.target.value)}
             placeholder="Search by ATT&CK ID, technique, or tactic (e.g. T1190, Initial Access)…"
-            className="h-9 w-full rounded-lg border border-slate-200 px-3 text-xs focus:border-blue-500 focus:outline-none"
+            className="h-9 text-xs"
           />
-          <div className="max-h-80 divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200">
+          <div className="max-h-80 divide-y divide-border overflow-y-auto rounded-lg border border-border">
             {attackCatalog
               .filter((t) => {
                 const q = attackSearch.trim().toLowerCase();
@@ -838,32 +1024,35 @@ export function RisksPoamPage({ initialTab = "poam" }: { initialTab?: RiskTab })
                   >
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="font-mono font-semibold text-blue-700">
+                        <span className="font-mono font-semibold text-primary">
                           {t.technique_id}
                         </span>
-                        <span className="font-semibold text-slate-900">{t.name}</span>
-                        <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10.5px] text-slate-600">
+                        <span className="font-semibold text-foreground">{t.name}</span>
+                        <Badge variant="secondary" className="text-[10.5px]">
                           {t.tactic}
-                        </span>
+                        </Badge>
                       </div>
-                      <p className="mt-1 line-clamp-2 text-[11px] text-slate-500">
+                      <p className="mt-1 line-clamp-2 text-[11px] text-muted-foreground">
                         {t.description}
                       </p>
                       {t.mapped_controls.length > 0 && (
                         <div className="mt-1 flex flex-wrap gap-1">
                           {t.mapped_controls.slice(0, 6).map((c) => (
-                            <span
+                            <Badge
                               key={c}
-                              className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-600"
+                              variant="outline"
+                              className="font-mono text-[10px] font-normal"
                             >
                               {c}
-                            </span>
+                            </Badge>
                           ))}
                         </div>
                       )}
                     </div>
-                    <button
+                    <Button
                       type="button"
+                      variant="outline"
+                      size="xs"
                       disabled={exists || addingTechId === t.technique_id}
                       onClick={async () => {
                         setAddingTechId(t.technique_id);
@@ -878,15 +1067,18 @@ export function RisksPoamPage({ initialTab = "poam" }: { initialTab?: RiskTab })
                           toast(`Added ${t.technique_id} · ${t.name}`);
                           bump();
                         } catch (err) {
-                          toast(err instanceof Error ? err.message : "Failed to add threat", "error");
+                          toast(
+                            err instanceof Error ? err.message : "Failed to add threat",
+                            "error",
+                          );
                         } finally {
                           setAddingTechId(null);
                         }
                       }}
-                      className="shrink-0 rounded-lg border border-slate-200 bg-white px-3 py-1 text-[11px] font-semibold text-slate-800 hover:border-blue-500 hover:text-blue-600 disabled:opacity-50 cursor-pointer"
+                      className="shrink-0"
                     >
                       {exists ? "Added" : addingTechId === t.technique_id ? "Adding…" : "Add"}
-                    </button>
+                    </Button>
                   </div>
                 );
               })}

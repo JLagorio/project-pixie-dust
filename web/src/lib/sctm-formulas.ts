@@ -1,4 +1,4 @@
-import { parseAddress } from "@ledger/spreadsheet-core";
+import { parseAddress } from "@project-pixie-dust/spreadsheet-core";
 
 export type SheetMatrix = string[][];
 export type WorkbookMatrices = Record<string, SheetMatrix>;

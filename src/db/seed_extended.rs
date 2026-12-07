@@ -135,8 +135,8 @@ pub fn seed_extended(tx: &Transaction<'_>) -> AppResult<()> {
     let suppliers = [
         ("sup-1", "SUP-NORTHWIND", "Northwind Analytics", "CMMC Level 2", 104, "Cleared", "Low", "assurance@northwind.example", "Telemetry & analytics platform supplier; annual attestations current."),
         ("sup-2", "SUP-LARKSPUR", "Larkspur Cloud", "CMMC Level 3", 109, "Cleared", "Low", "fedramp@larkspurcloud.example", "GovCloud managed enclave partner supporting Atlas IL5 workloads."),
-        ("sup-3", "SUP-COBALT", "Cobalt Mail", "CMMC Level 2", 98, "Monitoring", "Medium", "secops@cobaltmail.example", "Notification & secure messaging relay; tracking DKIM key rotation SLA."),
-        ("sup-4", "SUP-MERIDIAN", "Meridian Payroll", "CMMC Level 1", 88, "Monitoring", "Medium", "compliance@meridian.example", "Administrative support system isolated from mission enclaves."),
+        ("sup-3", "SUP-COBALT", "Cobalt Mail", "CMMC Level 2", 98, "Monitoring", "Moderate", "secops@cobaltmail.example", "Notification & secure messaging relay; tracking DKIM key rotation SLA."),
+        ("sup-4", "SUP-MERIDIAN", "Meridian Payroll", "CMMC Level 1", 88, "Monitoring", "Moderate", "compliance@meridian.example", "Administrative support system isolated from mission enclaves."),
         ("sup-5", "SUP-TESSELLATE", "Tessellate Support", "CMMC Level 2", 102, "Cleared", "Low", "field-ops@tessellate.example", "Flightline depot maintenance fixture tooling vendor."),
         ("sup-6", "SUP-PINEHURST", "Pinehurst Legal", "CMMC Level 1", 95, "Cleared", "Low", "privacy@pinehurst.example", "External ATO counsel and data-sharing NDA custodian."),
         ("sup-7", "SUP-DELL", "Dell Technologies Federal", "CMMC Level 3", 110, "Cleared", "Low", "federal-scrm@dell.example", "PowerEdge R760 server & provisioning workstation supplier (PRG-1041 / LRU-017)."),
@@ -239,6 +239,7 @@ pub fn seed_extended(tx: &Transaction<'_>) -> AppResult<()> {
         ("ai-1", "AGT-SSP", "SSP Narrative Drafter", "Control & SSP Authoring", 1, "Assure-Reasoning-2.5", "2026-11-16T14:10:00Z", 14, "Synthesizes evidence artifacts, STIG outputs, and Block 1.1 baseline versions into NIST SP 800-53 control narratives."),
         ("ai-2", "AGT-TRACE", "Traceability & Gap Analyst", "Requirement → Control Mapping", 1, "Assure-Reasoning-2.5", "2026-11-15T18:00:00Z", 9, "Identifies unmapped requirements, partial objective coverage (e.g. REQ-262), and stale evidence."),
         ("ai-3", "AGT-SIA", "ConMon Security Impact Assessor", "Change & SIA Triage", 1, "Assure-Fast-2.0", "2026-11-16T09:45:00Z", 11, "Evaluates SBOM CVE updates (CVE-2024-6387) and Block 1.1 firmware upgrades for ATO security impact."),
+        ("ai-upstream", "AGT-UPSTREAM", "Upstream Component Sync", "Component Reuse & Upstream Offers", 1, "Deterministic Diff", "", 0, "Queues program-level control narrative improvements for upstream component maintainers."),
     ];
     for (id, code, name, cap, en, model, lr, rc, desc) in agents {
         tx.execute(
@@ -503,7 +504,7 @@ pub fn seed_extended(tx: &Transaction<'_>) -> AppResult<()> {
     ];
     for (id, pid, dtype, dst, ao, sca, ion, exp, cond, pct) in auth_pkgs {
         tx.execute(
-            "INSERT OR IGNORE INTO authorization_packages (id, program_id, decision_type, decision_status, ao_name, sca_recommendation, issued_on, expires_on, conditions, readiness_pct, updated_at)
+            "INSERT OR REPLACE INTO authorization_packages (id, program_id, decision_type, decision_status, ao_name, sca_recommendation, issued_on, expires_on, conditions, readiness_pct, updated_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
             params![id, pid, dtype, dst, ao, sca, ion, exp, cond, pct, ts],
         )?;

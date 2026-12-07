@@ -9,7 +9,7 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "src"),
-      "@ledger/spreadsheet-core": path.resolve(
+      "@project-pixie-dust/spreadsheet-core": path.resolve(
         __dirname,
         "../packages/spreadsheet-core/src/index.ts",
       ),

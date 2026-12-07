@@ -14,6 +14,19 @@ import {
   SlidersHorizontal,
   Trash2,
 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { cn } from "cn";
 import { registerEscapeHandler } from "../../lib/escape-stack";
 import { Select, type SelectOption } from "./Select";
 
@@ -56,6 +69,7 @@ interface DataTableProps<T> {
   toolbarExtra?: React.ReactNode;
   displayExtra?: React.ReactNode;
   fillViewport?: boolean;
+  loading?: boolean;
   externalFilters?: Record<string, string>;
   onFilterValuesChange?: (values: Record<string, string>) => void;
 }
@@ -79,6 +93,7 @@ export function DataTable<T>({
   toolbarExtra,
   displayExtra,
   fillViewport = true,
+  loading = false,
   externalFilters,
   onFilterValuesChange,
 }: DataTableProps<T>) {
@@ -123,6 +138,7 @@ export function DataTable<T>({
       ro.disconnect();
     };
   }, [fillViewport]);
+
   const [sortKey, setSortKey] = useState<string>("");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const [hiddenCols, setHiddenCols] = useState<Set<string>>(() => {
@@ -339,8 +355,8 @@ export function DataTable<T>({
         <div className="flex flex-wrap items-center gap-1.5">
           {searchText && (
             <div className="relative">
-              <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#8c92a0]" />
-              <input
+              <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input
                 type="search"
                 value={query}
                 onChange={(e) => {
@@ -349,40 +365,43 @@ export function DataTable<T>({
                   setPage(0);
                 }}
                 placeholder={searchPlaceholder}
-                className="h-8 w-56 max-w-full rounded-lg border border-[#d6dae2] bg-white pr-3 pl-8 text-[12.5px] text-[#1f2128] placeholder:text-[#8c92a0] hover:border-[#bcc2cf] focus:border-[#0b5cff] focus:outline-none"
+                className="h-8 w-56 max-w-full rounded-lg border-input bg-background pr-3 pl-8 text-[12.5px] md:text-[12.5px]"
               />
             </div>
           )}
 
           {storageKey && (
             <div ref={viewsMenuRef} className="relative">
-              <button
+              <Button
                 type="button"
+                variant="outline"
+                size="sm"
                 aria-haspopup="menu"
                 aria-expanded={viewsMenuOpen}
                 onClick={() => setViewsMenuOpen((v) => !v)}
-                className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[12.5px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                className={cn(
+                  "h-8 rounded-lg px-2.5 text-[12.5px] font-medium whitespace-nowrap",
                   activeSavedView
-                    ? "border-[#b9d0ff] bg-[#eef4ff] text-[#0b5cff] hover:bg-[#e2ecff]"
-                    : "border-[#d6dae2] bg-white text-[#353a46] hover:border-[#bcc2cf] hover:bg-[#fafbfc]"
-                }`}
+                    ? "border-info-border bg-primary-soft text-primary hover:bg-primary-soft/80 hover:text-primary"
+                    : "border-input bg-background text-foreground hover:bg-accent",
+                )}
               >
                 <Bookmark className="h-3.5 w-3.5 shrink-0 opacity-75" />
                 <span className="max-w-[140px] truncate">
                   {activeSavedView ? activeSavedView.name : "Saved views"}
                 </span>
                 {!activeSavedView && savedViews.length > 0 && (
-                  <span className="num text-[11px] text-[#6e7380]">{savedViews.length}</span>
+                  <span className="num text-[11px] text-muted-foreground">{savedViews.length}</span>
                 )}
                 <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-60" />
-              </button>
+              </Button>
 
               {viewsMenuOpen && (
                 <div
                   role="menu"
-                  className="absolute top-full left-0 z-30 mt-1.5 w-64 rounded-xl border border-[#e3e5e9] bg-white p-1.5 shadow-[0_0_0_1px_rgb(31_33_40/0.04),0_12px_28px_-8px_rgb(31_33_40/0.16)]"
+                  className="absolute top-full left-0 z-30 mt-1.5 w-64 rounded-xl border border-border bg-popover p-1.5 text-popover-foreground shadow-md"
                 >
-                  <div className="px-2 py-1 text-[11px] font-semibold uppercase tracking-[0.04em] text-[#6e7380]">
+                  <div className="px-2 py-1 text-[11px] font-semibold uppercase tracking-[0.04em] text-muted-foreground">
                     Views
                   </div>
                   <button
@@ -392,28 +411,30 @@ export function DataTable<T>({
                       resetAllFilters();
                       setViewsMenuOpen(false);
                     }}
-                    className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12.5px] transition-colors cursor-pointer ${
+                    className={cn(
+                      "flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12.5px] transition-colors cursor-pointer",
                       !activeSavedView && !hasFilters
-                        ? "bg-[#eef4ff] font-medium text-[#0b5cff]"
-                        : "text-[#1f2128] hover:bg-[#f4f5f7]"
-                    }`}
+                        ? "bg-primary-soft font-medium text-primary"
+                        : "text-popover-foreground hover:bg-accent",
+                    )}
                   >
                     <span>Default view</span>
                     {!activeSavedView && !hasFilters && <Check className="h-3.5 w-3.5 shrink-0" />}
                   </button>
 
                   {savedViews.length > 0 && (
-                    <div className="mt-1 space-y-0.5 max-h-48 overflow-y-auto">
+                    <div className="mt-1 max-h-48 space-y-0.5 overflow-y-auto">
                       {savedViews.map((sv) => {
                         const isSel = activeViewId === sv.id;
                         return (
                           <div
                             key={sv.id}
-                            className={`group flex items-center gap-1 rounded-lg px-2 py-1 text-[12.5px] ${
+                            className={cn(
+                              "group flex items-center gap-1 rounded-lg px-2 py-1 text-[12.5px]",
                               isSel
-                                ? "bg-[#eef4ff] font-medium text-[#0b5cff]"
-                                : "text-[#1f2128] hover:bg-[#f4f5f7]"
-                            }`}
+                                ? "bg-primary-soft font-medium text-primary"
+                                : "text-popover-foreground hover:bg-accent",
+                            )}
                           >
                             <button
                               type="button"
@@ -432,7 +453,7 @@ export function DataTable<T>({
                                 setSavedViews((prev) => prev.filter((x) => x.id !== sv.id));
                                 if (activeViewId === sv.id) setActiveViewId(null);
                               }}
-                              className="rounded p-1 text-[#8c92a0] opacity-0 transition group-hover:opacity-100 hover:bg-white hover:text-[#d33b39] cursor-pointer"
+                              className="rounded p-1 text-muted-foreground opacity-0 transition group-hover:opacity-100 hover:bg-background hover:text-danger cursor-pointer"
                             >
                               <Trash2 className="h-3 w-3" />
                             </button>
@@ -442,7 +463,7 @@ export function DataTable<T>({
                     </div>
                   )}
 
-                  <div className="my-1.5 border-t border-[#ebedf0]" />
+                  <div className="my-1.5 border-t border-border" />
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();
@@ -464,20 +485,21 @@ export function DataTable<T>({
                     }}
                     className="flex items-center gap-1.5 px-1 pt-0.5"
                   >
-                    <input
+                    <Input
                       value={saveViewName}
                       onChange={(e) => setSaveViewName(e.target.value)}
                       placeholder="Save current view as…"
-                      className="h-7 min-w-0 flex-1 rounded-md border border-[#d6dae2] bg-white px-2 text-[12px] text-[#1f2128] placeholder:text-[#8c92a0] focus:border-[#0b5cff] focus:outline-none"
+                      className="h-7 min-w-0 flex-1 rounded-md px-2 text-xs md:text-xs"
                     />
-                    <button
+                    <Button
                       type="submit"
+                      size="xs"
                       disabled={!saveViewName.trim()}
-                      className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md bg-[#0b5cff] px-2 text-[11.5px] font-medium text-white hover:bg-[#0a4fdb] disabled:opacity-40 cursor-pointer"
+                      className="h-7 shrink-0 rounded-md px-2 text-[11.5px]"
                     >
                       <Plus className="h-3 w-3" />
                       Save
-                    </button>
+                    </Button>
                   </form>
                 </div>
               )}
@@ -499,13 +521,15 @@ export function DataTable<T>({
             />
           ))}
           {hasFilters && (
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="sm"
               onClick={resetAllFilters}
-              className="h-8 rounded-lg px-2.5 text-[12px] font-medium text-[#5e6370] hover:bg-[#e9ebee] hover:text-[#1f2128] cursor-pointer"
+              className="h-8 rounded-lg px-2.5 text-xs text-muted-foreground hover:text-foreground"
             >
               Reset
-            </button>
+            </Button>
           )}
         </div>
 
@@ -514,24 +538,26 @@ export function DataTable<T>({
           {exportName &&
             (extraExports && extraExports.length > 0 ? (
               <div ref={exportMenuRef} className="relative">
-                <button
+                <Button
                   type="button"
+                  variant="outline"
+                  size="sm"
                   onClick={() => setExportMenuOpen((v) => !v)}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#d6dae2] bg-white px-2.5 text-[12px] font-medium text-[#353a46] hover:border-[#bcc2cf] hover:bg-[#fafbfc] cursor-pointer"
+                  className="h-8 rounded-lg border-input px-2.5 text-xs"
                 >
-                  <Download className="h-3.5 w-3.5 text-[#6e7380]" />
+                  <Download className="h-3.5 w-3.5 text-muted-foreground" />
                   Export
                   <ChevronDown className="h-3 w-3 opacity-60" />
-                </button>
+                </Button>
                 {exportMenuOpen && (
-                  <div className="absolute top-full right-0 z-30 mt-1.5 w-48 rounded-xl border border-[#e3e5e9] bg-white p-1.5 shadow-[0_0_0_1px_rgb(31_33_40/0.04),0_10px_28px_-8px_rgb(31_33_40/0.16)]">
+                  <div className="absolute top-full right-0 z-30 mt-1.5 w-48 rounded-xl border border-border bg-popover p-1.5 text-popover-foreground shadow-md">
                     <button
                       type="button"
                       onClick={() => {
                         setExportMenuOpen(false);
                         downloadCsv();
                       }}
-                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12.5px] font-medium text-[#1f2128] hover:bg-[#f4f5f7] cursor-pointer"
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12.5px] font-medium text-popover-foreground hover:bg-accent cursor-pointer"
                     >
                       Visible rows (CSV)
                     </button>
@@ -540,7 +566,7 @@ export function DataTable<T>({
                         key={ex.href}
                         href={ex.href}
                         onClick={() => setExportMenuOpen(false)}
-                        className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12.5px] font-medium text-[#1f2128] hover:bg-[#f4f5f7]"
+                        className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12.5px] font-medium text-popover-foreground hover:bg-accent"
                       >
                         {ex.label}
                       </a>
@@ -549,84 +575,93 @@ export function DataTable<T>({
                 )}
               </div>
             ) : (
-              <button
+              <Button
                 type="button"
+                variant="outline"
+                size="sm"
                 onClick={downloadCsv}
                 title="Export visible rows to CSV"
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#d6dae2] bg-white px-2.5 text-[12px] font-medium text-[#353a46] hover:border-[#bcc2cf] hover:bg-[#fafbfc] cursor-pointer"
+                className="h-8 rounded-lg border-input px-2.5 text-xs"
               >
-                <Download className="h-3.5 w-3.5 text-[#6e7380]" />
+                <Download className="h-3.5 w-3.5 text-muted-foreground" />
                 Export
-              </button>
+              </Button>
             ))}
 
           <div ref={displayMenuRef} className="relative">
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               onClick={() => setDisplayMenuOpen((v) => !v)}
               aria-haspopup="menu"
               aria-expanded={displayMenuOpen}
-              className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[12px] font-medium transition-colors cursor-pointer ${
+              className={cn(
+                "h-8 rounded-lg px-2.5 text-xs",
                 displayMenuOpen || compact
-                  ? "border-[#b9d0ff] bg-[#eef4ff] text-[#0b5cff]"
-                  : "border-[#d6dae2] bg-white text-[#353a46] hover:border-[#bcc2cf] hover:bg-[#fafbfc]"
-              }`}
+                  ? "border-info-border bg-primary-soft text-primary hover:bg-primary-soft/80 hover:text-primary"
+                  : "border-input bg-background text-foreground",
+              )}
             >
               <SlidersHorizontal className="h-3.5 w-3.5 opacity-80" />
               Display
-            </button>
+            </Button>
             {displayMenuOpen && (
-              <div className="absolute top-full right-0 z-30 mt-1.5 w-60 rounded-xl border border-[#e3e5e9] bg-white p-2.5 shadow-[0_0_0_1px_rgb(31_33_40/0.04),0_12px_28px_-8px_rgb(31_33_40/0.16)] space-y-2.5">
+              <div className="absolute top-full right-0 z-30 mt-1.5 w-60 space-y-2.5 rounded-xl border border-border bg-popover p-2.5 text-popover-foreground shadow-md">
                 {displayExtra && (
-                  <div className="space-y-2 border-b border-[#ebedf0] pb-2.5">{displayExtra}</div>
+                  <div className="space-y-2 border-b border-border pb-2.5">{displayExtra}</div>
                 )}
 
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[12px] font-medium text-[#4a4f5c]">Density</span>
-                  <div className="inline-flex rounded-md border border-[#e3e5e9] bg-[#f8f9fb] p-0.5 text-[11.5px]">
+                  <span className="text-xs font-medium text-muted-foreground">Density</span>
+                  <div className="inline-flex rounded-md border border-border bg-muted p-0.5 text-[11.5px]">
                     <button
                       type="button"
                       onClick={() => setCompact(false)}
-                      className={`rounded px-2 py-0.5 font-medium cursor-pointer ${
-                        !compact ? "bg-white text-[#1f2128] shadow-xs" : "text-[#6e7380]"
-                      }`}
+                      className={cn(
+                        "rounded px-2 py-0.5 font-medium cursor-pointer",
+                        !compact
+                          ? "bg-background text-foreground shadow-xs"
+                          : "text-muted-foreground hover:text-foreground",
+                      )}
                     >
                       Default
                     </button>
                     <button
                       type="button"
                       onClick={() => setCompact(true)}
-                      className={`rounded px-2 py-0.5 font-medium cursor-pointer ${
-                        compact ? "bg-white text-[#1f2128] shadow-xs" : "text-[#6e7380]"
-                      }`}
+                      className={cn(
+                        "rounded px-2 py-0.5 font-medium cursor-pointer",
+                        compact
+                          ? "bg-background text-foreground shadow-xs"
+                          : "text-muted-foreground hover:text-foreground",
+                      )}
                     >
                       Compact
                     </button>
                   </div>
                 </div>
 
-                <div className="border-t border-[#ebedf0] pt-2">
-                  <div className="mb-1 text-[11px] font-semibold uppercase tracking-[0.04em] text-[#6e7380]">
+                <div className="border-t border-border pt-2">
+                  <div className="mb-1 text-[11px] font-semibold uppercase tracking-[0.04em] text-muted-foreground">
                     Columns
                   </div>
-                  <div className="space-y-0.5 max-h-52 overflow-y-auto">
+                  <div className="max-h-52 space-y-0.5 overflow-y-auto">
                     {columns.map((c, idx) =>
                       c.header ? (
                         <label
                           key={c.key}
-                          className="flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 text-[12.5px] text-[#1f2128] hover:bg-[#f4f5f7]"
+                          className="flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 text-[12.5px] text-popover-foreground hover:bg-accent"
                         >
-                          <input
-                            type="checkbox"
+                          <Checkbox
                             disabled={idx === 0 || c.hideable === false}
                             checked={!hiddenCols.has(c.key)}
-                            onChange={(e) => {
+                            onCheckedChange={(checked) => {
                               const next = new Set(hiddenCols);
-                              if (e.target.checked) next.delete(c.key);
+                              if (checked === true) next.delete(c.key);
                               else next.add(c.key);
                               setHiddenCols(next);
                             }}
-                            className="accent-[#0b5cff]"
                           />
                           {c.header}
                         </label>
@@ -644,62 +679,74 @@ export function DataTable<T>({
       <div
         ref={frameRef}
         style={frameHeight !== null ? { height: frameHeight } : undefined}
-        className="flex flex-col overflow-hidden rounded-xl border border-[#d5d9e2] bg-white"
+        className="flex flex-col overflow-hidden rounded-xl border border-border bg-card text-card-foreground"
       >
-        <div className="min-h-0 flex-1 overflow-auto">
-          <table className="w-full border-collapse text-left">
-            <thead className="sticky top-0 z-10 bg-[#f7f8fa] shadow-[inset_0_-1px_0_#d5d9e2]">
-              <tr>
+        <div className="min-h-0 flex-1 overflow-auto [&>[data-slot=table-container]]:overflow-visible">
+          <Table className="border-collapse text-left">
+            <TableHeader className="sticky top-0 z-10 bg-muted/95 backdrop-blur-xs shadow-[inset_0_-1px_0_var(--border)]">
+              <TableRow className="border-b-0 hover:bg-transparent">
                 {visibleColumns.map((c) => {
                   const ariaSort =
                     sortKey === c.key ? (sortDir === "asc" ? "ascending" : "descending") : "none";
                   return (
-                    <th
+                    <TableHead
                       key={c.key}
                       aria-sort={c.sortValue ? ariaSort : undefined}
-                      className={`h-9.5 px-3 first:pl-4 last:pr-4 text-[12px] font-semibold text-[#555b69] whitespace-nowrap ${
-                        c.align === "right" ? "text-right" : ""
-                      }`}
+                      className={cn(
+                        "h-9.5 px-3 first:pl-4 last:pr-4 text-xs font-semibold text-muted-foreground whitespace-nowrap",
+                        c.align === "right" && "text-right",
+                      )}
                     >
                       {c.sortValue ? (
                         <button
                           type="button"
                           onClick={() => toggleSort(c.key)}
-                          className="inline-flex items-center gap-1 hover:text-[#1f2128] cursor-pointer"
+                          className="inline-flex items-center gap-1 hover:text-foreground cursor-pointer"
                         >
                           {c.header}
                           {sortKey === c.key &&
                             (sortDir === "asc" ? (
-                              <ArrowUp className="h-3 w-3 text-[#0b5cff]" />
+                              <ArrowUp className="h-3 w-3 text-primary" />
                             ) : (
-                              <ArrowDown className="h-3 w-3 text-[#0b5cff]" />
+                              <ArrowDown className="h-3 w-3 text-primary" />
                             ))}
                         </button>
                       ) : (
                         c.header
                       )}
-                    </th>
+                    </TableHead>
                   );
                 })}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#e8ebf0]">
-              {visibleRows.length === 0 ? (
-                <tr>
-                  <td colSpan={visibleColumns.length} className="px-6 py-10 text-center">
-                    <div className="text-sm font-medium text-[#1f2128]">{emptyTitle}</div>
-                    <p className="mt-1 text-xs text-[#6e7380]">{emptyText}</p>
-                  </td>
-                </tr>
+              </TableRow>
+            </TableHeader>
+            <TableBody className="divide-y divide-border">
+              {loading && visibleRows.length === 0 ? (
+                Array.from({ length: 6 }).map((_, idx) => (
+                  <TableRow key={`sk-${idx}`} className={compact ? "h-[36px]" : "h-[44px]"}>
+                    {visibleColumns.map((c) => (
+                      <TableCell key={c.key} className="px-3 first:pl-4 last:pr-4 py-2">
+                        <Skeleton className="h-4 w-full max-w-[160px]" />
+                      </TableCell>
+                    ))}
+                  </TableRow>
+                ))
+              ) : visibleRows.length === 0 ? (
+                <TableRow className="hover:bg-transparent">
+                  <TableCell colSpan={visibleColumns.length} className="px-6 py-10 text-center">
+                    <div className="text-sm font-medium text-foreground">{emptyTitle}</div>
+                    <p className="mt-1 text-xs text-muted-foreground">{emptyText}</p>
+                  </TableCell>
+                </TableRow>
               ) : (
                 visibleRows.map((row) => {
                   const key = rowKey(row);
                   const isActive = activeRowKey === key;
                   const interactive = Boolean(onRowClick || onPreview);
                   return (
-                    <tr
+                    <TableRow
                       key={key}
                       tabIndex={interactive ? 0 : undefined}
+                      data-state={isActive ? "selected" : undefined}
                       onClick={(e) => {
                         if (!onRowClick) return;
                         const target = e.target as HTMLElement | null;
@@ -724,11 +771,12 @@ export function DataTable<T>({
                           onPreview(row);
                         }
                       }}
-                      className={`group/row transition-colors focus:outline-none focus-visible:bg-[#e8efff]/60 ${
-                        compact ? "h-[36px]" : "h-[44px]"
-                      } ${isActive ? "bg-[#e8efff]/75" : ""} ${
-                        onRowClick ? "cursor-pointer hover:bg-[#f6f7f8]" : "hover:bg-[#f6f7f8]"
-                      }`}
+                      className={cn(
+                        "group/row border-border transition-colors focus:outline-none focus-visible:bg-primary-soft/60",
+                        compact ? "h-[36px]" : "h-[44px]",
+                        isActive ? "bg-primary-soft/75 hover:bg-primary-soft/85" : "hover:bg-muted/50",
+                        onRowClick && "cursor-pointer",
+                      )}
                     >
                       {visibleColumns.map((c, idx) => {
                         const rawTitle = c.csvValue
@@ -737,22 +785,24 @@ export function DataTable<T>({
                             ? String(c.sortValue(row))
                             : undefined;
                         return (
-                          <td
+                          <TableCell
                             key={c.key}
                             title={rawTitle}
-                            className={`px-3 first:pl-4 last:pr-4 py-0 align-middle text-[13px] text-[#1f2128] whitespace-nowrap ${
-                              idx === 0 ? "max-w-[400px] font-medium" : "max-w-[210px]"
-                            } truncate ${
-                              compact ? "h-[36px]" : "h-[43px]"
-                            } ${
-                              c.align === "right" ? "text-right" : ""
-                            } ${c.className || ""}`}
+                            className={cn(
+                              "px-3 first:pl-4 last:pr-4 py-0 align-middle text-[13px] text-foreground whitespace-nowrap truncate",
+                              idx === 0 ? "max-w-[400px] font-medium" : "max-w-[210px]",
+                              compact ? "h-[36px]" : "h-[43px]",
+                              c.align === "right" && "text-right",
+                              c.className,
+                            )}
                           >
                             {idx === 0 && onPreview ? (
                               <div className="flex min-w-0 items-center justify-between gap-2">
                                 <div className="min-w-0 flex-1 truncate">{c.render(row)}</div>
-                                <button
+                                <Button
                                   type="button"
+                                  variant="ghost"
+                                  size="icon-xs"
                                   data-preview-btn="true"
                                   aria-label={previewLabel ? previewLabel(row) : "Preview record"}
                                   title="Preview record"
@@ -760,32 +810,33 @@ export function DataTable<T>({
                                     e.stopPropagation();
                                     onPreview(row);
                                   }}
-                                  className={`inline-grid h-7 w-7 shrink-0 place-items-center rounded-md text-[#6e7380] transition hover:bg-[#e8efff] hover:text-[#0b5cff] cursor-pointer ${
+                                  className={cn(
+                                    "h-7 w-7 shrink-0 rounded-md text-muted-foreground hover:bg-primary-soft hover:text-primary",
                                     isActive
-                                      ? "opacity-100 bg-[#e8efff] text-[#0b5cff]"
-                                      : "opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100"
-                                  }`}
+                                      ? "opacity-100 bg-primary-soft text-primary"
+                                      : "opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100",
+                                  )}
                                 >
                                   <Eye className="h-3.5 w-3.5" />
-                                </button>
+                                </Button>
                               </div>
                             ) : (
                               c.render(row)
                             )}
-                          </td>
+                          </TableCell>
                         );
                       })}
-                    </tr>
+                    </TableRow>
                   );
                 })
               )}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         </div>
 
         {/* Footer / Pagination (pinned at bottom of bordered table frame) */}
         {showPagination && (
-          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[#d5d9e2] bg-[#fafbfc] px-4 py-2 text-[12.5px] text-[#5e6370]">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border bg-muted/40 px-4 py-2 text-[12.5px] text-muted-foreground">
             <span className="num">
               {`${safePage * pageSize + 1}–${Math.min(
                 (safePage + 1) * pageSize,
@@ -808,24 +859,28 @@ export function DataTable<T>({
                   setPage(0);
                 }}
               />
-              <button
+              <Button
                 type="button"
+                variant="outline"
+                size="icon-sm"
                 disabled={safePage === 0}
                 onClick={() => setPage((p) => Math.max(0, p - 1))}
                 aria-label="Previous page"
-                className="inline-grid h-8 w-8 place-items-center rounded-lg border border-[#d6dae2] bg-white text-[#4a4f5c] hover:bg-[#f2f3f5] disabled:opacity-40 cursor-pointer"
+                className="rounded-lg border-input text-muted-foreground hover:text-foreground"
               >
                 <ChevronLeft className="h-3.5 w-3.5" />
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
+                variant="outline"
+                size="icon-sm"
                 disabled={safePage >= totalPages - 1}
                 onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
                 aria-label="Next page"
-                className="inline-grid h-8 w-8 place-items-center rounded-lg border border-[#d6dae2] bg-white text-[#4a4f5c] hover:bg-[#f2f3f5] disabled:opacity-40 cursor-pointer"
+                className="rounded-lg border-input text-muted-foreground hover:text-foreground"
               >
                 <ChevronRight className="h-3.5 w-3.5" />
-              </button>
+              </Button>
             </div>
           </div>
         )}

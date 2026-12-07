@@ -30,6 +30,14 @@ pub struct Program {
     pub archived: bool,
     pub created_at: String,
     pub updated_at: String,
+    #[serde(default)]
+    pub business_line: String,
+    #[serde(default)]
+    pub sponsor: String,
+    #[serde(default)]
+    pub start_date: String,
+    #[serde(default)]
+    pub target_date: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -53,6 +61,8 @@ pub struct SystemRecord {
     pub status: String,
     pub description: String,
     pub created_at: String,
+    #[serde(default)]
+    pub boundary_status: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -84,6 +94,8 @@ pub struct Requirement {
     pub owner: String,
     pub status: String,
     pub created_at: String,
+    #[serde(default)]
+    pub origin: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -159,6 +171,10 @@ pub struct Finding {
     pub due_date: String,
     pub description: String,
     pub created_at: String,
+    #[serde(default)]
+    pub deactivated_reason: String,
+    #[serde(default)]
+    pub reactivate_on: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -194,6 +210,10 @@ pub struct Risk {
     pub ao_decision: Option<String>,
     pub rationale: String,
     pub created_at: String,
+    #[serde(default)]
+    pub response: String,
+    #[serde(default)]
+    pub accepted_until: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -944,6 +964,10 @@ pub struct InventoryAsset {
     pub owner: String,
     pub status: String,
     pub updated_at: String,
+    #[serde(default)]
+    pub system_id: String,
+    #[serde(default)]
+    pub sha256: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -975,6 +999,8 @@ pub struct PpsmEntry {
     pub justification: String,
     pub status: String,
     pub updated_at: String,
+    #[serde(default)]
+    pub cal_level: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

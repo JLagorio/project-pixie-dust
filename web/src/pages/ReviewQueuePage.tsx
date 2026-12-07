@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { ArrowRight, Check, Inbox, RotateCcw } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { AlertCircle, ArrowRight, Check, RotateCcw } from "lucide-react";
 import { api } from "../api/client";
 import { useApp } from "../context/AppContext";
 import type { ReviewQueueItem } from "../types";
@@ -7,29 +7,37 @@ import { DataTable, type ColumnDef } from "../components/primitives/DataTable";
 import { PreviewTarget, RecordPreviewDrawer } from "../components/primitives/RecordPreviewDrawer";
 import { Select } from "../components/primitives/Select";
 import { StatusBadge } from "../components/primitives/StatusBadge";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 
 export function ReviewQueuePage() {
   const { revision, bump, toast, navigate, setActiveProgramId } = useApp();
   const [items, setItems] = useState<ReviewQueueItem[]>([]);
   const [kindFilter, setKindFilter] = useState("All");
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [previewTarget, setPreviewTarget] = useState<PreviewTarget | null>(null);
 
-  const load = async () => {
+  const load = useCallback(async () => {
     setLoading(true);
+    setError(null);
     try {
       setItems(await api.listReviewQueue());
     } catch (err) {
-      toast(err instanceof Error ? err.message : "Failed to load review queue", "error");
+      const msg = err instanceof Error ? err.message : "Failed to load review queue";
+      setError(msg);
+      toast(msg, "error");
     } finally {
       setLoading(false);
     }
-  };
+  }, [toast]);
 
   useEffect(() => {
     void load();
-  }, [revision]);
+  }, [revision, load]);
 
   const filtered = useMemo(
     () => items.filter((item) => kindFilter === "All" || item.kind === kindFilter),
@@ -88,7 +96,7 @@ export function ReviewQueuePage() {
       key: "title",
       header: "Item awaiting review",
       sortValue: (r) => r.title,
-      render: (r) => <span className="font-medium text-slate-900">{r.title}</span>,
+      render: (r) => <span className="font-medium text-foreground">{r.title}</span>,
     },
     {
       key: "kind",
@@ -102,14 +110,14 @@ export function ReviewQueuePage() {
       header: "Program",
       nowrap: true,
       sortValue: (r) => r.program_code,
-      render: (r) => <span className="text-xs font-medium text-slate-600">{r.program_code}</span>,
+      render: (r) => <span className="text-xs font-medium text-muted-foreground">{r.program_code}</span>,
     },
     {
       key: "owner",
       header: "Owner",
       nowrap: true,
       sortValue: (r) => r.owner,
-      render: (r) => <span className="whitespace-nowrap text-slate-700">{r.owner || "—"}</span>,
+      render: (r) => <span className="whitespace-nowrap text-foreground">{r.owner || "—"}</span>,
     },
     {
       key: "status",
@@ -125,42 +133,45 @@ export function ReviewQueuePage() {
       nowrap: true,
       render: (r) => (
         <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
-          <button
+          <Button
             type="button"
+            size="xs"
             disabled={busyId === r.id}
             onClick={(e) => {
               e.stopPropagation();
               void handleQuickAction(r, "approve");
             }}
-            className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-60 cursor-pointer"
+            className="bg-success text-success-foreground hover:bg-success/90"
           >
             <Check className="h-3 w-3 shrink-0" />
             {r.kind === "Component Offer" ? "Adopt" : "Approve"}
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
+            variant="outline"
+            size="xs"
             disabled={busyId === r.id}
             onClick={(e) => {
               e.stopPropagation();
               void handleQuickAction(r, "reject");
             }}
-            className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-[#e3e5e9] bg-white px-2.5 py-1 text-xs font-medium text-[#1f2128] hover:bg-[#f6f7f8] disabled:opacity-60 cursor-pointer"
           >
             <RotateCcw className="h-3 w-3 shrink-0" />
             Return
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
+            variant="outline"
+            size="xs"
             onClick={(e) => {
               e.stopPropagation();
               if (r.program_id) setActiveProgramId(r.program_id, r.program_code || undefined);
               navigate(r.target_route, { programCode: r.program_code || undefined });
             }}
-            className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-[#e3e5e9] bg-white px-2.5 py-1 text-xs text-[#4a4f5c] hover:bg-[#f6f7f8] cursor-pointer"
           >
             Open
             <ArrowRight className="h-3 w-3 shrink-0" />
-          </button>
+          </Button>
         </div>
       ),
     },
@@ -188,6 +199,14 @@ export function ReviewQueuePage() {
         </div>
       </div>
 
+      {error && (
+        <Alert variant="destructive">
+          <AlertCircle className="h-4 w-4" />
+          <AlertTitle>Unable to load review queue</AlertTitle>
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
         {[
           { label: "Total pending", val: items.length },
@@ -196,23 +215,28 @@ export function ReviewQueuePage() {
           { label: "Component offers", val: counts["Component Offer"] || 0 },
           { label: "SIA & gates", val: (counts["SIA Change"] || 0) + (counts["Lifecycle Gate"] || 0) },
         ].map((card) => (
-          <div
-            key={card.label}
-            className="flex min-w-0 flex-col justify-between rounded-xl border border-[#e3e5e9] bg-white p-3.5"
-          >
-            <div className="whitespace-nowrap text-xs font-medium text-[#5e6370]">{card.label}</div>
-            <div className="num mt-1 text-xl font-semibold text-[#1f2128]">{card.val}</div>
-          </div>
+          <Card key={card.label} className="gap-0 py-3.5">
+            <CardContent className="flex min-w-0 flex-col justify-between px-4">
+              <div className="whitespace-nowrap text-xs font-medium text-muted-foreground">{card.label}</div>
+              <div className="num mt-1 text-xl font-semibold text-foreground">{card.val}</div>
+            </CardContent>
+          </Card>
         ))}
       </div>
 
-      {loading ? (
-        <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
-          Loading pending reviews…
-        </div>
+      {loading && items.length === 0 ? (
+        <Card className="py-5">
+          <CardContent className="space-y-3">
+            <Skeleton className="h-8 w-full" />
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-10 w-full" />
+          </CardContent>
+        </Card>
       ) : (
         <DataTable
           rows={filtered}
+          loading={loading}
           columns={columns}
           rowKey={(r) => r.id}
           storageKey="workspace-review-queue"
@@ -233,13 +257,6 @@ export function ReviewQueuePage() {
           }}
           previewLabel={(r) => `Preview ${r.title}`}
         />
-      )}
-
-      {items.length === 0 && !loading && (
-        <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-800">
-          <Inbox className="h-4 w-4" />
-          Zero items awaiting decision across all active programs.
-        </div>
       )}
 
       <RecordPreviewDrawer target={previewTarget} onClose={() => setPreviewTarget(null)} />

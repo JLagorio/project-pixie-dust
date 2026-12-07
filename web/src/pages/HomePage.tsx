@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import {
+  AlertCircle,
   ArrowRight,
   CheckCircle2,
   ClipboardCheck,
@@ -11,7 +12,27 @@ import {
 } from "lucide-react";
 import { api } from "../api/client";
 import { useApp } from "../context/AppContext";
+import { AppLink } from "../components/primitives/AppLink";
 import { StatusBadge } from "../components/primitives/StatusBadge";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import type { ComponentRecord, DashboardData, ReviewQueueItem } from "../types";
 
 const PHASE_SHORT = ["MSA", "TMRR", "EMD", "P&D", "Ops"] as const;
@@ -47,8 +68,8 @@ export function HomePage() {
     setLoadError(null);
     Promise.all([
       api.dashboard(),
-      api.listComponents().catch(() => [] as ComponentRecord[]),
-      api.listReviewQueue().catch(() => [] as ReviewQueueItem[]),
+      api.listComponents(),
+      api.listReviewQueue(),
     ])
       .then(([dash, comps, rq]) => {
         if (!cancelled) {
@@ -146,22 +167,35 @@ export function HomePage() {
   if (loading && !data) {
     return (
       <div className="space-y-4">
-        <div className="h-8 w-52 animate-pulse rounded-[10px] bg-[#e3e5e9]" />
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Skeleton className="h-8 w-48" />
+        <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
           {[1, 2, 3, 4].map((i) => (
-            <div key={i} className="h-24 animate-pulse rounded-[14px] border border-[#e3e5e9] bg-white" />
+            <Card key={i} className="py-4">
+              <CardContent className="space-y-2.5">
+                <Skeleton className="h-4 w-28" />
+                <Skeleton className="h-8 w-16" />
+                <Skeleton className="h-3 w-36" />
+              </CardContent>
+            </Card>
           ))}
         </div>
-        <div className="h-72 animate-pulse rounded-[14px] border border-[#e3e5e9] bg-white" />
+        <Card className="py-5">
+          <CardContent className="space-y-3">
+            <Skeleton className="h-5 w-44" />
+            <Skeleton className="h-48 w-full" />
+          </CardContent>
+        </Card>
       </div>
     );
   }
 
   if (!data) {
     return loadError ? (
-      <div className="rounded-[14px] border border-[#f5c2c0] bg-[#ffefec] p-6 text-sm text-[#d33b39]">
-        Unable to load workspace data: {loadError}
-      </div>
+      <Alert variant="destructive">
+        <AlertCircle className="h-4 w-4" />
+        <AlertTitle>Unable to load workspace dashboard</AlertTitle>
+        <AlertDescription>{loadError}</AlertDescription>
+      </Alert>
     ) : null;
   }
 
@@ -171,123 +205,154 @@ export function HomePage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1>Home</h1>
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => navigate("/my-work")}
-            className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#d6dae2] bg-white px-3 text-[12.5px] font-medium text-[#1f2128] transition hover:border-[#bcc2cf] hover:bg-[#fafbfc] cursor-pointer"
-          >
-            <ClipboardCheck className="h-3.5 w-3.5 text-[#0b5cff]" />
+          <Button variant="outline" size="sm" onClick={() => navigate("/my-work")}>
+            <ClipboardCheck className="h-3.5 w-3.5 text-primary" />
             <span>My work ({data.my_tasks.length})</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => navigate("/programs/new")}
-            className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#0b5cff] px-3 text-[12.5px] font-medium text-white transition hover:bg-[#0a4fdb] cursor-pointer"
-          >
+          </Button>
+          <Button size="sm" onClick={() => navigate("/programs/new")}>
             <Plus className="h-3.5 w-3.5" />
             <span>New program</span>
-          </button>
+          </Button>
         </div>
       </div>
 
       {/* Quick-launch strip */}
-      <div className="rounded-[14px] border border-[#e3e5e9] bg-white px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-        <span className="text-[12.5px] font-semibold text-[#1f2128]">
-          What do you want to work on?
-        </span>
-        <div className="flex flex-wrap items-center gap-1.5">
-          {[
-            { label: "Controls Register", route: "/controls" },
-            { label: "SCTM Workbook", route: "/sctm" },
-            { label: "Living SSP", route: "/ssp" },
-            { label: "STIG Checklists", route: "/stig" },
-            { label: "Assessments & SAR", route: "/assessments" },
-            { label: "Risks & POA&M", route: "/risks" },
-            { label: "Package Room", route: "/package-room" },
-          ].map((tool) => (
-            <button
-              key={tool.route}
-              type="button"
-              onClick={() => navigate(tool.route)}
-              className="inline-flex items-center gap-1 rounded-lg border border-[#e3e5e9] bg-[#f8f9fb] px-3 py-1 text-[12px] font-medium text-[#1f2128] transition hover:border-[#0b5cff] hover:bg-[#eef4ff] hover:text-[#0b5cff] cursor-pointer"
-            >
-              <span>{tool.label}</span>
-              <ArrowRight className="h-3 w-3 opacity-70" />
-            </button>
-          ))}
-        </div>
-      </div>
+      <Card className="py-3">
+        <CardContent className="flex flex-wrap items-center justify-between gap-3 px-4">
+          <span className="text-[12.5px] font-semibold text-foreground">
+            What do you want to work on?
+          </span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {[
+              { label: "Controls Register", route: "/controls" },
+              { label: "SCTM Workbook", route: "/sctm" },
+              { label: "Living SSP", route: "/ssp" },
+              { label: "STIG Checklists", route: "/stig" },
+              { label: "Assessments & SAR", route: "/assessments" },
+              { label: "Risks & POA&M", route: "/risks" },
+              { label: "Package Room", route: "/package-room" },
+            ].map((tool) => (
+              <Button
+                key={tool.route}
+                variant="outline"
+                size="xs"
+                onClick={() => navigate(tool.route)}
+                className="bg-muted/60 hover:border-primary hover:bg-primary-soft hover:text-primary"
+              >
+                <span>{tool.label}</span>
+                <ArrowRight className="h-3 w-3 opacity-70" />
+              </Button>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
 
       {/* 4 KPI Stat Cards */}
       <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
-        <button
-          type="button"
+        <Card
+          role="button"
+          tabIndex={0}
           onClick={() => navigate("/portfolio")}
-          className="rounded-xl border border-[#d5d9e2] bg-white p-4 text-left transition hover:border-[#b3bac8] cursor-pointer"
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              navigate("/portfolio");
+            }
+          }}
+          className="cursor-pointer gap-0 py-4 transition hover:border-primary/40"
         >
-          <div className="flex items-center justify-between text-[12px] font-medium text-[#5e6370]">
-            <span>Active programs</span>
-            <Layers className="h-4 w-4 text-[#0b5cff]" />
-          </div>
-          <div className="num mt-2 text-[26px] font-bold tracking-[-0.02em] text-[#1f2128]">
-            {metrics.totalPrograms}
-          </div>
-          <div className="mt-1 text-[12px] text-[#6e7380]">
-            Across {metrics.totalSystems} accredited systems
-          </div>
-        </button>
+          <CardContent className="px-4">
+            <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
+              <span>Active programs</span>
+              <Layers className="h-4 w-4 text-primary" />
+            </div>
+            <div className="num mt-2 text-[26px] font-bold tracking-tight text-foreground">
+              {metrics.totalPrograms}
+            </div>
+            <div className="mt-1 text-xs text-muted-foreground">
+              Across {metrics.totalSystems} accredited systems
+            </div>
+          </CardContent>
+        </Card>
 
-        <button
-          type="button"
+        <Card
+          role="button"
+          tabIndex={0}
           onClick={() => navigate("/controls")}
-          className="rounded-xl border border-[#d5d9e2] bg-white p-4 text-left transition hover:border-[#b3bac8] cursor-pointer"
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              navigate("/controls");
+            }
+          }}
+          className="cursor-pointer gap-0 py-4 transition hover:border-primary/40"
         >
-          <div className="flex items-center justify-between text-[12px] font-medium text-[#5e6370]">
-            <span>Controls satisfied</span>
-            <CheckCircle2 className="h-4 w-4 text-[#0b9163]" />
-          </div>
-          <div className="num mt-2 text-[26px] font-bold tracking-[-0.02em] text-[#1f2128]">
-            {metrics.pct}%
-          </div>
-          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#eaedf2]">
-            <div className="h-full rounded-full bg-[#109868]" style={{ width: `${metrics.pct}%` }} />
-          </div>
-          <div className="mt-1.5 text-[11.5px] text-[#6e7380]">
-            {metrics.satisfied} of {metrics.controlsTotal} baseline controls
-          </div>
-        </button>
+          <CardContent className="px-4">
+            <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
+              <span>Controls satisfied</span>
+              <CheckCircle2 className="h-4 w-4 text-success" />
+            </div>
+            <div className="num mt-2 text-[26px] font-bold tracking-tight text-foreground">
+              {metrics.pct}%
+            </div>
+            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-muted">
+              <div className="h-full rounded-full bg-success" style={{ width: `${metrics.pct}%` }} />
+            </div>
+            <div className="mt-1.5 text-[11.5px] text-muted-foreground">
+              {metrics.satisfied} of {metrics.controlsTotal} baseline controls
+            </div>
+          </CardContent>
+        </Card>
 
-        <button
-          type="button"
+        <Card
+          role="button"
+          tabIndex={0}
           onClick={() => navigate("/findings")}
-          className="rounded-xl border border-[#d5d9e2] bg-white p-4 text-left transition hover:border-[#b3bac8] cursor-pointer"
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              navigate("/findings");
+            }
+          }}
+          className="cursor-pointer gap-0 py-4 transition hover:border-primary/40"
         >
-          <div className="flex items-center justify-between text-[12px] font-medium text-[#5e6370]">
-            <span>Open findings &amp; POA&amp;M</span>
-            <ShieldAlert className="h-4 w-4 text-[#c87600]" />
-          </div>
-          <div className="num mt-2 text-[26px] font-bold tracking-[-0.02em] text-[#1f2128]">
-            {metrics.openFindings + metrics.openPoam}
-          </div>
-          <div className="mt-1 text-[12px] text-[#6e7380]">
-            {metrics.openFindings} findings · {metrics.openPoam} POA&amp;M items
-          </div>
-        </button>
+          <CardContent className="px-4">
+            <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
+              <span>Open findings &amp; POA&amp;M</span>
+              <ShieldAlert className="h-4 w-4 text-warning" />
+            </div>
+            <div className="num mt-2 text-[26px] font-bold tracking-tight text-foreground">
+              {metrics.openFindings + metrics.openPoam}
+            </div>
+            <div className="mt-1 text-xs text-muted-foreground">
+              {metrics.openFindings} findings · {metrics.openPoam} POA&amp;M items
+            </div>
+          </CardContent>
+        </Card>
 
-        <button
-          type="button"
+        <Card
+          role="button"
+          tabIndex={0}
           onClick={() => navigate("/review-queue")}
-          className="rounded-xl border border-[#d5d9e2] bg-white p-4 text-left transition hover:border-[#b3bac8] cursor-pointer"
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              navigate("/review-queue");
+            }
+          }}
+          className="cursor-pointer gap-0 py-4 transition hover:border-primary/40"
         >
-          <div className="flex items-center justify-between text-[12px] font-medium text-[#5e6370]">
-            <span>Pending reviews</span>
-            <Milestone className="h-4 w-4 text-[#0b5cff]" />
-          </div>
-          <div className="num mt-2 text-[26px] font-bold tracking-[-0.02em] text-[#1f2128]">
-            {metrics.pendingReviews}
-          </div>
-          <div className="mt-1 text-[12px] text-[#6e7380]">Waiting on ISSE / AO sign-off</div>
-        </button>
+          <CardContent className="px-4">
+            <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
+              <span>Pending reviews</span>
+              <Milestone className="h-4 w-4 text-primary" />
+            </div>
+            <div className="num mt-2 text-[26px] font-bold tracking-tight text-foreground">
+              {metrics.pendingReviews}
+            </div>
+            <div className="mt-1 text-xs text-muted-foreground">Waiting on ISSE / AO sign-off</div>
+          </CardContent>
+        </Card>
       </div>
 
       {/* Main Content + Right Rail */}
@@ -295,31 +360,25 @@ export function HomePage() {
         {/* Left Column */}
         <div className="min-w-0 space-y-5">
           {/* Gates across programs timeline card */}
-          <section className="rounded-[14px] border border-[#e3e5e9] bg-white p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+          <Card className="gap-4 py-5">
+            <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 px-5">
               <div>
-                <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-[#1f2128]">
-                  Gates across programs
-                </h2>
-                <p className="mt-0.5 text-[12px] text-[#6e7380]">
+                <CardTitle className="text-[15px]">Gates across programs</CardTitle>
+                <CardDescription className="mt-0.5 text-xs">
                   Upcoming acquisition &amp; RMF milestones plotted relative to today.
-                </p>
+                </CardDescription>
               </div>
-              <button
-                type="button"
-                onClick={() => navigate("/lifecycle")}
-                className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-[#0b5cff] hover:underline cursor-pointer"
-              >
+              <Button variant="link" size="sm" onClick={() => navigate("/lifecycle")} className="px-0">
                 <span>Lifecycle</span>
                 <ArrowRight className="h-3.5 w-3.5" />
-              </button>
-            </div>
+              </Button>
+            </CardHeader>
 
-            {gateTimeline ? (
-              <div className="mt-5">
-                {/* Desktop evenly spaced milestone track with zero label overlap */}
-                <div className="hidden md:block rounded-[12px] border border-[#ebedf0] bg-[#fafbfc] p-4">
-                  <div className="relative">
+            <CardContent className="px-5">
+              {gateTimeline ? (
+                <div>
+                  {/* Desktop evenly spaced milestone track with zero label overlap */}
+                  <div className="hidden rounded-xl border border-border bg-muted/50 p-4 md:block">
                     <div className="grid grid-cols-6 gap-2.5">
                       {gateTimeline.items.map(({ gate, program }, idx) => {
                         const passed = gate.status === "Passed" || gate.status === "Approved";
@@ -328,10 +387,10 @@ export function HomePage() {
                           gate.status === "In review" ||
                           gate.status === "Ready";
                         const dotClass = passed
-                          ? "bg-[#0b9163] ring-[#e8f8ef]"
+                          ? "bg-success ring-success-soft"
                           : review
-                            ? "bg-[#c87600] ring-[#fff3df]"
-                            : "bg-[#0b5cff] ring-[#e8efff]";
+                            ? "bg-warning ring-warning-soft"
+                            : "bg-primary ring-primary-soft";
                         const isTodayBoundary = idx === Math.max(0, gateTimeline.todayIdx - 1);
                         return (
                           <button
@@ -342,73 +401,74 @@ export function HomePage() {
                               navigate("/lifecycle", { programCode: program?.code });
                             }}
                             title={`${program?.code ?? ""} · ${gate.code} ${gate.name} (${gate.due_date})`}
-                            className="group relative flex flex-col items-start rounded-[10px] border border-[#e3e5e9] bg-white p-2.5 text-left transition hover:border-[#0b5cff] cursor-pointer"
+                            className="group relative flex cursor-pointer flex-col items-start rounded-lg border border-border bg-card p-2.5 text-left transition hover:border-primary"
                           >
                             <div className="flex w-full items-center justify-between gap-1.5">
                               <span className={`h-2.5 w-2.5 shrink-0 rounded-full ring-3 ${dotClass}`} />
-                              <span className="num whitespace-nowrap text-[11px] font-medium text-[#6e7380]">
+                              <span className="num whitespace-nowrap text-[11px] font-medium text-muted-foreground">
                                 {gate.due_date.slice(5)}
                               </span>
                             </div>
-                            <div className="mt-2 w-full truncate text-[12px] font-semibold text-[#1f2128] group-hover:text-[#0b5cff]">
+                            <div className="mt-2 w-full truncate text-xs font-semibold text-foreground group-hover:text-primary">
                               {program?.code ?? ""} · {gate.code}
                             </div>
-                            <div className="mt-0.5 w-full truncate text-[11px] text-[#6e7380]">
+                            <div className="mt-0.5 w-full truncate text-[11px] text-muted-foreground">
                               {gate.name}
                             </div>
                             {isTodayBoundary && (
-                              <span className="mt-2 shrink-0 whitespace-nowrap rounded-full bg-[#e8efff] px-2 py-0.5 text-[10px] font-semibold text-[#0b5cff]">
+                              <Badge
+                                variant="secondary"
+                                className="mt-2 bg-info-soft text-[10px] font-semibold text-info"
+                              >
                                 Next · Today
-                              </span>
+                              </Badge>
                             )}
                           </button>
                         );
                       })}
                     </div>
                   </div>
-                </div>
 
-                {/* Compact list on mobile */}
-                <div className="divide-y divide-[#ebedf0] rounded-[12px] border border-[#ebedf0] md:hidden">
-                  {gateTimeline.items.slice(0, 5).map(({ gate, program }) => (
-                    <button
-                      key={gate.id}
-                      type="button"
-                      onClick={() => {
-                        if (program) setActiveProgramId(program.id, program.code);
-                        navigate("/lifecycle", { programCode: program?.code });
-                      }}
-                      className="flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left hover:bg-[#f6f7f8] cursor-pointer"
-                    >
-                      <div className="min-w-0">
-                        <div className="truncate text-[12.5px] font-semibold text-[#1f2128]">
-                          {program?.code ? `${program.code} · ` : ""}
-                          {gate.code} · {gate.name}
+                  {/* Compact list on mobile */}
+                  <div className="divide-y divide-border rounded-xl border border-border md:hidden">
+                    {gateTimeline.items.slice(0, 5).map(({ gate, program }) => (
+                      <button
+                        key={gate.id}
+                        type="button"
+                        onClick={() => {
+                          if (program) setActiveProgramId(program.id, program.code);
+                          navigate("/lifecycle", { programCode: program?.code });
+                        }}
+                        className="flex w-full cursor-pointer items-center justify-between gap-2 px-3.5 py-2.5 text-left hover:bg-muted/60"
+                      >
+                        <div className="min-w-0">
+                          <div className="truncate text-[12.5px] font-semibold text-foreground">
+                            {program?.code ? `${program.code} · ` : ""}
+                            {gate.code} · {gate.name}
+                          </div>
+                          <div className="num text-[11px] text-muted-foreground">Due {gate.due_date}</div>
                         </div>
-                        <div className="num text-[11px] text-[#6e7380]">Due {gate.due_date}</div>
-                      </div>
-                      <StatusBadge label={gate.status} />
-                    </button>
-                  ))}
+                        <StatusBadge label={gate.status} />
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              </div>
-            ) : (
-              <div className="mt-4 rounded-[12px] border border-dashed border-[#e3e5e9] px-4 py-6 text-center text-[13px] text-[#6e7380]">
-                No upcoming lifecycle gates scheduled.
-              </div>
-            )}
-          </section>
+              ) : (
+                <div className="rounded-xl border border-dashed border-border px-4 py-6 text-center text-[13px] text-muted-foreground">
+                  No upcoming lifecycle gates scheduled.
+                </div>
+              )}
+            </CardContent>
+          </Card>
 
           {/* Programs Register Table Card */}
-          <section className="overflow-hidden rounded-[14px] border border-[#e3e5e9] bg-white">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#ebedf0] px-5 py-4">
+          <Card className="gap-0 overflow-hidden py-0">
+            <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-4">
               <div>
-                <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-[#1f2128]">
-                  Programs
-                </h2>
-                <p className="mt-0.5 text-[12px] text-[#6e7380]">
+                <CardTitle className="text-[15px]">Programs</CardTitle>
+                <CardDescription className="mt-0.5 text-xs">
                   Click any program to open its 5-phase lifecycle and assurance workspace.
-                </p>
+                </CardDescription>
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
                 {[
@@ -418,90 +478,102 @@ export function HomePage() {
                 ].map((tab) => {
                   const active = progFilter === tab.id;
                   return (
-                    <button
+                    <Button
                       key={tab.id}
-                      type="button"
+                      variant={active ? "secondary" : "ghost"}
+                      size="sm"
                       onClick={() => setProgFilter(tab.id as "all" | "attention" | "healthy")}
-                      className={`shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-[12px] font-medium transition cursor-pointer ${
-                        active
-                          ? "bg-[#e3e6ea] font-semibold text-[#1f2128]"
-                          : "bg-transparent text-[#5e6370] hover:bg-[#f2f3f5] hover:text-[#1f2128]"
-                      }`}
+                      className={active ? "font-semibold" : "text-muted-foreground"}
                     >
                       {tab.label}
-                    </button>
+                    </Button>
                   );
                 })}
               </div>
-            </div>
+            </CardHeader>
 
             {/* Desktop table */}
-            <div className="hidden md:block overflow-x-auto">
-              <table className="w-full text-left text-[13px]">
-                <thead className="border-b border-[#ebedf0] bg-white text-[12px] font-semibold text-[#4a4f5c]">
-                  <tr>
-                    <th className="h-10 px-5 whitespace-nowrap">Program</th>
-                    <th className="h-10 px-4 whitespace-nowrap">Host</th>
-                    <th className="h-10 px-4 whitespace-nowrap">Phase</th>
-                    <th className="h-10 px-4 whitespace-nowrap">Satisfied</th>
-                    <th className="h-10 px-4 whitespace-nowrap">Next gate</th>
-                    <th className="h-10 px-4 text-right whitespace-nowrap">Open</th>
-                    <th className="h-10 px-5 whitespace-nowrap">Owner</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#ebedf0]">
+            <div className="hidden md:block">
+              <Table className="text-[13px]">
+                <TableHeader>
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead className="px-5 text-xs font-semibold text-muted-foreground">Program</TableHead>
+                    <TableHead className="px-4 text-xs font-semibold text-muted-foreground">Host</TableHead>
+                    <TableHead className="px-4 text-xs font-semibold text-muted-foreground">Phase</TableHead>
+                    <TableHead className="px-4 text-xs font-semibold text-muted-foreground">Satisfied</TableHead>
+                    <TableHead className="px-4 text-xs font-semibold text-muted-foreground">Next gate</TableHead>
+                    <TableHead className="px-4 text-right text-xs font-semibold text-muted-foreground">Open</TableHead>
+                    <TableHead className="px-5 text-xs font-semibold text-muted-foreground">Owner</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
                   {filteredPrograms.map((row) => {
                     const pct =
                       row.posture.total > 0
                         ? Math.round((row.posture.satisfied / row.posture.total) * 100)
                         : 0;
                     const pIdx = phaseIndex(row.program.acq_phase);
+                    const programHref = `/p/${encodeURIComponent(row.program.code)}/overview`;
                     return (
-                      <tr
+                      <TableRow
                         key={row.program.id}
-                        onClick={() => {
+                        onClick={(e) => {
+                          if ((e.target as HTMLElement | null)?.closest("a")) return;
                           setActiveProgramId(row.program.id, row.program.code);
                           navigate("/overview", { programCode: row.program.code });
                         }}
-                        className="h-[40px] cursor-pointer transition hover:bg-[#f6f7f8]"
+                        className="h-10 cursor-pointer"
                       >
-                        <td className="h-[40px] px-5 py-0 whitespace-nowrap max-w-[260px] truncate">
-                          <span className="font-semibold text-[#1f2128]">{row.program.name}</span>
-                        </td>
-                        <td className="h-[40px] px-4 py-0 whitespace-nowrap text-[12.5px] text-[#6e7380] max-w-[180px] truncate">
+                        <TableCell className="max-w-[260px] truncate px-5 py-0">
+                          <AppLink
+                            to={programHref}
+                            onClick={() => setActiveProgramId(row.program.id, row.program.code)}
+                            className="font-semibold text-foreground hover:text-primary hover:underline"
+                          >
+                            {row.program.name}
+                          </AppLink>
+                        </TableCell>
+                        <TableCell className="max-w-[180px] truncate px-4 py-0 text-[12.5px] text-muted-foreground">
                           {row.program.host}
-                        </td>
-                        <td className="h-[40px] px-4 py-0 whitespace-nowrap text-[12.5px] text-[#4a4f5c]">
+                        </TableCell>
+                        <TableCell className="px-4 py-0 text-[12.5px] text-muted-foreground">
                           {PHASE_SHORT[pIdx]} · {row.program.rmf_step}
-                        </td>
-                        <td className="num h-[40px] px-4 py-0 whitespace-nowrap text-[12.5px] font-semibold text-[#1f2128]">
+                        </TableCell>
+                        <TableCell className="num px-4 py-0 text-[12.5px] font-semibold text-foreground">
                           {pct}% ({row.posture.satisfied}/{row.posture.total})
-                        </td>
-                        <td className="h-[40px] px-4 py-0 whitespace-nowrap max-w-[220px] truncate">
+                        </TableCell>
+                        <TableCell className="max-w-[220px] truncate px-4 py-0">
                           {row.next_gate ? (
-                            <span className="inline-flex items-center gap-2 text-[12.5px] text-[#1f2128]">
+                            <span className="inline-flex items-center gap-2 text-[12.5px] text-foreground">
                               <span className="truncate">{row.next_gate.name}</span>
                               <StatusBadge label={row.next_gate.status} />
                             </span>
                           ) : (
-                            <span className="text-[12px] text-[#8c92a0]">All gates passed</span>
+                            <span className="text-xs text-muted-foreground">All gates passed</span>
                           )}
-                        </td>
-                        <td className="num h-[40px] px-4 py-0 text-right whitespace-nowrap text-[12.5px] font-semibold text-[#1f2128]">
+                        </TableCell>
+                        <TableCell className="num px-4 py-0 text-right text-[12.5px] font-semibold text-foreground">
                           {row.open_findings + row.open_poam}
-                        </td>
-                        <td className="h-[40px] px-5 py-0 whitespace-nowrap text-[12.5px] text-[#4a4f5c]">
+                        </TableCell>
+                        <TableCell className="px-5 py-0 text-[12.5px] text-muted-foreground">
                           {row.program.owner}
-                        </td>
-                      </tr>
+                        </TableCell>
+                      </TableRow>
                     );
                   })}
-                </tbody>
-              </table>
+                  {filteredPrograms.length === 0 && (
+                    <TableRow className="hover:bg-transparent">
+                      <TableCell colSpan={7} className="py-8 text-center text-xs text-muted-foreground">
+                        No programs match the current filter.
+                      </TableCell>
+                    </TableRow>
+                  )}
+                </TableBody>
+              </Table>
             </div>
 
             {/* Mobile program cards */}
-            <div className="divide-y divide-[#ebedf0] md:hidden">
+            <div className="divide-y divide-border md:hidden">
               {filteredPrograms.map((row) => {
                 const pct =
                   row.posture.total > 0
@@ -515,20 +587,22 @@ export function HomePage() {
                       setActiveProgramId(row.program.id, row.program.code);
                       navigate("/overview", { programCode: row.program.code });
                     }}
-                    className="block w-full px-4 py-3.5 text-left hover:bg-[#f6f7f8] cursor-pointer"
+                    className="block w-full cursor-pointer px-4 py-3.5 text-left hover:bg-muted/60"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span className="shrink-0 whitespace-nowrap rounded-full bg-[#f2f3f5] px-2 py-0.5 text-[11px] font-semibold text-[#4a4f5c]">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <Badge variant="secondary" className="shrink-0 font-semibold">
                           {row.program.code}
-                        </span>
-                        <span className="truncate text-[13.5px] font-semibold text-[#1f2128]">
+                        </Badge>
+                        <span className="truncate text-[13.5px] font-semibold text-foreground">
                           {row.program.name}
                         </span>
                       </div>
-                      <span className="num shrink-0 whitespace-nowrap text-[12.5px] font-semibold text-[#0b9163]">{pct}%</span>
+                      <span className="num shrink-0 whitespace-nowrap text-[12.5px] font-semibold text-success">
+                        {pct}%
+                      </span>
                     </div>
-                    <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[#6e7380]">
+                    <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-muted-foreground">
                       <span>
                         {row.program.acq_phase} · {row.systems_count} systems
                       </span>
@@ -540,117 +614,110 @@ export function HomePage() {
                 );
               })}
             </div>
-          </section>
+          </Card>
         </div>
 
         {/* Right Rail */}
         <div className="min-w-0 space-y-5">
           {/* For you card */}
-          <section className="rounded-[14px] border border-[#e3e5e9] bg-white">
-            <div className="flex items-center justify-between border-b border-[#ebedf0] px-5 py-3.5">
-              <h2 className="text-[14.5px] font-semibold text-[#1f2128]">For you</h2>
-              <button
-                type="button"
-                onClick={() => navigate("/review-queue")}
-                className="text-[12px] font-semibold text-[#0b5cff] hover:underline cursor-pointer"
-              >
+          <Card className="gap-0 overflow-hidden py-0">
+            <CardHeader className="flex flex-row items-center justify-between border-b border-border px-5 py-3.5">
+              <CardTitle className="text-[14.5px]">For you</CardTitle>
+              <Button variant="link" size="xs" onClick={() => navigate("/review-queue")} className="px-0">
                 Queue →
-              </button>
-            </div>
-            <div className="divide-y divide-[#ebedf0]">
+              </Button>
+            </CardHeader>
+            <div className="divide-y divide-border">
               <button
                 type="button"
                 onClick={() => navigate("/review-queue")}
-                className="flex w-full items-center justify-between px-5 py-3 text-left transition hover:bg-[#f6f7f8] cursor-pointer"
+                className="flex w-full cursor-pointer items-center justify-between px-5 py-3 text-left transition hover:bg-muted/60"
               >
-                <span className="flex items-center gap-2.5 text-[13px] font-medium text-[#1f2128]">
-                  <span className="h-2 w-2 shrink-0 rounded-full bg-[#c87600]" />
+                <span className="flex items-center gap-2.5 text-[13px] font-medium text-foreground">
+                  <span className="h-2 w-2 shrink-0 rounded-full bg-warning" />
                   <span>Reviews waiting on sign-off</span>
                 </span>
-                <span className="num shrink-0 whitespace-nowrap rounded-full bg-[#f2f3f5] px-2 py-0.5 text-[11.5px] font-semibold text-[#1f2128]">
+                <Badge variant="secondary" className="num font-semibold">
                   {metrics.pendingReviews}
-                </span>
+                </Badge>
               </button>
 
               <button
                 type="button"
                 onClick={() => navigate("/findings")}
-                className="flex w-full items-center justify-between px-5 py-3 text-left transition hover:bg-[#f6f7f8] cursor-pointer"
+                className="flex w-full cursor-pointer items-center justify-between px-5 py-3 text-left transition hover:bg-muted/60"
               >
-                <span className="flex items-center gap-2.5 text-[13px] font-medium text-[#1f2128]">
-                  <span className="h-2 w-2 shrink-0 rounded-full bg-[#d33b39]" />
+                <span className="flex items-center gap-2.5 text-[13px] font-medium text-foreground">
+                  <span className="h-2 w-2 shrink-0 rounded-full bg-danger" />
                   <span>Critical / High findings</span>
                 </span>
-                <span className="num shrink-0 whitespace-nowrap rounded-full bg-[#f2f3f5] px-2 py-0.5 text-[11.5px] font-semibold text-[#1f2128]">
+                <Badge variant="secondary" className="num font-semibold">
                   {data.critical_findings.length}
-                </span>
+                </Badge>
               </button>
 
               <button
                 type="button"
                 onClick={() => navigate("/my-work")}
-                className="flex w-full items-center justify-between px-5 py-3 text-left transition hover:bg-[#f6f7f8] cursor-pointer"
+                className="flex w-full cursor-pointer items-center justify-between px-5 py-3 text-left transition hover:bg-muted/60"
               >
-                <span className="flex items-center gap-2.5 text-[13px] font-medium text-[#1f2128]">
-                  <span className="h-2 w-2 shrink-0 rounded-full bg-[#0b5cff]" />
+                <span className="flex items-center gap-2.5 text-[13px] font-medium text-foreground">
+                  <span className="h-2 w-2 shrink-0 rounded-full bg-primary" />
                   <span>Assigned workspace tasks</span>
                 </span>
-                <span className="num shrink-0 whitespace-nowrap rounded-full bg-[#f2f3f5] px-2 py-0.5 text-[11.5px] font-semibold text-[#1f2128]">
+                <Badge variant="secondary" className="num font-semibold">
                   {data.my_tasks.length}
-                </span>
+                </Badge>
               </button>
             </div>
-          </section>
+          </Card>
 
           {/* What's new & component offers card */}
-          <section className="rounded-[14px] border border-[#e3e5e9] bg-white">
-            <div className="flex items-center justify-between border-b border-[#ebedf0] px-5 py-3.5">
-              <h2 className="flex items-center gap-1.5 text-[14.5px] font-semibold text-[#1f2128]">
-                <Sparkles className="h-4 w-4 text-[#0b5cff]" />
+          <Card className="gap-0 overflow-hidden py-0">
+            <CardHeader className="flex flex-row items-center justify-between border-b border-border px-5 py-3.5">
+              <CardTitle className="flex items-center gap-1.5 text-[14.5px]">
+                <Sparkles className="h-4 w-4 text-primary" />
                 <span>What&apos;s new</span>
-              </h2>
-              <button
-                type="button"
-                onClick={() => navigate("/event-log")}
-                className="text-[12px] font-semibold text-[#0b5cff] hover:underline cursor-pointer"
-              >
+              </CardTitle>
+              <Button variant="link" size="xs" onClick={() => navigate("/event-log")} className="px-0">
                 Event log →
-              </button>
-            </div>
+              </Button>
+            </CardHeader>
 
             {offeredComponents.length > 0 && (
-              <div className="border-b border-[#ebedf0] bg-[#fafbff] px-5 py-3.5">
-                <div className="text-[11px] font-semibold uppercase tracking-[0.04em] text-[#0b5cff]">
+              <div className="border-b border-border bg-primary-soft/60 px-5 py-3.5">
+                <div className="text-[11px] font-semibold uppercase tracking-wide text-primary">
                   Component baseline offer
                 </div>
-                <div className="mt-1 text-[13px] font-semibold text-[#1f2128]">
+                <div className="mt-1 text-[13px] font-semibold text-foreground">
                   {offeredComponents[0].name} v{offeredComponents[0].offered_version}
                 </div>
-                <p className="mt-0.5 text-[12px] text-[#5e6370]">
+                <p className="mt-0.5 text-xs text-muted-foreground">
                   Updated package ready for adoption across program baselines.
                 </p>
-                <button
-                  type="button"
+                <Button
+                  variant="link"
+                  size="xs"
                   onClick={() => navigate("/components")}
-                  className="mt-2 inline-flex items-center gap-1 text-[12px] font-semibold text-[#0b5cff] hover:underline cursor-pointer"
+                  className="mt-1 px-0"
                 >
                   <span>Review in Components</span>
                   <ArrowRight className="h-3 w-3" />
-                </button>
+                </Button>
               </div>
             )}
 
-            <div className="divide-y divide-[#ebedf0]">
+            <div className="divide-y divide-border">
               {data.recent_activity.slice(0, 5).map((a) => (
                 <div key={a.id} className="px-5 py-3">
-                  <div className="text-[12.5px] font-medium text-[#1f2128]">{a.summary}</div>
-                  <div className="mt-0.5 text-[11px] text-[#8c92a0]">
+                  <div className="text-[12.5px] font-medium text-foreground">{a.summary}</div>
+                  <div className="mt-0.5 text-[11px] text-muted-foreground">
                     {a.actor} · {a.created_at.slice(0, 16).replace("T", " ")}
                   </div>
                 </div>
               ))}
             </div>
-          </section>
+          </Card>
         </div>
       </div>
     </div>

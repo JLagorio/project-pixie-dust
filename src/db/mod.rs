@@ -29,6 +29,20 @@ pub fn init_db(path: &Path) -> AppResult<Connection> {
     Ok(conn)
 }
 
+/// Clear workspace tables and run the full seed pipeline so reset matches a fresh startup.
+pub fn reseed_workspace(conn: &mut Connection) -> AppResult<()> {
+    {
+        let tx = conn.transaction()?;
+        seed::clear_all_tables(&tx)?;
+        tx.commit()?;
+    }
+    reference::ensure_reference_seeded(conn)?;
+    seed::seed_fresh_workspace(conn)?;
+    seed_federated::ensure_federated_seeded(conn)?;
+    seed_reuse::ensure_reuse_seeded(conn)?;
+    Ok(())
+}
+
 /// Open an in-memory SQLite database for automated tests.
 #[cfg(test)]
 pub fn init_memory_db() -> AppResult<Connection> {

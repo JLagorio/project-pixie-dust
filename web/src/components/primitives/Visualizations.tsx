@@ -1,5 +1,8 @@
 import React from "react";
 import { Check } from "lucide-react";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { cn } from "cn";
 
 export interface DonutSegment {
   key: string;
@@ -45,12 +48,12 @@ export function DonutSummaryCard({
     });
 
   return (
-    <div className="flex flex-col justify-between rounded-xl border border-[#d5d9e2] bg-white p-4">
-      <div className="mb-2.5 flex items-center justify-between gap-2">
-        <h2 className="text-[14px] font-semibold text-[#1f2128]">{title}</h2>
+    <Card className="flex flex-col justify-between gap-2.5 rounded-xl border-border bg-card p-4 text-card-foreground shadow-none">
+      <CardHeader className="flex flex-row items-center justify-between gap-2 p-0">
+        <CardTitle className="text-sm font-semibold text-foreground">{title}</CardTitle>
         {headerRight}
-      </div>
-      <div className="flex flex-wrap items-center gap-6">
+      </CardHeader>
+      <CardContent className="flex flex-wrap items-center gap-6 p-0">
         <div className="relative shrink-0" style={{ width: size, height: size }}>
           <svg
             width={size}
@@ -64,7 +67,7 @@ export function DonutSummaryCard({
               cy={size / 2}
               r={r}
               fill="none"
-              stroke="#eaedf2"
+              stroke="var(--border)"
               strokeWidth={stroke}
             />
             {arcs.map((a) => {
@@ -88,10 +91,10 @@ export function DonutSummaryCard({
             })}
           </svg>
           <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
-            <span className="num text-[20px] font-bold leading-tight tracking-[-0.02em] text-[#1f2128]">
+            <span className="num text-[20px] font-bold leading-tight tracking-[-0.02em] text-foreground">
               {centerValue}
             </span>
-            <span className="text-[11px] font-medium text-[#6e7380]">{centerLabel}</span>
+            <span className="text-[11px] font-medium text-muted-foreground">{centerLabel}</span>
           </div>
         </div>
 
@@ -105,13 +108,14 @@ export function DonutSummaryCard({
                 type="button"
                 disabled={!clickable}
                 onClick={() => onSelect?.(seg.key)}
-                className={`flex w-full items-center justify-between gap-3 rounded-lg px-2 py-1 text-left text-[12.5px] transition ${
+                className={cn(
+                  "flex w-full items-center justify-between gap-3 rounded-lg px-2 py-1 text-left text-[12.5px] transition",
                   isActive
-                    ? "bg-[#eef4ff] font-semibold text-[#0b5cff]"
+                    ? "bg-primary-soft font-semibold text-primary"
                     : clickable
-                      ? "text-[#353a46] hover:bg-[#f5f7fa] cursor-pointer"
-                      : "text-[#353a46]"
-                }`}
+                      ? "text-foreground hover:bg-muted cursor-pointer"
+                      : "text-foreground",
+                )}
               >
                 <span className="flex min-w-0 items-center gap-2">
                   <span
@@ -121,13 +125,13 @@ export function DonutSummaryCard({
                   />
                   <span className="truncate">{seg.label}</span>
                 </span>
-                <span className="num shrink-0 font-semibold text-[#1f2128]">{seg.value}</span>
+                <span className="num shrink-0 font-semibold text-foreground">{seg.value}</span>
               </button>
             );
           })}
         </div>
-      </div>
-    </div>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -160,21 +164,21 @@ export function ProgressSummaryCard({
   insetMetrics?: InsetMetricItem[];
 }) {
   return (
-    <div className="flex flex-col justify-between rounded-xl border border-[#d5d9e2] bg-white p-4">
-      <div className="mb-2.5 flex items-center justify-between gap-2">
-        <h2 className="text-[14px] font-semibold text-[#1f2128]">{title}</h2>
+    <Card className="flex flex-col justify-between gap-2.5 rounded-xl border-border bg-card p-4 text-card-foreground shadow-none">
+      <CardHeader className="flex flex-row items-center justify-between gap-2 p-0">
+        <CardTitle className="text-sm font-semibold text-foreground">{title}</CardTitle>
         {headerRight}
-      </div>
+      </CardHeader>
 
-      <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_220px] sm:items-center">
+      <CardContent className="grid gap-4 p-0 sm:grid-cols-[minmax(0,1fr)_220px] sm:items-center">
         <div className="min-w-0 space-y-2.5">
           <div>
-            <div className="num text-[24px] font-bold leading-tight tracking-[-0.02em] text-[#1f2128]">
+            <div className="num text-[24px] font-bold leading-tight tracking-[-0.02em] text-foreground">
               {headline}
             </div>
-            <div className="mt-0.5 text-[12px] text-[#5e6370]">{subtitle}</div>
+            <div className="mt-0.5 text-xs text-muted-foreground">{subtitle}</div>
           </div>
-          <div className="flex h-2 w-full overflow-hidden rounded-full bg-[#eaedf2]">
+          <div className="flex h-2 w-full overflow-hidden rounded-full bg-muted">
             {segments.map((seg, i) =>
               seg.pct > 0 ? (
                 <div
@@ -185,7 +189,7 @@ export function ProgressSummaryCard({
               ) : null,
             )}
           </div>
-          <div className="flex items-center justify-between text-[11.5px] text-[#5e6370]">
+          <div className="flex items-center justify-between text-[11.5px] text-muted-foreground">
             <span className="num">{footerLeft}</span>
             <span className="num">{footerRight}</span>
           </div>
@@ -199,41 +203,42 @@ export function ProgressSummaryCard({
                 <Wrapper
                   key={m.label}
                   {...(m.onClick ? { type: "button" as const, onClick: m.onClick } : {})}
-                  className={`block w-full rounded-lg bg-[#f5f7fa] px-3 py-2 text-left ${
-                    m.onClick ? "transition hover:bg-[#edf1f7] cursor-pointer" : ""
-                  }`}
+                  className={cn(
+                    "block w-full rounded-lg bg-muted/60 px-3 py-2 text-left",
+                    m.onClick && "transition hover:bg-muted cursor-pointer",
+                  )}
                 >
-                  <div className="flex items-center justify-between gap-2 text-[12px]">
-                    <span className="truncate font-medium text-[#1f2128]">{m.label}</span>
-                    <span className="num shrink-0 text-[11.5px] font-medium text-[#5e6370]">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="truncate font-medium text-foreground">{m.label}</span>
+                    <span className="num shrink-0 text-[11.5px] font-medium text-muted-foreground">
                       {m.fraction}
                     </span>
                   </div>
                   {m.pct !== undefined ? (
                     <div className="mt-1.5 flex items-center gap-2">
-                      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#e2e6ed]">
+                      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-border">
                         <div
                           className="h-full rounded-full"
                           style={{
                             width: `${Math.min(100, Math.max(0, m.pct))}%`,
-                            backgroundColor: m.barColor || "#109868",
+                            backgroundColor: m.barColor || "var(--success)",
                           }}
                         />
                       </div>
-                      <span className="num w-8 text-right text-[11px] font-medium text-[#4a4f5c]">
+                      <span className="num w-8 text-right text-[11px] font-medium text-muted-foreground">
                         {m.pct}%
                       </span>
                     </div>
                   ) : m.detail ? (
-                    <div className="mt-0.5 truncate text-[11px] text-[#5e6370]">{m.detail}</div>
+                    <div className="mt-0.5 truncate text-[11px] text-muted-foreground">{m.detail}</div>
                   ) : null}
                 </Wrapper>
               );
             })}
           </div>
         )}
-      </div>
-    </div>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -250,13 +255,20 @@ export function MiniProgressRing({
   const r = (size - stroke) / 2;
   const c = 2 * Math.PI * r;
   const dash = (clamped / 100) * c;
-  const color = clamped >= 75 ? "#109868" : clamped >= 40 ? "#d98200" : "#0b5cff";
+  const color =
+    clamped >= 75
+      ? "var(--success)"
+      : clamped >= 40
+        ? "var(--warning)"
+        : clamped > 0
+          ? "var(--danger)"
+          : "var(--muted-foreground)";
 
   return (
     <span className="inline-flex items-center gap-2 whitespace-nowrap">
       {clamped >= 100 ? (
         <span
-          className="inline-grid h-4 w-4 shrink-0 place-items-center rounded-full bg-[#109868] text-white"
+          className="inline-grid h-4 w-4 shrink-0 place-items-center rounded-full bg-success text-success-foreground"
           aria-hidden="true"
         >
           <Check className="h-2.5 w-2.5 stroke-[3]" />
@@ -274,7 +286,7 @@ export function MiniProgressRing({
             cy={size / 2}
             r={r}
             fill="none"
-            stroke="#dde2ea"
+            stroke="var(--border)"
             strokeWidth={stroke}
             strokeDasharray={clamped === 0 ? "2.5 2.5" : undefined}
           />
@@ -292,7 +304,7 @@ export function MiniProgressRing({
           )}
         </svg>
       )}
-      <span className="num text-[12.5px] font-medium text-[#1f2128]">
+      <span className="num text-[12.5px] font-medium text-foreground">
         {label ?? `${clamped}%`}
       </span>
     </span>
@@ -302,7 +314,7 @@ export function MiniProgressRing({
 export function OwnerCell({ name }: { name?: string | null }) {
   const clean = (name || "").trim();
   if (!clean) {
-    return <span className="text-[12.5px] text-[#8c92a0]">Unassigned</span>;
+    return <span className="text-[12.5px] text-muted-foreground">Unassigned</span>;
   }
   const initials = clean
     .split(/\s+/)
@@ -311,13 +323,12 @@ export function OwnerCell({ name }: { name?: string | null }) {
     .map((p) => p[0]?.toUpperCase() || "")
     .join("");
   return (
-    <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-[12.5px] text-[#353a46]">
-      <span
-        className="inline-grid h-5 w-5 shrink-0 place-items-center rounded-full bg-[#edf0f5] text-[9.5px] font-semibold text-[#4a4f5c]"
-        aria-hidden="true"
-      >
-        {initials}
-      </span>
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-[12.5px] text-foreground">
+      <Avatar size="sm" className="h-5 w-5">
+        <AvatarFallback className="bg-muted text-[9.5px] font-semibold text-muted-foreground">
+          {initials}
+        </AvatarFallback>
+      </Avatar>
       <span className="truncate">{clean}</span>
     </span>
   );
@@ -347,22 +358,25 @@ export function riskScoreNumber(likelihood?: string, impact?: string): number {
 
 export function ScoreCircle({ score, label }: { score: number; label?: string }) {
   const style =
-    score >= 16
-      ? "bg-[#d93f3d] text-white"
-      : score >= 10
-        ? "bg-[#e57a00] text-white"
+    score >= 20
+      ? "bg-danger text-danger-foreground"
+      : score >= 12
+        ? "bg-warning text-warning-foreground"
         : score >= 6
-          ? "bg-[#f5b700] text-[#1f2128]"
-          : "bg-[#109868] text-white";
+          ? "bg-warning-soft text-warning"
+          : "bg-success text-success-foreground";
   return (
     <span className="inline-flex items-center gap-2 whitespace-nowrap">
       <span
-        className={`num inline-grid h-6 min-w-6 place-items-center rounded-full px-1.5 text-[11.5px] font-bold ${style}`}
+        className={cn(
+          "num inline-grid h-6 min-w-6 place-items-center rounded-full px-1.5 text-[11.5px] font-bold",
+          style,
+        )}
         title={`Risk score ${score} / 25`}
       >
         {score}
       </span>
-      {label && <span className="text-[12.5px] text-[#4a4f5c]">{label}</span>}
+      {label && <span className="text-[12.5px] text-muted-foreground">{label}</span>}
     </span>
   );
 }

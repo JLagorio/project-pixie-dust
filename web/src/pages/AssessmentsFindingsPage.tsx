@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { PauseCircle, Play, Plus, ShieldCheck, Trash2 } from "lucide-react";
+import { AlertCircle, PauseCircle, Play, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { api } from "../api/client";
 import { useApp } from "../context/AppContext";
 import type { Assessment, ConMonCheck, CyberTeCampaign, Finding } from "../types";
@@ -17,24 +17,65 @@ import {
   OwnerCell,
   ProgressSummaryCard,
 } from "../components/primitives/Visualizations";
-import { FINDING_KINDS, FINDING_SEVERITIES, FINDING_STATUSES, toSelectOptions } from "../lib/vocabulary";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  FINDING_KINDS,
+  FINDING_SEVERITIES,
+  FINDING_STATUSES,
+  toSelectOptions,
+} from "../lib/vocabulary";
 
 type AsmtTab = "findings" | "assessments" | "cyber-te" | "conmon";
 
-export function AssessmentsFindingsPage({ initialTab = "findings" }: { initialTab?: AsmtTab }) {
+const DEFAULT_CSA_CHECKED: Record<string, boolean> = {
+  "CSA-1": true,
+  "CSA-2": true,
+  "CSA-3": true,
+  "CSA-4": false,
+  "CSA-5": true,
+  "CSA-6": false,
+  "CSA-7": false,
+  "CSA-8": false,
+  "CSA-9": false,
+  "CSA-10": false,
+};
+
+export function AssessmentsFindingsPage({
+  initialTab = "findings",
+}: {
+  initialTab?: AsmtTab;
+}) {
   const { activeProgramId, activeProgram, actor, users, toast, bump, revision, navigate } = useApp();
   const [tab, setTab] = useState<AsmtTab>(initialTab);
   const [assessments, setAssessments] = useState<Assessment[]>([]);
   const [findings, setFindings] = useState<Finding[]>([]);
   const [cyberTe, setCyberTe] = useState<CyberTeCampaign[]>([]);
   const [conmon, setConmon] = useState<ConMonCheck[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [previewTarget, setPreviewTarget] = useState<PreviewTarget | null>(null);
   const [findingFilters, setFindingFilters] = useState<Record<string, string>>({});
 
   const [newFndOpen, setNewFndOpen] = useState(false);
   const [fTitle, setFTitle] = useState("");
-  const [fKind, setFKind] = useState("Operational issue");
-  const [fSev, setFSev] = useState("High");
+  const [fKind, setFKind] = useState<string>(FINDING_KINDS[0]);
+  const [fSev, setFSev] = useState<string>("High");
   const [fCtl, setFCtl] = useState("SI-2");
   const [fAsset, setFAsset] = useState("Mission Computer (LRU-001)");
   const [fOwner, setFOwner] = useState(actor);
@@ -59,18 +100,7 @@ export function AssessmentsFindingsPage({ initialTab = "findings" }: { initialTa
   const [deactivateTarget, setDeactivateTarget] = useState<Finding | null>(null);
   const [deactReason, setDeactReason] = useState("");
   const [reactivateOn, setReactivateOn] = useState("");
-  const [csaChecked, setCsaChecked] = useState<Record<string, boolean>>({
-    "CSA-1": true,
-    "CSA-2": true,
-    "CSA-3": true,
-    "CSA-4": false,
-    "CSA-5": true,
-    "CSA-6": false,
-    "CSA-7": false,
-    "CSA-8": false,
-    "CSA-9": false,
-    "CSA-10": false,
-  });
+  const [csaChecked, setCsaChecked] = useState<Record<string, boolean>>(DEFAULT_CSA_CHECKED);
 
   const [newAsmtOpen, setNewAsmtOpen] = useState(false);
   const [aTitle, setATitle] = useState("");
@@ -79,25 +109,80 @@ export function AssessmentsFindingsPage({ initialTab = "findings" }: { initialTa
   const [aStart, setAStart] = useState("");
   const [aEnd, setAEnd] = useState("");
 
+  // Add ConMon Check dialog state
+  const [newConmonOpen, setNewConmonOpen] = useState(false);
+  const [cmCode, setCmCode] = useState("");
+  const [cmTitle, setCmTitle] = useState("");
+  const [cmFreq, setCmFreq] = useState("Monthly");
+  const [cmCtl, setCmCtl] = useState("CA-7");
+  const [cmSource, setCmSource] = useState("ACAS / Tenable");
+  const [cmNextDue, setCmNextDue] = useState("");
+  const [cmBusy, setCmBusy] = useState(false);
+
+  // Add Cyber T&E Campaign dialog state
+  const [newCteOpen, setNewCteOpen] = useState(false);
+  const [cteCode, setCteCode] = useState("");
+  const [ctePhase, setCtePhase] = useState("Phase 4 · Adv DT&E");
+  const [cteType, setCteType] = useState("Adversarial Cyber DT&E");
+  const [cteTitle, setCteTitle] = useState("");
+  const [cteLead, setCteLead] = useState(actor);
+  const [cteWindow, setCteWindow] = useState("");
+  const [cteSummary, setCteSummary] = useState("");
+  const [cteBusy, setCteBusy] = useState(false);
+
   useEffect(() => {
     setTab(initialTab);
   }, [initialTab]);
 
   useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setLoadError(null);
     void Promise.all([
       api.listAssessments(activeProgramId),
       api.listFindings(activeProgramId),
       api.listCyberTe(activeProgramId),
       api.listConMon(activeProgramId),
       api.listConMonRuns(activeProgramId),
-    ]).then(([a, f, cte, cm, runs]) => {
-      setAssessments(a);
-      setFindings(f);
-      setCyberTe(cte);
-      setConmon(cm);
-      setConmonRuns(runs);
-    });
+      api.getPref<Record<string, boolean>>(`csa_${activeProgramId}`).catch(() => ({ value: null })),
+    ])
+      .then(([a, f, cte, cm, runs, csaPref]) => {
+        if (cancelled) return;
+        setAssessments(a);
+        setFindings(f);
+        setCyberTe(cte);
+        setConmon(cm);
+        setConmonRuns(runs);
+        if (csaPref?.value && typeof csaPref.value === "object") {
+          setCsaChecked({ ...DEFAULT_CSA_CHECKED, ...csaPref.value });
+        } else {
+          setCsaChecked(DEFAULT_CSA_CHECKED);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setLoadError(
+            err instanceof Error ? err.message : "Failed to load assessments & findings",
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [activeProgramId, revision]);
+
+  const handleToggleCsa = async (id: string) => {
+    const next = { ...csaChecked, [id]: !csaChecked[id] };
+    setCsaChecked(next);
+    try {
+      await api.setPref(`csa_${activeProgramId}`, next);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Failed to save CSA verification state", "error");
+    }
+  };
 
   const handleCreateFinding = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -144,13 +229,68 @@ export function AssessmentsFindingsPage({ initialTab = "findings" }: { initialTa
     }
   };
 
+  const handleCreateConMon = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!cmTitle.trim()) return;
+    setCmBusy(true);
+    try {
+      const created = await api.createConMon(activeProgramId, {
+        code: cmCode.trim() || undefined,
+        title: cmTitle.trim(),
+        frequency: cmFreq,
+        control_code: cmCtl.trim() || "CA-7",
+        automation_source: cmSource.trim() || "Manual",
+        next_due: cmNextDue || undefined,
+        owner: actor,
+      });
+      setNewConmonOpen(false);
+      setCmCode("");
+      setCmTitle("");
+      setCmNextDue("");
+      toast(`Added ConMon check ${created.code}`);
+      bump();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Failed to create ConMon check", "error");
+    } finally {
+      setCmBusy(false);
+    }
+  };
+
+  const handleCreateCyberTe = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!cteTitle.trim()) return;
+    setCteBusy(true);
+    try {
+      const created = await api.createCyberTe(activeProgramId, {
+        code: cteCode.trim() || undefined,
+        phase: ctePhase,
+        event_type: cteType,
+        title: cteTitle.trim(),
+        lead: cteLead,
+        window: cteWindow.trim() || "TBD",
+        summary: cteSummary.trim(),
+      });
+      setNewCteOpen(false);
+      setCteCode("");
+      setCteTitle("");
+      setCteWindow("");
+      setCteSummary("");
+      toast(`Added Cyber T&E campaign ${created.code}`);
+      bump();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Failed to create Cyber T&E campaign", "error");
+    } finally {
+      setCteBusy(false);
+    }
+  };
+
   const fColumns: ColumnDef<Finding>[] = [
     {
       key: "title",
       header: "Finding",
       sortValue: (f) => f.title,
       className: "max-w-[220px]",
-      render: (f) => <span className="font-medium text-[#1f2128]">{f.title}</span>,
+      render: (f) => <span className="font-medium text-foreground">{f.title}</span>,
     },
     {
       key: "kind",
@@ -159,7 +299,7 @@ export function AssessmentsFindingsPage({ initialTab = "findings" }: { initialTa
       defaultHidden: true,
       sortValue: (f) => f.kind,
       className: "max-w-[140px]",
-      render: (f) => <span className="text-[12.5px] text-[#5e6370]">{f.kind}</span>,
+      render: (f) => <span className="text-[12.5px] text-muted-foreground">{f.kind}</span>,
     },
     {
       key: "asset",
@@ -167,7 +307,7 @@ export function AssessmentsFindingsPage({ initialTab = "findings" }: { initialTa
       nowrap: true,
       sortValue: (f) => f.asset,
       className: "max-w-[125px]",
-      render: (f) => <span className="text-[12.5px] text-[#5e6370]">{f.asset}</span>,
+      render: (f) => <span className="text-[12.5px] text-muted-foreground">{f.asset}</span>,
     },
     {
       key: "severity",
@@ -182,7 +322,7 @@ export function AssessmentsFindingsPage({ initialTab = "findings" }: { initialTa
       nowrap: true,
       sortValue: (f) => f.control_code,
       render: (f) => (
-        <span className="shrink-0 whitespace-nowrap font-mono text-xs font-medium text-[#4a4f5c]">
+        <span className="shrink-0 whitespace-nowrap font-mono text-xs font-medium text-muted-foreground">
           {f.control_code || "—"}
         </span>
       ),
@@ -228,8 +368,8 @@ export function AssessmentsFindingsPage({ initialTab = "findings" }: { initialTa
                     label: "Deactivate / defer",
                     icon: <PauseCircle className="h-3.5 w-3.5" />,
                     onClick: () => {
-                      setDeactReason("");
-                      setReactivateOn("");
+                      setDeactReason(f.deactivated_reason || "");
+                      setReactivateOn(f.reactivate_on || "");
                       setDeactivateTarget(f);
                     },
                   },
@@ -252,21 +392,23 @@ export function AssessmentsFindingsPage({ initialTab = "findings" }: { initialTa
       key: "title",
       header: "Campaign",
       sortValue: (a) => a.title,
-      render: (a) => <span className="font-medium text-slate-900">{a.title}</span>,
+      render: (a) => <span className="font-medium text-foreground">{a.title}</span>,
     },
     {
       key: "kind",
       header: "Type",
       nowrap: true,
       sortValue: (a) => a.kind,
-      render: (a) => <span className="whitespace-nowrap text-xs text-slate-600">{a.kind}</span>,
+      render: (a) => <span className="whitespace-nowrap text-xs text-muted-foreground">{a.kind}</span>,
     },
     {
       key: "lead",
       header: "Lead assessor",
       nowrap: true,
       sortValue: (a) => a.lead_assessor,
-      render: (a) => <span className="whitespace-nowrap text-xs text-slate-700">{a.lead_assessor}</span>,
+      render: (a) => (
+        <span className="whitespace-nowrap text-xs text-foreground">{a.lead_assessor}</span>
+      ),
     },
     {
       key: "window",
@@ -274,7 +416,7 @@ export function AssessmentsFindingsPage({ initialTab = "findings" }: { initialTa
       nowrap: true,
       sortValue: (a) => a.window_start,
       render: (a) => (
-        <span className="num whitespace-nowrap text-[12.5px] text-[#5e6370]">
+        <span className="num whitespace-nowrap text-[12.5px] text-muted-foreground">
           {formatShortDate(a.window_start)} – {formatShortDate(a.window_end)}
         </span>
       ),
@@ -292,25 +434,46 @@ export function AssessmentsFindingsPage({ initialTab = "findings" }: { initialTa
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1>Assessments &amp; findings</h1>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setNewAsmtOpen(true)}
-            className="inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-lg border border-[#d6dae2] bg-white px-3 text-[12.5px] font-medium text-[#1f2128] hover:border-[#bcc2cf] hover:bg-[#fafbfc] cursor-pointer"
-          >
+        <div className="flex flex-wrap items-center gap-2">
+          {tab === "cyber-te" && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setCteLead(actor);
+                setNewCteOpen(true);
+              }}
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Add campaign
+            </Button>
+          )}
+          {tab === "conmon" && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setNewConmonOpen(true)}
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Add check
+            </Button>
+          )}
+          <Button type="button" variant="outline" size="sm" onClick={() => setNewAsmtOpen(true)}>
             Schedule assessment
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
+            size="sm"
             onClick={() => {
               setFOwner(actor);
               setNewFndOpen(true);
             }}
-            className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#0b5cff] px-3 text-[12.5px] font-medium text-white hover:bg-[#0a4fdb] cursor-pointer"
           >
             <Plus className="h-3.5 w-3.5" />
             Log finding
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -335,6 +498,14 @@ export function AssessmentsFindingsPage({ initialTab = "findings" }: { initialTa
         }}
       />
 
+      {loadError && (
+        <Alert variant="destructive">
+          <AlertCircle className="h-4 w-4" />
+          <AlertTitle>Unable to load assessments &amp; findings</AlertTitle>
+          <AlertDescription>{loadError}</AlertDescription>
+        </Alert>
+      )}
+
       {tab === "findings" && (() => {
         const critCount = findings.filter((f) => f.severity === "Critical").length;
         const highCount = findings.filter((f) => f.severity === "High").length;
@@ -354,62 +525,92 @@ export function AssessmentsFindingsPage({ initialTab = "findings" }: { initialTa
 
         return (
           <div className="space-y-4">
-            {total > 0 && (
+            {loading && total === 0 ? (
               <div className="grid gap-4 lg:grid-cols-12">
-                <div className="lg:col-span-5">
-                  <DonutSummaryCard
-                    title="Severity"
-                    centerValue={String(critHigh)}
-                    centerLabel="Crit / High"
-                    activeKey={findingFilters.severity || null}
-                    onSelect={(sev) =>
-                      setFindingFilters((prev) => ({
-                        ...prev,
-                        severity: prev.severity === sev ? "" : sev,
-                      }))
-                    }
-                    segments={[
-                      { key: "Critical", label: "Critical", value: critCount, color: "#d93f3d" },
-                      { key: "High", label: "High", value: highCount, color: "#e57a00" },
-                      { key: "Moderate", label: "Moderate", value: modCount, color: "#eab308" },
-                      ...(lowCount > 0
-                        ? [{ key: "Low", label: "Low", value: lowCount, color: "#109868" }]
-                        : []),
-                    ]}
-                  />
-                </div>
-                <div className="lg:col-span-7">
-                  <ProgressSummaryCard
-                    title="Remediation posture"
-                    headline={`${openCount + remCount} active`}
-                    subtitle={`${closedCount} of ${total} findings resolved`}
-                    segments={[
-                      { pct: closedPct, color: "#109868" },
-                      { pct: remPct, color: "#e58f00" },
-                      { pct: openPct, color: "#d93f3d" },
-                    ]}
-                    footerLeft={`${openCount} open · ${remCount} in remediation`}
-                    footerRight={`${total} total`}
-                    insetMetrics={[
-                      {
-                        label: "Critical & High share",
-                        fraction: `${critHigh}/${total}`,
-                        pct: critHighPct,
-                        barColor: "#d93f3d",
-                      },
-                      {
-                        label: "Resolved",
-                        fraction: `${closedCount}/${total}`,
-                        pct: closedPct,
-                        barColor: "#109868",
-                      },
-                    ]}
-                  />
-                </div>
+                <Skeleton className="h-44 rounded-xl lg:col-span-5" />
+                <Skeleton className="h-44 rounded-xl lg:col-span-7" />
               </div>
+            ) : (
+              total > 0 && (
+                <div className="grid gap-4 lg:grid-cols-12">
+                  <div className="lg:col-span-5">
+                    <DonutSummaryCard
+                      title="Severity"
+                      centerValue={String(critHigh)}
+                      centerLabel="Crit / High"
+                      activeKey={findingFilters.severity || null}
+                      onSelect={(sev) =>
+                        setFindingFilters((prev) => ({
+                          ...prev,
+                          severity: prev.severity === sev ? "" : sev,
+                        }))
+                      }
+                      segments={[
+                        {
+                          key: "Critical",
+                          label: "Critical",
+                          value: critCount,
+                          color: "var(--danger)",
+                        },
+                        {
+                          key: "High",
+                          label: "High",
+                          value: highCount,
+                          color: "var(--warning)",
+                        },
+                        {
+                          key: "Moderate",
+                          label: "Moderate",
+                          value: modCount,
+                          color: "var(--info)",
+                        },
+                        ...(lowCount > 0
+                          ? [
+                              {
+                                key: "Low",
+                                label: "Low",
+                                value: lowCount,
+                                color: "var(--success)",
+                              },
+                            ]
+                          : []),
+                      ]}
+                    />
+                  </div>
+                  <div className="lg:col-span-7">
+                    <ProgressSummaryCard
+                      title="Remediation posture"
+                      headline={`${openCount + remCount} active`}
+                      subtitle={`${closedCount} of ${total} findings resolved`}
+                      segments={[
+                        { pct: closedPct, color: "var(--success)" },
+                        { pct: remPct, color: "var(--warning)" },
+                        { pct: openPct, color: "var(--danger)" },
+                      ]}
+                      footerLeft={`${openCount} open · ${remCount} in remediation`}
+                      footerRight={`${total} total`}
+                      insetMetrics={[
+                        {
+                          label: "Critical & High share",
+                          fraction: `${critHigh}/${total}`,
+                          pct: critHighPct,
+                          barColor: "var(--danger)",
+                        },
+                        {
+                          label: "Resolved",
+                          fraction: `${closedCount}/${total}`,
+                          pct: closedPct,
+                          barColor: "var(--success)",
+                        },
+                      ]}
+                    />
+                  </div>
+                </div>
+              )
             )}
 
             <DataTable
+              loading={loading}
               rows={findings}
               rowKey={(f) => f.id}
               columns={fColumns}
@@ -443,6 +644,7 @@ export function AssessmentsFindingsPage({ initialTab = "findings" }: { initialTa
 
       {tab === "assessments" && (
         <DataTable
+          loading={loading}
           rows={assessments}
           rowKey={(a) => a.id}
           columns={aColumns}
@@ -456,188 +658,272 @@ export function AssessmentsFindingsPage({ initialTab = "findings" }: { initialTa
 
       {tab === "cyber-te" && (
         <div className="space-y-5">
-          <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="text-sm font-semibold text-slate-900">
-                  DoD 6-Phase Cyber DT&amp;E / OT&amp;E Campaign Progression
-                </h2>
-                <p className="text-xs text-slate-500">
-                  IATT prerequisite gate required prior to Phase 4 Adversarial Cyber DT&amp;E and Phase 5 OT&amp;E.
-                </p>
-              </div>
-              <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800">
-                <ShieldCheck className="h-3.5 w-3.5" />
-                IATT Prerequisite: {activeProgram?.program.rmf_step || "Monitor"}
-              </span>
-            </div>
-            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-6">
-              {[
-                { key: "Phase 0", name: "CTT", desc: "Cyber Table Top" },
-                { key: "Phase 1", name: "CVPA", desc: "Vuln & Pen Assessment" },
-                { key: "Phase 2", name: "ACD", desc: "Adversarial Cyber Defense" },
-                { key: "Phase 3", name: "CV&PT", desc: "Coop Vuln & Pen Test" },
-                { key: "Phase 4", name: "Adv DT&E", desc: "Adversarial Cyber DT&E" },
-                { key: "Phase 5", name: "Cyber OT&E", desc: "Operational Test & Eval" },
-              ].map((step) => {
-                const matched = cyberTe.find(
-                  (c) =>
-                    c.phase.toLowerCase().includes(step.name.toLowerCase()) ||
-                    c.event_type.toLowerCase().includes(step.name.toLowerCase()) ||
-                    c.phase.toLowerCase().includes(step.key.toLowerCase()),
-                );
-                return (
-                  <div
-                    key={step.key}
-                    className={`rounded-lg border p-3 text-xs ${
-                      matched
-                        ? "border-blue-200 bg-blue-50/50"
-                        : "border-slate-200 bg-slate-50/60"
-                    }`}
-                  >
-                    <div className="font-mono text-[10.5px] font-semibold text-blue-700">{step.key}</div>
-                    <div className="mt-0.5 font-semibold text-slate-900">{step.name}</div>
-                    <div className="text-[11px] text-slate-500">{step.desc}</div>
-                    <div className="mt-2">
-                      <StatusBadge label={matched?.status || "Planned"} />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="grid gap-4 md:grid-cols-3">
-            {cyberTe.map((ev) => (
-              <div key={ev.id} className="min-w-0 rounded-xl border border-slate-200 bg-white p-5 space-y-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="text-xs font-semibold text-blue-700">{ev.code} · {ev.event_type}</div>
-                    <div className="mt-0.5 text-sm font-semibold text-slate-900">{ev.phase}</div>
-                  </div>
-                  <StatusBadge label={ev.status} />
+          <Card className="py-5">
+            <CardHeader className="px-5 pb-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <CardTitle className="text-sm">
+                    DoD 6-Phase Cyber DT&amp;E / OT&amp;E Campaign Progression
+                  </CardTitle>
+                  <CardDescription className="text-xs">
+                    IATT prerequisite gate required prior to Phase 4 Adversarial Cyber DT&amp;E and
+                    Phase 5 OT&amp;E.
+                  </CardDescription>
                 </div>
-                <div className="text-xs font-medium text-slate-800">{ev.title}</div>
-                <p className="text-xs text-slate-500">{ev.summary}</p>
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2 text-xs text-slate-500">
-                  <span>Lead: {ev.lead}</span>
-                  <span>{ev.findings_count} findings</span>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold text-slate-900">
-                DOT&amp;E 10 Cybersecurity Attributes (CSAs) Verification
-              </h3>
-              <span className="text-xs text-slate-500">
-                {Object.values(csaChecked).filter(Boolean).length} / 10 assessed
-              </span>
-            </div>
-            <div className="grid gap-2 sm:grid-cols-2">
-              {[
-                { id: "CSA-1", label: "CSA 1 · Protect Critical Mission Assets & Data" },
-                { id: "CSA-2", label: "CSA 2 · Detect Intrusion & Compromised State" },
-                { id: "CSA-3", label: "CSA 3 · React / Contain Active Cyber Attacks" },
-                { id: "CSA-4", label: "CSA 4 · Restore Degraded Mission Functions" },
-                { id: "CSA-5", label: "CSA 5 · Mission-Essential Network Segmentation" },
-                { id: "CSA-6", label: "CSA 6 · Supply Chain & Hardware Integrity Verification" },
-                { id: "CSA-7", label: "CSA 7 · Cryptographic Key Management & Zero Trust" },
-                { id: "CSA-8", label: "CSA 8 · Defensive Operator Situational Awareness" },
-                { id: "CSA-9", label: "CSA 9 · Continuity Under Contested / Denied EW" },
-                { id: "CSA-10", label: "CSA 10 · Insider Threat & Privileged Action Auditing" },
-              ].map((csa) => (
-                <label
-                  key={csa.id}
-                  className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs text-slate-800 cursor-pointer"
+                <Badge
+                  variant="outline"
+                  className="gap-1.5 border-success/30 bg-success-soft px-3 py-1 text-xs font-semibold text-success"
                 >
-                  <input
-                    type="checkbox"
-                    checked={Boolean(csaChecked[csa.id])}
-                    onChange={() =>
-                      setCsaChecked((prev) => ({ ...prev, [csa.id]: !prev[csa.id] }))
-                    }
-                    className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600"
-                  />
-                  <span>{csa.label}</span>
-                </label>
+                  <ShieldCheck className="h-3.5 w-3.5" />
+                  IATT Prerequisite: {activeProgram?.program.rmf_step || "Monitor"}
+                </Badge>
+              </div>
+            </CardHeader>
+            <CardContent className="px-5">
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-6">
+                {[
+                  { key: "Phase 0", name: "CTT", desc: "Cyber Table Top" },
+                  { key: "Phase 1", name: "CVPA", desc: "Vuln & Pen Assessment" },
+                  { key: "Phase 2", name: "ACD", desc: "Adversarial Cyber Defense" },
+                  { key: "Phase 3", name: "CV&PT", desc: "Coop Vuln & Pen Test" },
+                  { key: "Phase 4", name: "Adv DT&E", desc: "Adversarial Cyber DT&E" },
+                  { key: "Phase 5", name: "Cyber OT&E", desc: "Operational Test & Eval" },
+                ].map((step) => {
+                  const matched = cyberTe.find(
+                    (c) =>
+                      c.phase.toLowerCase().includes(step.name.toLowerCase()) ||
+                      c.event_type.toLowerCase().includes(step.name.toLowerCase()) ||
+                      c.phase.toLowerCase().includes(step.key.toLowerCase()),
+                  );
+                  return (
+                    <div
+                      key={step.key}
+                      className={`rounded-lg border p-3 text-xs ${
+                        matched
+                          ? "border-primary/30 bg-info-soft/50"
+                          : "border-border bg-muted/40"
+                      }`}
+                    >
+                      <div className="font-mono text-[10.5px] font-semibold text-primary">
+                        {step.key}
+                      </div>
+                      <div className="mt-0.5 font-semibold text-foreground">{step.name}</div>
+                      <div className="text-[11px] text-muted-foreground">{step.desc}</div>
+                      <div className="mt-2">
+                        <StatusBadge label={matched?.status || "Planned"} />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </CardContent>
+          </Card>
+
+          {loading && cyberTe.length === 0 ? (
+            <div className="grid gap-4 md:grid-cols-3">
+              {Array.from({ length: 3 }).map((_, i) => (
+                <Skeleton key={i} className="h-36 rounded-xl" />
               ))}
             </div>
-          </div>
+          ) : cyberTe.length === 0 ? (
+            <Card>
+              <CardContent className="flex flex-col items-center justify-center py-10 text-center">
+                <p className="text-xs font-medium text-foreground">
+                  No Cyber T&amp;E campaigns scheduled yet.
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="mt-3"
+                  onClick={() => {
+                    setCteLead(actor);
+                    setNewCteOpen(true);
+                  }}
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Add campaign
+                </Button>
+              </CardContent>
+            </Card>
+          ) : (
+            <div className="grid gap-4 md:grid-cols-3">
+              {cyberTe.map((ev) => (
+                <Card key={ev.id} className="min-w-0 py-5">
+                  <CardContent className="space-y-3 px-5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="text-xs font-semibold text-primary">
+                          {ev.code} · {ev.event_type}
+                        </div>
+                        <div className="mt-0.5 text-sm font-semibold text-foreground">
+                          {ev.phase}
+                        </div>
+                      </div>
+                      <StatusBadge label={ev.status} />
+                    </div>
+                    <div className="text-xs font-medium text-foreground">{ev.title}</div>
+                    <p className="text-xs text-muted-foreground">{ev.summary}</p>
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2 text-xs text-muted-foreground">
+                      <span>Lead: {ev.lead}</span>
+                      <span>{ev.findings_count} findings</span>
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          )}
+
+          <Card className="py-5">
+            <CardHeader className="px-5 pb-3">
+              <div className="flex items-center justify-between gap-2">
+                <CardTitle className="text-sm">
+                  DOT&amp;E 10 Cybersecurity Attributes (CSAs) Verification
+                </CardTitle>
+                <span className="num text-xs text-muted-foreground">
+                  {Object.values(csaChecked).filter(Boolean).length} / 10 assessed
+                </span>
+              </div>
+            </CardHeader>
+            <CardContent className="px-5">
+              <div className="grid gap-2 sm:grid-cols-2">
+                {[
+                  { id: "CSA-1", label: "CSA 1 · Protect Critical Mission Assets & Data" },
+                  { id: "CSA-2", label: "CSA 2 · Detect Intrusion & Compromised State" },
+                  { id: "CSA-3", label: "CSA 3 · React / Contain Active Cyber Attacks" },
+                  { id: "CSA-4", label: "CSA 4 · Restore Degraded Mission Functions" },
+                  { id: "CSA-5", label: "CSA 5 · Mission-Essential Network Segmentation" },
+                  { id: "CSA-6", label: "CSA 6 · Supply Chain & Hardware Integrity Verification" },
+                  { id: "CSA-7", label: "CSA 7 · Cryptographic Key Management & Zero Trust" },
+                  { id: "CSA-8", label: "CSA 8 · Defensive Operator Situational Awareness" },
+                  { id: "CSA-9", label: "CSA 9 · Continuity Under Contested / Denied EW" },
+                  { id: "CSA-10", label: "CSA 10 · Insider Threat & Privileged Action Auditing" },
+                ].map((csa) => (
+                  <label
+                    key={csa.id}
+                    className="flex items-center gap-2.5 rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-foreground cursor-pointer"
+                  >
+                    <Checkbox
+                      checked={Boolean(csaChecked[csa.id])}
+                      onCheckedChange={() => void handleToggleCsa(csa.id)}
+                    />
+                    <span>{csa.label}</span>
+                  </label>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
         </div>
       )}
 
       {tab === "conmon" && (
         <div className="space-y-5">
-          <div className="space-y-3">
-            {conmon.map((chk) => (
-              <div key={chk.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-5 py-4">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-xs font-semibold text-blue-700">{chk.code}</span>
-                    <span className="text-sm font-semibold text-slate-900">{chk.title}</span>
-                    <StatusBadge label={chk.result === "Pass" ? "Accepted" : chk.result === "Fail" ? "Fail" : "Pending"} />
-                  </div>
-                  <div className="mt-1 text-xs text-slate-500">
-                    {chk.frequency} · {chk.automation_source} · Control {chk.control_code} · Last run {chk.last_run} · Next due {chk.next_due}
-                  </div>
-                </div>
-                <button
+          {loading && conmon.length === 0 ? (
+            <div className="space-y-3">
+              {Array.from({ length: 3 }).map((_, i) => (
+                <Skeleton key={i} className="h-20 w-full rounded-xl" />
+              ))}
+            </div>
+          ) : conmon.length === 0 ? (
+            <Card>
+              <CardContent className="flex flex-col items-center justify-center py-10 text-center">
+                <p className="text-xs font-medium text-foreground">
+                  No continuous monitoring checks configured yet.
+                </p>
+                <Button
                   type="button"
-                  onClick={() => {
-                    setConmonResult(chk.result === "Fail" ? "Fail" : "Pass");
-                    setConmonModal(chk);
-                  }}
-                  className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-blue-700 cursor-pointer"
+                  variant="outline"
+                  size="sm"
+                  className="mt-3"
+                  onClick={() => setNewConmonOpen(true)}
                 >
-                  <Play className="h-3 w-3" />
-                  Record check run
-                </button>
-              </div>
-            ))}
-          </div>
+                  <Plus className="h-3.5 w-3.5" />
+                  Add check
+                </Button>
+              </CardContent>
+            </Card>
+          ) : (
+            <div className="space-y-3">
+              {conmon.map((chk) => (
+                <Card key={chk.id} className="py-4">
+                  <CardContent className="flex flex-wrap items-center justify-between gap-3 px-5">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-xs font-semibold text-primary">
+                          {chk.code}
+                        </span>
+                        <span className="text-sm font-semibold text-foreground">{chk.title}</span>
+                        <StatusBadge label={chk.result} />
+                      </div>
+                      <div className="mt-1 text-xs text-muted-foreground">
+                        {chk.frequency} · {chk.automation_source} · Control {chk.control_code} ·
+                        Last run {chk.last_run} · Next due {chk.next_due}
+                      </div>
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => {
+                        setConmonResult(chk.result === "Fail" ? "Fail" : "Pass");
+                        setConmonModal(chk);
+                      }}
+                    >
+                      <Play className="h-3 w-3" />
+                      Record check run
+                    </Button>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          )}
 
-          <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-3">
-            <h3 className="text-sm font-semibold text-slate-900">
-              Recent ConMon run history ({conmonRuns.length})
-            </h3>
-            {conmonRuns.length === 0 ? (
-              <p className="text-xs text-slate-500">No automated or manual check runs logged yet.</p>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-slate-200 text-slate-500">
-                      <th className="py-2 pr-3 font-medium">Check</th>
-                      <th className="py-2 pr-3 font-medium">Run Date</th>
-                      <th className="py-2 pr-3 font-medium">Result</th>
-                      <th className="py-2 pr-3 font-medium">Summary</th>
-                      <th className="py-2 font-medium">Recorded By</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
+          <Card className="py-5">
+            <CardHeader className="px-5 pb-3">
+              <CardTitle className="text-sm">
+                Recent ConMon run history ({conmonRuns.length})
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="px-5">
+              {conmonRuns.length === 0 ? (
+                <p className="text-xs text-muted-foreground">
+                  No automated or manual check runs logged yet.
+                </p>
+              ) : (
+                <Table className="text-xs">
+                  <TableHeader>
+                    <TableRow className="hover:bg-transparent">
+                      <TableHead className="h-8 px-2 text-muted-foreground">Check</TableHead>
+                      <TableHead className="h-8 px-2 text-muted-foreground">Run Date</TableHead>
+                      <TableHead className="h-8 px-2 text-muted-foreground">Result</TableHead>
+                      <TableHead className="h-8 px-2 text-muted-foreground">Summary</TableHead>
+                      <TableHead className="h-8 px-2 text-muted-foreground">Recorded By</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
                     {conmonRuns.map((run) => (
-                      <tr key={run.id}>
-                        <td className="py-2 pr-3 font-mono font-semibold text-blue-700">
+                      <TableRow key={run.id}>
+                        <TableCell className="px-2 py-2 font-mono font-semibold text-primary">
                           {run.check_code}
-                        </td>
-                        <td className="py-2 pr-3 text-slate-600">{run.run_date.slice(0, 10)}</td>
-                        <td className="py-2 pr-3">
-                          <StatusBadge
-                            label={run.result === "Pass" ? "Accepted" : run.result === "Fail" ? "Fail" : run.result}
-                          />
-                        </td>
-                        <td className="py-2 pr-3 text-slate-700">{run.summary || run.check_title}</td>
-                        <td className="py-2 text-slate-600">{run.recorded_by}</td>
-                      </tr>
+                        </TableCell>
+                        <TableCell className="px-2 py-2 text-muted-foreground">
+                          {run.run_date.slice(0, 10)}
+                        </TableCell>
+                        <TableCell className="px-2 py-2">
+                          <StatusBadge label={run.result} />
+                        </TableCell>
+                        <TableCell className="px-2 py-2 text-foreground whitespace-normal">
+                          {run.summary || run.check_title}
+                        </TableCell>
+                        <TableCell className="px-2 py-2 text-muted-foreground">
+                          {run.recorded_by}
+                        </TableCell>
+                      </TableRow>
                     ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
+                  </TableBody>
+                </Table>
+              )}
+            </CardContent>
+          </Card>
         </div>
       )}
 
@@ -647,46 +933,40 @@ export function AssessmentsFindingsPage({ initialTab = "findings" }: { initialTa
         title="Log finding"
         footer={
           <>
-            <button
-              type="button"
-              onClick={() => setNewFndOpen(false)}
-              className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 cursor-pointer"
-            >
+            <Button type="button" variant="outline" size="sm" onClick={() => setNewFndOpen(false)}>
               Cancel
-            </button>
-            <button
-              type="submit"
-              form="new-fnd-form"
-              className="rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-medium text-white cursor-pointer"
-            >
+            </Button>
+            <Button type="submit" form="new-fnd-form" size="sm">
               Create finding
-            </button>
+            </Button>
           </>
         }
       >
         <form id="new-fnd-form" onSubmit={handleCreateFinding} className="space-y-4">
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">Title</label>
-            <input
+          <div className="space-y-1.5">
+            <Label htmlFor="fnd-title" className="text-xs">
+              Title
+            </Label>
+            <Input
+              id="fnd-title"
               type="text"
               required
               value={fTitle}
               onChange={(e) => setFTitle(e.target.value)}
               placeholder="Unencrypted debug telemetry port open"
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
             />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Kind</label>
+            <div className="space-y-1.5">
+              <Label className="text-xs">Kind</Label>
               <Select
                 value={fKind}
                 onChange={setFKind}
                 options={toSelectOptions(FINDING_KINDS)}
               />
             </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Severity</label>
+            <div className="space-y-1.5">
+              <Label className="text-xs">Severity</Label>
               <Select
                 value={fSev}
                 onChange={setFSev}
@@ -694,10 +974,8 @@ export function AssessmentsFindingsPage({ initialTab = "findings" }: { initialTa
               />
             </div>
           </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">
-              Linked assessment (optional)
-            </label>
+          <div className="space-y-1.5">
+            <Label className="text-xs">Linked assessment (optional)</Label>
             <Select
               value={fAssessmentId}
               onChange={setFAssessmentId}
@@ -708,48 +986,52 @@ export function AssessmentsFindingsPage({ initialTab = "findings" }: { initialTa
             />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Control code</label>
-              <input
+            <div className="space-y-1.5">
+              <Label htmlFor="fnd-ctl" className="text-xs">
+                Control code
+              </Label>
+              <Input
+                id="fnd-ctl"
                 type="text"
                 value={fCtl}
                 onChange={(e) => setFCtl(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
               />
             </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Asset</label>
-              <input
+            <div className="space-y-1.5">
+              <Label htmlFor="fnd-asset" className="text-xs">
+                Asset
+              </Label>
+              <Input
+                id="fnd-asset"
                 type="text"
                 value={fAsset}
                 onChange={(e) => setFAsset(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
               />
             </div>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Owner</label>
+            <div className="space-y-1.5">
+              <Label className="text-xs">Owner</Label>
               <Select
                 value={fOwner}
                 onChange={setFOwner}
                 options={users.map((u) => ({ value: u.name, label: u.name }))}
               />
             </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">
-                Due date (blank = SLA default)
-              </label>
+            <div className="space-y-1.5">
+              <Label className="text-xs">Due date (blank = SLA default)</Label>
               <DatePicker value={fDue} onChange={setFDue} />
             </div>
           </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">Description</label>
-            <textarea
+          <div className="space-y-1.5">
+            <Label htmlFor="fnd-desc" className="text-xs">
+              Description
+            </Label>
+            <Textarea
+              id="fnd-desc"
               rows={2}
               value={fDesc}
               onChange={(e) => setFDesc(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
             />
           </div>
         </form>
@@ -761,48 +1043,50 @@ export function AssessmentsFindingsPage({ initialTab = "findings" }: { initialTa
         title="Schedule assessment"
         footer={
           <>
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               onClick={() => setNewAsmtOpen(false)}
-              className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 cursor-pointer"
             >
               Cancel
-            </button>
-            <button
-              type="submit"
-              form="new-asmt-form"
-              className="rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-medium text-white cursor-pointer"
-            >
+            </Button>
+            <Button type="submit" form="new-asmt-form" size="sm">
               Schedule
-            </button>
+            </Button>
           </>
         }
       >
         <form id="new-asmt-form" onSubmit={handleCreateAssessment} className="space-y-4">
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">Title</label>
-            <input
+          <div className="space-y-1.5">
+            <Label htmlFor="asmt-title" className="text-xs">
+              Title
+            </Label>
+            <Input
+              id="asmt-title"
               type="text"
               required
               value={aTitle}
               onChange={(e) => setATitle(e.target.value)}
               placeholder="Increment 3 Delta SCA Verification"
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
             />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Type</label>
+            <div className="space-y-1.5">
+              <Label className="text-xs">Type</Label>
               <Select
                 value={aKind}
                 onChange={setAKind}
-                options={["SCA Assessment", "Cyber DT&E", "Annual ConMon", "Delta Assessment"].map(
-                  (v) => ({ value: v, label: v }),
-                )}
+                options={toSelectOptions([
+                  "SCA Assessment",
+                  "Cyber DT&E",
+                  "Annual ConMon",
+                  "Delta Assessment",
+                ])}
               />
             </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Lead assessor</label>
+            <div className="space-y-1.5">
+              <Label className="text-xs">Lead assessor</Label>
               <Select
                 value={aLead}
                 onChange={setALead}
@@ -811,14 +1095,216 @@ export function AssessmentsFindingsPage({ initialTab = "findings" }: { initialTa
             </div>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Start date</label>
+            <div className="space-y-1.5">
+              <Label className="text-xs">Start date</Label>
               <DatePicker value={aStart} onChange={setAStart} />
             </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">End date</label>
+            <div className="space-y-1.5">
+              <Label className="text-xs">End date</Label>
               <DatePicker value={aEnd} onChange={setAEnd} />
             </div>
+          </div>
+        </form>
+      </Dialog>
+
+      <Dialog
+        open={newConmonOpen}
+        onClose={() => setNewConmonOpen(false)}
+        title="Add ConMon check"
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setNewConmonOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" form="new-conmon-form" size="sm" disabled={cmBusy}>
+              {cmBusy ? "Creating…" : "Add check"}
+            </Button>
+          </>
+        }
+      >
+        <form id="new-conmon-form" onSubmit={handleCreateConMon} className="space-y-4">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="cm-code" className="text-xs">
+                Code (optional)
+              </Label>
+              <Input
+                id="cm-code"
+                value={cmCode}
+                onChange={(e) => setCmCode(e.target.value)}
+                placeholder="CMN-12"
+                className="font-mono"
+              />
+            </div>
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label htmlFor="cm-title" className="text-xs">
+                Title
+              </Label>
+              <Input
+                id="cm-title"
+                required
+                value={cmTitle}
+                onChange={(e) => setCmTitle(e.target.value)}
+                placeholder="Weekly ACAS enclave vulnerability scan"
+              />
+            </div>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div className="space-y-1.5">
+              <Label className="text-xs">Frequency</Label>
+              <Select
+                value={cmFreq}
+                onChange={setCmFreq}
+                options={toSelectOptions([
+                  "Daily",
+                  "Weekly",
+                  "Monthly",
+                  "Quarterly",
+                  "Annually",
+                ])}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="cm-ctl" className="text-xs">
+                Control
+              </Label>
+              <Input
+                id="cm-ctl"
+                value={cmCtl}
+                onChange={(e) => setCmCtl(e.target.value)}
+                className="font-mono"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs">Next due</Label>
+              <DatePicker value={cmNextDue} onChange={setCmNextDue} />
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="cm-source" className="text-xs">
+              Automation / telemetry source
+            </Label>
+            <Input
+              id="cm-source"
+              value={cmSource}
+              onChange={(e) => setCmSource(e.target.value)}
+              placeholder="ACAS / Tenable, Splunk SIEM, Manual"
+            />
+          </div>
+        </form>
+      </Dialog>
+
+      <Dialog
+        open={newCteOpen}
+        onClose={() => setNewCteOpen(false)}
+        title="Add Cyber T&E campaign"
+        footer={
+          <>
+            <Button type="button" variant="outline" size="sm" onClick={() => setNewCteOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" form="new-cte-form" size="sm" disabled={cteBusy}>
+              {cteBusy ? "Creating…" : "Add campaign"}
+            </Button>
+          </>
+        }
+      >
+        <form id="new-cte-form" onSubmit={handleCreateCyberTe} className="space-y-4">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="cte-code" className="text-xs">
+                Code (optional)
+              </Label>
+              <Input
+                id="cte-code"
+                value={cteCode}
+                onChange={(e) => setCteCode(e.target.value)}
+                placeholder="CTE-05"
+                className="font-mono"
+              />
+            </div>
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label htmlFor="cte-title" className="text-xs">
+                Campaign title
+              </Label>
+              <Input
+                id="cte-title"
+                required
+                value={cteTitle}
+                onChange={(e) => setCteTitle(e.target.value)}
+                placeholder="Flightline Adversarial Cyber DT&E"
+              />
+            </div>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label className="text-xs">DoD Cyber T&amp;E phase</Label>
+              <Select
+                value={ctePhase}
+                onChange={setCtePhase}
+                options={toSelectOptions([
+                  "Phase 0 · CTT",
+                  "Phase 1 · CVPA",
+                  "Phase 2 · ACD",
+                  "Phase 3 · CV&PT",
+                  "Phase 4 · Adv DT&E",
+                  "Phase 5 · Cyber OT&E",
+                ])}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs">Event type</Label>
+              <Select
+                value={cteType}
+                onChange={setCteType}
+                options={toSelectOptions([
+                  "Cyber Table Top",
+                  "Vulnerability & Penetration Assessment",
+                  "Adversarial Cyber Defense",
+                  "Cooperative Vulnerability & Penetration",
+                  "Adversarial Cyber DT&E",
+                  "Operational Test & Evaluation",
+                ])}
+              />
+            </div>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label className="text-xs">Campaign lead</Label>
+              <Select
+                value={cteLead}
+                onChange={setCteLead}
+                options={users.map((u) => ({ value: u.name, label: u.name }))}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="cte-window" className="text-xs">
+                Test window
+              </Label>
+              <Input
+                id="cte-window"
+                value={cteWindow}
+                onChange={(e) => setCteWindow(e.target.value)}
+                placeholder="Q3 FY26 · Range B"
+              />
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="cte-summary" className="text-xs">
+              Scope &amp; objectives
+            </Label>
+            <Textarea
+              id="cte-summary"
+              rows={2}
+              value={cteSummary}
+              onChange={(e) => setCteSummary(e.target.value)}
+              placeholder="Red team scope, kill-chain objectives, and mission thread coverage…"
+            />
           </div>
         </form>
       </Dialog>
@@ -860,19 +1346,24 @@ export function AssessmentsFindingsPage({ initialTab = "findings" }: { initialTa
         subtitle={conmonModal?.title}
         footer={
           <>
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               onClick={() => setConmonModal(null)}
-              className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 cursor-pointer"
             >
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              size="sm"
               onClick={async () => {
                 if (!conmonModal) return;
                 try {
-                  await api.updateConMon(conmonModal.id, { result: conmonResult, record_run: true });
+                  await api.updateConMon(conmonModal.id, {
+                    result: conmonResult,
+                    record_run: true,
+                  });
                   toast(`Recorded ${conmonResult} run for ${conmonModal.code}`);
                   setConmonModal(null);
                   bump();
@@ -880,16 +1371,15 @@ export function AssessmentsFindingsPage({ initialTab = "findings" }: { initialTa
                   toast(err instanceof Error ? err.message : "Failed to record run", "error");
                 }
               }}
-              className="rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-medium text-white cursor-pointer"
             >
               Save check result
-            </button>
+            </Button>
           </>
         }
       >
         <div className="space-y-3">
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">Check result</label>
+          <div className="space-y-1.5">
+            <Label className="text-xs">Check result</Label>
             <Select
               value={conmonResult}
               onChange={(v) => setConmonResult(v === "Fail" ? "Fail" : "Pass")}
@@ -900,8 +1390,9 @@ export function AssessmentsFindingsPage({ initialTab = "findings" }: { initialTa
             />
           </div>
           {conmonModal && (
-            <div className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
-              Control {conmonModal.control_code} · Cadence {conmonModal.frequency} · Next due auto-advances on save.
+            <div className="rounded-lg bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
+              Control {conmonModal.control_code} · Cadence {conmonModal.frequency} · Next due
+              auto-advances on save.
             </div>
           )}
         </div>
@@ -910,58 +1401,67 @@ export function AssessmentsFindingsPage({ initialTab = "findings" }: { initialTa
       <Dialog
         open={Boolean(deactivateTarget)}
         onClose={() => setDeactivateTarget(null)}
-        title={deactivateTarget ? `Deactivate / Defer · ${deactivateTarget.title}` : "Deactivate finding"}
+        title={
+          deactivateTarget
+            ? `Deactivate / Defer · ${deactivateTarget.title}`
+            : "Deactivate finding"
+        }
         footer={
           <>
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               onClick={() => setDeactivateTarget(null)}
-              className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 cursor-pointer"
             >
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              size="sm"
+              disabled={!deactReason.trim()}
+              className="bg-warning text-warning-foreground hover:bg-warning/90"
               onClick={async () => {
                 if (!deactivateTarget || !deactReason.trim()) return;
                 try {
                   await api.updateFinding(deactivateTarget.id, {
                     status: "Deactivated",
                     deactivated_reason: deactReason.trim(),
-                    reactivate_on: reactivateOn || undefined,
+                    reactivate_on: reactivateOn.trim() || undefined,
                   });
                   toast("Finding deactivated / deferred");
                   setDeactivateTarget(null);
                   bump();
                 } catch (err) {
-                  toast(err instanceof Error ? err.message : "Failed to deactivate finding", "error");
+                  toast(
+                    err instanceof Error ? err.message : "Failed to deactivate finding",
+                    "error",
+                  );
                 }
               }}
-              className="rounded-lg bg-amber-600 px-3.5 py-2 text-xs font-medium text-white cursor-pointer"
             >
               Confirm deactivation
-            </button>
+            </Button>
           </>
         }
       >
         <div className="space-y-3">
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">
+          <div className="space-y-1.5">
+            <Label htmlFor="deact-reason" className="text-xs">
               Justification / deactivation reason
-            </label>
-            <textarea
+            </Label>
+            <Textarea
+              id="deact-reason"
               rows={3}
               required
               value={deactReason}
               onChange={(e) => setDeactReason(e.target.value)}
               placeholder="e.g. Compensating firewall ACL in place pending firmware drop v4.2"
-              className="w-full rounded-lg border border-slate-200 p-2.5 text-xs"
+              className="text-xs"
             />
           </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">
-              Scheduled reactivation date (optional)
-            </label>
+          <div className="space-y-1.5">
+            <Label className="text-xs">Scheduled reactivation date (optional)</Label>
             <DatePicker value={reactivateOn} onChange={setReactivateOn} />
           </div>
         </div>

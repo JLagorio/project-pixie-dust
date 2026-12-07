@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Link2, Plus, Trash2, Upload } from "lucide-react";
-import { parseDelimited } from "@ledger/spreadsheet-core";
+import { AlertCircle, ClipboardList, Link2, Plus, Trash2, Upload } from "lucide-react";
+import { parseDelimited } from "@project-pixie-dust/spreadsheet-core";
 import { api } from "../api/client";
 import { useApp } from "../context/AppContext";
 import type { Control, Evidence, Requirement, SystemRecord } from "../types";
@@ -14,6 +14,23 @@ import { RowActionsMenu } from "../components/primitives/RowActionsMenu";
 import { Select } from "../components/primitives/Select";
 import { StatusBadge } from "../components/primitives/StatusBadge";
 import { OwnerCell } from "../components/primitives/Visualizations";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Textarea } from "@/components/ui/textarea";
 import { REQUIREMENT_STATUSES, toSelectOptions } from "../lib/vocabulary";
 
 export function RequirementsPage() {
@@ -23,6 +40,9 @@ export function RequirementsPage() {
   const [evList, setEvList] = useState<Evidence[]>([]);
   const [programControls, setProgramControls] = useState<Control[]>([]);
   const [systems, setSystems] = useState<SystemRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
   const [open, setOpen] = useState(false);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [bulkText, setBulkText] = useState("");
@@ -38,24 +58,53 @@ export function RequirementsPage() {
   const [statement, setStatement] = useState("");
   const [allocatedTo, setAllocatedTo] = useState("System Enclave");
   const [controlsCsv, setControlsCsv] = useState("AC-2");
+  const [createControlSearch, setCreateControlSearch] = useState("");
   const [owner, setOwner] = useState(actor);
 
   useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setLoadError(null);
     void Promise.all([
       api.listRequirements(activeProgramId),
       api.listEvidence(activeProgramId),
-      api.listControls(activeProgramId).catch(() => [] as Control[]),
-      api.listSystems(activeProgramId).catch(() => [] as SystemRecord[]),
-    ]).then(([r, e, ctls, syss]) => {
-      setReqs(r);
-      setEvList(e);
-      setProgramControls(ctls);
-      setSystems(syss);
-      if (syss.length > 0 && allocatedTo === "System Enclave") {
-        setAllocatedTo(`${syss[0].code} · ${syss[0].name}`);
-      }
-    });
+      api.listControls(activeProgramId),
+      api.listSystems(activeProgramId),
+    ])
+      .then(([r, e, ctls, syss]) => {
+        if (cancelled) return;
+        setReqs(r);
+        setEvList(e);
+        setProgramControls(ctls);
+        setSystems(syss);
+        if (syss.length > 0 && allocatedTo === "System Enclave") {
+          setAllocatedTo(`${syss[0].code} · ${syss[0].name}`);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setLoadError(err instanceof Error ? err.message : "Failed to load requirements");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeProgramId, revision]);
+
+  const filteredCreateControls = useMemo(() => {
+    const q = createControlSearch.trim().toLowerCase();
+    if (!q) return programControls;
+    return programControls.filter(
+      (c) =>
+        c.code.toLowerCase().includes(q) ||
+        c.title.toLowerCase().includes(q) ||
+        c.family.toLowerCase().includes(q),
+    );
+  }, [programControls, createControlSearch]);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -77,6 +126,7 @@ export function RequirementsPage() {
       setCode("");
       setTitle("");
       setStatement("");
+      setCreateControlSearch("");
       toast("Requirement created");
       bump();
     } catch (err) {
@@ -90,14 +140,16 @@ export function RequirementsPage() {
       header: "Requirement",
       sortValue: (r) => r.title,
       csvValue: (r) => r.title,
-      render: (r) => <span className="font-medium text-slate-900">{r.title}</span>,
+      render: (r) => <span className="font-medium text-foreground">{r.title}</span>,
     },
     {
       key: "allocated",
       header: "Allocated to",
       nowrap: true,
       sortValue: (r) => r.allocated_to,
-      render: (r) => <span className="whitespace-nowrap text-xs text-slate-600">{r.allocated_to}</span>,
+      render: (r) => (
+        <span className="whitespace-nowrap text-xs text-muted-foreground">{r.allocated_to}</span>
+      ),
     },
     {
       key: "controls",
@@ -113,7 +165,7 @@ export function RequirementsPage() {
               key={cc}
               type="button"
               onClick={() => navigate(`/controls/${encodeURIComponent(cc)}`)}
-              className="rounded bg-[#f2f4f7] px-1.5 py-0.5 font-mono text-[11px] font-medium text-[#353a46] hover:bg-[#e8efff] hover:text-[#0b5cff] cursor-pointer"
+              className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] font-medium text-foreground hover:bg-info-soft hover:text-primary cursor-pointer"
             >
               {cc}
             </button>
@@ -125,7 +177,7 @@ export function RequirementsPage() {
               setLinkSearch("");
               setLinkSelection(new Set(r.control_codes.map((c) => c.toUpperCase())));
             }}
-            className="rounded px-1.5 py-0.5 text-[11px] font-medium text-[#6e7380] opacity-0 transition group-hover/row:opacity-100 focus-visible:opacity-100 hover:bg-[#eef4ff] hover:text-[#0b5cff] cursor-pointer"
+            className="rounded px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground opacity-0 transition group-hover/row:opacity-100 focus-visible:opacity-100 hover:bg-info-soft hover:text-primary cursor-pointer"
           >
             + Link
           </button>
@@ -238,25 +290,22 @@ export function RequirementsPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1>Requirements</h1>
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setBulkOpen(true)}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#d6dae2] bg-white px-3 text-[12.5px] font-medium text-[#1f2128] hover:border-[#bcc2cf] hover:bg-[#fafbfc] cursor-pointer"
-          >
-            <Upload className="h-3.5 w-3.5 text-[#5e6370]" />
+          <Button type="button" variant="outline" size="sm" onClick={() => setBulkOpen(true)}>
+            <Upload className="h-3.5 w-3.5" />
             Import SSRD
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
+            size="sm"
             onClick={() => {
               setOwner(actor);
+              setCreateControlSearch("");
               setOpen(true);
             }}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#0b5cff] px-3 text-[12.5px] font-medium text-white hover:bg-[#0a4fdb] cursor-pointer"
           >
             <Plus className="h-3.5 w-3.5" />
             Create requirement
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -272,8 +321,17 @@ export function RequirementsPage() {
         onChange={setTab}
       />
 
+      {loadError && (
+        <Alert variant="destructive">
+          <AlertCircle className="h-4 w-4" />
+          <AlertTitle>Unable to load requirements</AlertTitle>
+          <AlertDescription>{loadError}</AlertDescription>
+        </Alert>
+      )}
+
       {tab === "register" ? (
         <DataTable
+          loading={loading}
           rows={reqs}
           rowKey={(r) => r.id}
           columns={columns}
@@ -295,29 +353,46 @@ export function RequirementsPage() {
           onPreview={(r) => setPreviewTarget({ kind: "requirement", id: r.id })}
           previewLabel={(r) => `Preview ${r.title}`}
         />
+      ) : loading && reqs.length === 0 ? (
+        <div className="space-y-3">
+          {Array.from({ length: 3 }).map((_, i) => (
+            <Skeleton key={i} className="h-24 w-full rounded-xl" />
+          ))}
+        </div>
+      ) : reqs.length === 0 ? (
+        <Card>
+          <CardContent className="flex flex-col items-center justify-center py-12 text-center">
+            <ClipboardList className="h-8 w-8 text-muted-foreground" />
+            <h2 className="mt-3 text-sm font-semibold text-foreground">No requirements yet</h2>
+            <p className="mt-1 max-w-md text-xs text-muted-foreground">
+              Create a security requirement or import an SSRD specification to map controls and
+              verification evidence.
+            </p>
+          </CardContent>
+        </Card>
       ) : tab === "tree" ? (
         <div className="space-y-4">
           {allocationTree.map(([subsystem, items]) => (
-            <div key={subsystem} className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-              <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-4 py-2.5 text-xs font-semibold text-slate-900">
+            <Card key={subsystem} className="overflow-hidden py-0">
+              <div className="flex items-center justify-between border-b border-border bg-muted/50 px-4 py-2.5 text-xs font-semibold text-foreground">
                 <span>{subsystem}</span>
-                <span className="num rounded-full bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-600">
+                <Badge variant="secondary" className="num text-[11px]">
                   {items.length} requirements
-                </span>
+                </Badge>
               </div>
-              <div className="divide-y divide-slate-100">
+              <div className="divide-y divide-border">
                 {items.map((r) => (
                   <div
                     key={r.id}
                     onClick={() => navigate(`/requirements/${encodeURIComponent(r.id)}`)}
-                    className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs hover:bg-slate-50 cursor-pointer"
+                    className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs hover:bg-muted/40 cursor-pointer"
                   >
                     <div className="min-w-0 flex-1">
-                      <span className="font-mono font-semibold text-[#0b5cff] mr-2">{r.code}</span>
-                      <span className="font-medium text-slate-900">{r.title}</span>
+                      <span className="font-mono font-semibold text-primary mr-2">{r.code}</span>
+                      <span className="font-medium text-foreground">{r.title}</span>
                     </div>
                     <div className="flex items-center gap-2">
-                      <span className="font-mono text-[11px] text-slate-500">
+                      <span className="font-mono text-[11px] text-muted-foreground">
                         {r.control_codes.join(", ") || "Unmapped"}
                       </span>
                       <StatusBadge label={r.status} />
@@ -325,58 +400,71 @@ export function RequirementsPage() {
                   </div>
                 ))}
               </div>
-            </div>
+            </Card>
           ))}
         </div>
       ) : tab === "ssrd" ? (
-        <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
-          <table className="min-w-full divide-y divide-slate-200 text-xs">
-            <thead className="bg-slate-50 text-left text-[11.5px] font-semibold text-slate-600">
-              <tr>
-                <th className="px-4 py-2.5">SSRD Req</th>
-                <th className="px-4 py-2.5">Allocated Subsystem</th>
-                <th className="px-4 py-2.5">NIST Controls</th>
-                <th className="px-4 py-2.5">Verification Evidence</th>
-                <th className="px-4 py-2.5">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
+        <Card className="overflow-hidden py-0">
+          <Table className="text-xs">
+            <TableHeader>
+              <TableRow className="bg-muted/50 hover:bg-muted/50">
+                <TableHead className="px-4 py-2.5 text-[11.5px] font-semibold text-muted-foreground">
+                  SSRD Req
+                </TableHead>
+                <TableHead className="px-4 py-2.5 text-[11.5px] font-semibold text-muted-foreground">
+                  Allocated Subsystem
+                </TableHead>
+                <TableHead className="px-4 py-2.5 text-[11.5px] font-semibold text-muted-foreground">
+                  NIST Controls
+                </TableHead>
+                <TableHead className="px-4 py-2.5 text-[11.5px] font-semibold text-muted-foreground">
+                  Verification Evidence
+                </TableHead>
+                <TableHead className="px-4 py-2.5 text-[11.5px] font-semibold text-muted-foreground">
+                  Status
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {reqs.map((r) => {
                 const linkedEv = evList.filter(
-                  (ev) => ev.requirement_code === r.code || r.control_codes.includes(ev.control_code),
+                  (ev) =>
+                    ev.requirement_code === r.code || r.control_codes.includes(ev.control_code),
                 );
                 return (
-                  <tr
+                  <TableRow
                     key={r.id}
                     onClick={() => navigate(`/requirements/${encodeURIComponent(r.id)}`)}
-                    className="hover:bg-slate-50 cursor-pointer"
+                    className="cursor-pointer"
                   >
-                    <td className="px-4 py-2.5">
-                      <div className="font-mono font-semibold text-[#0b5cff]">{r.code}</div>
-                      <div className="font-medium text-slate-900">{r.title}</div>
-                    </td>
-                    <td className="px-4 py-2.5 text-slate-600">{r.allocated_to}</td>
-                    <td className="px-4 py-2.5 font-mono text-slate-700">
+                    <TableCell className="px-4 py-2.5 whitespace-normal">
+                      <div className="font-mono font-semibold text-primary">{r.code}</div>
+                      <div className="font-medium text-foreground">{r.title}</div>
+                    </TableCell>
+                    <TableCell className="px-4 py-2.5 text-muted-foreground">
+                      {r.allocated_to}
+                    </TableCell>
+                    <TableCell className="px-4 py-2.5 font-mono text-foreground whitespace-normal">
                       {r.control_codes.join(", ") || "—"}
-                    </td>
-                    <td className="px-4 py-2.5">
+                    </TableCell>
+                    <TableCell className="px-4 py-2.5 whitespace-normal">
                       {linkedEv.length > 0 ? (
-                        <span className="text-emerald-700 font-medium">
+                        <span className="text-success font-medium">
                           {linkedEv.map((e) => e.code).join(", ")} ({linkedEv.length})
                         </span>
                       ) : (
-                        <span className="text-amber-700">Gap · Needs evidence</span>
+                        <span className="text-warning">Gap · Needs evidence</span>
                       )}
-                    </td>
-                    <td className="px-4 py-2.5">
+                    </TableCell>
+                    <TableCell className="px-4 py-2.5">
                       <StatusBadge label={r.status} />
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 );
               })}
-            </tbody>
-          </table>
-        </div>
+            </TableBody>
+          </Table>
+        </Card>
       ) : (
         <div className="space-y-3">
           {reqs.map((r) => {
@@ -384,41 +472,49 @@ export function RequirementsPage() {
               (ev) => ev.requirement_code === r.code || r.control_codes.includes(ev.control_code),
             );
             return (
-              <div key={r.id} className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="text-sm font-semibold text-slate-900">
-                    <span className="text-blue-700">{r.code}</span> · {r.title}
+              <Card key={r.id} className="min-w-0 py-4">
+                <CardContent className="space-y-2 px-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-sm font-semibold text-foreground">
+                      <span className="text-primary">{r.code}</span> · {r.title}
+                    </div>
+                    <StatusBadge label={r.status} />
                   </div>
-                  <StatusBadge label={r.status} />
-                </div>
-                <div className="text-xs text-slate-500">Allocated to: {r.allocated_to}</div>
-                <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
-                  <span className="shrink-0 whitespace-nowrap font-medium text-slate-600">Controls:</span>
-                  {r.control_codes.map((c) => (
-                    <AppLink
-                      key={c}
-                      to={`/controls/${encodeURIComponent(c)}`}
-                      className="shrink-0 whitespace-nowrap rounded-lg bg-[#e8efff] px-2.5 py-0.5 font-mono font-semibold text-[#0b5cff] hover:bg-[#dce6ff]"
-                    >
-                      {c}
-                    </AppLink>
-                  ))}
-                  <span className="shrink-0 whitespace-nowrap font-medium text-slate-600 ml-2">Evidence ({linkedEv.length}):</span>
-                  {linkedEv.length === 0 ? (
-                    <span className="text-amber-700">No linked artifact yet</span>
-                  ) : (
-                    linkedEv.map((ev) => (
+                  <div className="text-xs text-muted-foreground">
+                    Allocated to: {r.allocated_to}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
+                    <span className="shrink-0 whitespace-nowrap font-medium text-muted-foreground">
+                      Controls:
+                    </span>
+                    {r.control_codes.map((c) => (
                       <AppLink
-                        key={ev.id}
-                        to={`/evidence/${encodeURIComponent(ev.id)}`}
-                        className="shrink-0 whitespace-nowrap rounded-lg bg-[#f2f3f5] px-2.5 py-0.5 text-[#4a4f5c] hover:bg-[#e5e7eb] hover:text-[#1f2128]"
+                        key={c}
+                        to={`/controls/${encodeURIComponent(c)}`}
+                        className="shrink-0 whitespace-nowrap rounded-lg bg-info-soft px-2.5 py-0.5 font-mono font-semibold text-primary hover:opacity-85"
                       >
-                        {ev.code} ({ev.status})
+                        {c}
                       </AppLink>
-                    ))
-                  )}
-                </div>
-              </div>
+                    ))}
+                    <span className="shrink-0 whitespace-nowrap font-medium text-muted-foreground ml-2">
+                      Evidence ({linkedEv.length}):
+                    </span>
+                    {linkedEv.length === 0 ? (
+                      <span className="text-warning">No linked artifact yet</span>
+                    ) : (
+                      linkedEv.map((ev) => (
+                        <AppLink
+                          key={ev.id}
+                          to={`/evidence/${encodeURIComponent(ev.id)}`}
+                          className="shrink-0 whitespace-nowrap rounded-lg bg-muted px-2.5 py-0.5 text-muted-foreground hover:text-foreground"
+                        >
+                          {ev.code} ({ev.status})
+                        </AppLink>
+                      ))
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
             );
           })}
         </div>
@@ -430,60 +526,58 @@ export function RequirementsPage() {
         title="Create requirement"
         footer={
           <>
-            <button
-              type="button"
-              onClick={() => setOpen(false)}
-              className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 cursor-pointer"
-            >
+            <Button type="button" variant="outline" size="sm" onClick={() => setOpen(false)}>
               Cancel
-            </button>
-            <button
-              type="submit"
-              form="create-req-form"
-              className="rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-medium text-white cursor-pointer"
-            >
+            </Button>
+            <Button type="submit" form="create-req-form" size="sm">
               Create requirement
-            </button>
+            </Button>
           </>
         }
       >
         <form id="create-req-form" onSubmit={handleCreate} className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-3">
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Code (optional)</label>
-              <input
+            <div className="space-y-1.5">
+              <Label htmlFor="req-code" className="text-xs">
+                Code (optional)
+              </Label>
+              <Input
+                id="req-code"
                 type="text"
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
                 placeholder="REQ-248"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
               />
             </div>
-            <div className="sm:col-span-2">
-              <label className="mb-1 block text-xs font-medium text-slate-700">Title</label>
-              <input
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label htmlFor="req-title" className="text-xs">
+                Title
+              </Label>
+              <Input
+                id="req-title"
                 type="text"
                 required
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="Boot Image Cryptographic Verification"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
               />
             </div>
           </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">Statement</label>
-            <textarea
+          <div className="space-y-1.5">
+            <Label htmlFor="req-statement" className="text-xs">
+              Statement
+            </Label>
+            <Textarea
+              id="req-statement"
               rows={3}
               value={statement}
               onChange={(e) => setStatement(e.target.value)}
               placeholder="The subsystem shall verify signed firmware manifests prior to boot."
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
             />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Allocated to</label>
+            <div className="space-y-1.5">
+              <Label className="text-xs">Allocated to</Label>
               <Select
                 value={allocatedTo}
                 onChange={setAllocatedTo}
@@ -496,20 +590,34 @@ export function RequirementsPage() {
                 ]}
               />
             </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">
+            <div className="space-y-1.5">
+              <Label htmlFor="req-controls-csv" className="text-xs">
                 Mapped controls (comma separated or pick below)
-              </label>
-              <input
+              </Label>
+              <Input
+                id="req-controls-csv"
                 type="text"
                 value={controlsCsv}
                 onChange={(e) => setControlsCsv(e.target.value)}
                 placeholder="AC-2, IA-2, SI-2"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
               />
-              {programControls.length > 0 && (
-                <div className="mt-1.5 flex max-h-24 flex-wrap gap-1 overflow-y-auto rounded-lg border border-slate-200 p-1.5">
-                  {programControls.slice(0, 30).map((c) => {
+            </div>
+          </div>
+          {programControls.length > 0 && (
+            <div className="space-y-2 rounded-lg border border-border p-2.5">
+              <Input
+                value={createControlSearch}
+                onChange={(e) => setCreateControlSearch(e.target.value)}
+                placeholder={`Filter ${programControls.length} baseline controls by code or title…`}
+                className="h-8 text-xs"
+              />
+              <div className="flex max-h-32 flex-wrap gap-1 overflow-y-auto">
+                {filteredCreateControls.length === 0 ? (
+                  <span className="px-1 py-2 text-xs text-muted-foreground">
+                    No matching controls
+                  </span>
+                ) : (
+                  filteredCreateControls.map((c) => {
                     const current = controlsCsv
                       .split(/[\s,;]+/)
                       .map((x) => x.trim().toUpperCase())
@@ -519,6 +627,7 @@ export function RequirementsPage() {
                       <button
                         key={c.id}
                         type="button"
+                        title={c.title}
                         onClick={() => {
                           const next = picked
                             ? current.filter((x) => x !== c.code.toUpperCase())
@@ -527,20 +636,20 @@ export function RequirementsPage() {
                         }}
                         className={`rounded-lg px-2 py-0.5 font-mono text-[10.5px] font-semibold cursor-pointer ${
                           picked
-                            ? "bg-[#0b5cff] text-white"
-                            : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                            ? "bg-primary text-primary-foreground"
+                            : "bg-muted text-foreground hover:bg-accent"
                         }`}
                       >
                         {c.code}
                       </button>
                     );
-                  })}
-                </div>
-              )}
+                  })
+                )}
+              </div>
             </div>
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">Owner</label>
+          )}
+          <div className="space-y-1.5">
+            <Label className="text-xs">Owner</Label>
             <Select
               value={owner}
               onChange={setOwner}
@@ -601,25 +710,25 @@ export function RequirementsPage() {
         subtitle="Paste CSV, TSV (Excel copy-paste), or JSON array."
         footer={
           <>
-            <button type="button" onClick={() => setBulkOpen(false)} className="rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-medium text-slate-700 cursor-pointer">
+            <Button type="button" variant="outline" size="sm" onClick={() => setBulkOpen(false)}>
               Cancel
-            </button>
-            <button type="button" onClick={handleBulkImport} className="rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-medium text-white cursor-pointer">
+            </Button>
+            <Button type="button" size="sm" onClick={handleBulkImport}>
               Import rows
-            </button>
+            </Button>
           </>
         }
       >
         <div className="space-y-3 text-xs">
-          <div className="rounded-lg bg-slate-50 p-2.5 font-mono text-[11px] text-slate-600">
+          <div className="rounded-lg bg-muted p-2.5 font-mono text-[11px] text-muted-foreground">
             Code, Title, Allocated To, Controls, Statement
           </div>
-          <textarea
+          <Textarea
             rows={7}
             value={bulkText}
             onChange={(e) => setBulkText(e.target.value)}
             placeholder={`REQ-401, Hardware Zeroize, SUB-01 Mission Computing, "SC-12, MP-6", Enclave shall zeroize keys on tamper.`}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs focus:border-blue-500 focus:outline-none"
+            className="font-mono text-xs"
           />
         </div>
       </Dialog>
@@ -631,15 +740,17 @@ export function RequirementsPage() {
         subtitle={linkTargetReq?.title}
         footer={
           <>
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               onClick={() => setLinkTargetReq(null)}
-              className="rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-medium text-slate-700 cursor-pointer"
             >
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              size="sm"
               disabled={linkBusy}
               onClick={async () => {
                 if (!linkTargetReq) return;
@@ -648,9 +759,7 @@ export function RequirementsPage() {
                   await api.updateRequirement(linkTargetReq.id, {
                     control_codes: Array.from(linkSelection),
                   });
-                  toast(
-                    `Linked ${linkSelection.size} control(s) to ${linkTargetReq.code}`,
-                  );
+                  toast(`Linked ${linkSelection.size} control(s) to ${linkTargetReq.code}`);
                   setLinkTargetReq(null);
                   bump();
                 } catch (err) {
@@ -659,21 +768,20 @@ export function RequirementsPage() {
                   setLinkBusy(false);
                 }
               }}
-              className="rounded-lg bg-[#0b5cff] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#094ed6] disabled:opacity-60 cursor-pointer"
             >
               {linkBusy ? "Saving…" : `Save (${linkSelection.size} linked)`}
-            </button>
+            </Button>
           </>
         }
       >
         <div className="space-y-3">
-          <input
+          <Input
             value={linkSearch}
             onChange={(e) => setLinkSearch(e.target.value)}
             placeholder="Filter controls by code or title (e.g. AC-2, audit, encryption)…"
-            className="h-9 w-full rounded-lg border border-slate-300 px-3 text-xs focus:border-[#0b5cff] focus:outline-none"
+            className="h-9 text-xs"
           />
-          <div className="max-h-72 divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200">
+          <div className="max-h-72 divide-y divide-border overflow-y-auto rounded-lg border border-border">
             {programControls
               .filter((c) => {
                 const q = linkSearch.trim().toLowerCase();
@@ -689,13 +797,12 @@ export function RequirementsPage() {
                 return (
                   <label
                     key={c.id}
-                    className="flex items-center justify-between gap-2 px-3 py-2 text-xs hover:bg-slate-50 cursor-pointer"
+                    className="flex items-center justify-between gap-2 px-3 py-2 text-xs hover:bg-muted/40 cursor-pointer"
                   >
                     <div className="flex min-w-0 items-center gap-2.5">
-                      <input
-                        type="checkbox"
+                      <Checkbox
                         checked={checked}
-                        onChange={() =>
+                        onCheckedChange={() =>
                           setLinkSelection((prev) => {
                             const next = new Set(prev);
                             const up = c.code.toUpperCase();
@@ -704,10 +811,9 @@ export function RequirementsPage() {
                             return next;
                           })
                         }
-                        className="h-3.5 w-3.5 accent-[#0b5cff]"
                       />
-                      <span className="font-mono font-semibold text-[#0b5cff]">{c.code}</span>
-                      <span className="truncate text-slate-800">{c.title}</span>
+                      <span className="font-mono font-semibold text-primary">{c.code}</span>
+                      <span className="truncate text-foreground">{c.title}</span>
                     </div>
                     <StatusBadge label={c.implementation_status} />
                   </label>

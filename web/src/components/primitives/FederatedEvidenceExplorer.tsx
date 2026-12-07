@@ -9,11 +9,17 @@ import {
   SlidersHorizontal,
   X,
 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { cn } from "cn";
 import { api } from "../../api/client";
 import { useApp } from "../../context/AppContext";
 import { registerEscapeHandler } from "../../lib/escape-stack";
 import type { FederatedArtifact, FederatedSearchResponse } from "../../types";
 import { ArtifactDocumentViewer } from "./ArtifactDocumentViewer";
+import { Select } from "./Select";
 
 const SOURCES = [
   "All",
@@ -220,102 +226,109 @@ export function FederatedEvidenceExplorer({
     <div
       className={
         fullScreen
-          ? "flex h-full min-h-0 flex-col overflow-hidden bg-white"
-          : "flex h-[calc(100vh-220px)] min-h-[540px] flex-col overflow-hidden rounded-xl border border-[#e5e7eb] bg-white"
+          ? "flex h-full min-h-0 flex-col overflow-hidden bg-background text-foreground"
+          : "flex h-[calc(100vh-220px)] min-h-[540px] flex-col overflow-hidden rounded-xl border border-border bg-card text-card-foreground"
       }
     >
       {/* Compact Single-Line Top Bar */}
-      <header className="flex h-[52px] shrink-0 items-center gap-3 border-b border-[#e5e7eb] bg-white px-4">
-        <div className="hidden sm:flex items-center gap-1.5 text-[13.5px] font-semibold text-[#1f2128] shrink-0">
+      <header className="flex h-[52px] shrink-0 items-center gap-3 border-b border-border bg-background px-4">
+        <div className="hidden shrink-0 items-center gap-1.5 text-[13.5px] font-semibold text-foreground sm:flex">
           <span>Evidence Search</span>
-          <span className="font-normal text-[#8a909e]">/</span>
-          <span className="font-mono text-xs font-medium text-[#6e7380]">{programCode}</span>
+          <span className="font-normal text-muted-foreground">/</span>
+          <span className="font-mono text-xs font-medium text-muted-foreground">{programCode}</span>
         </div>
 
         <div className="flex min-w-0 flex-1 items-center gap-2">
-          <div className="relative min-w-0 flex-1 max-w-[520px]">
-            <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#8a909e]" />
-            <input
+          <div className="relative min-w-0 max-w-[520px] flex-1">
+            <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+            <Input
               data-autofocus="true"
               value={queryInput}
               onChange={(e) => setQueryInput(e.target.value)}
               placeholder="Search Jama, Cameo, SharePoint, Confluence, Box, Quip, LucidDiagram…"
-              className="h-8 w-full rounded-md border border-[#d6dae2] bg-[#f8f9fa] pr-7 pl-8 text-[13px] text-[#1f2128] placeholder:text-[#8a909e] focus:border-[#1f2128] focus:bg-white focus:outline-none"
+              className="h-8 w-full rounded-md border-input bg-muted/40 pr-7 pl-8 text-[13px] md:text-[13px]"
             />
             {queryInput && (
               <button
                 type="button"
                 aria-label="Clear search query"
                 onClick={() => setQueryInput("")}
-                className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-0.5 text-[#8a909e] hover:text-[#1f2128] cursor-pointer"
+                className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground cursor-pointer"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
             )}
           </div>
 
-          <input
+          <Input
             value={controlFilter}
             onChange={(e) => setControlFilter(e.target.value.toUpperCase())}
             placeholder="Control"
             aria-label="Filter federated search by control code"
-            className="h-8 w-24 shrink-0 rounded-md border border-[#e5e7eb] bg-white px-2.5 font-mono text-xs text-[#1f2128] placeholder:text-[#8a909e] focus:border-[#1f2128] focus:outline-none"
+            className="h-8 w-24 shrink-0 rounded-md border-input bg-background px-2.5 font-mono text-xs md:text-xs"
           />
 
           {hasFilters && (
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="sm"
               onClick={() => {
                 setQueryInput("");
                 setControlFilter("");
                 setSource("All");
                 setStatusFilter("all");
               }}
-              className="hidden sm:inline-flex h-8 shrink-0 items-center rounded-md px-2 text-xs font-medium text-[#6e7380] hover:bg-[#f4f5f7] hover:text-[#1f2128] cursor-pointer"
+              className="hidden h-8 shrink-0 rounded-md px-2 text-xs text-muted-foreground hover:text-foreground sm:inline-flex"
             >
               Reset
-            </button>
+            </Button>
           )}
         </div>
 
         <div className="ml-auto flex shrink-0 items-center gap-2">
           {batchIds.size > 0 && (
-            <button
+            <Button
               type="button"
+              size="sm"
               disabled={pulling}
               onClick={() => void handlePullItems(Array.from(batchIds))}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#0b5cff] px-3 text-xs font-medium text-white hover:bg-[#0a4fdb] disabled:opacity-60 cursor-pointer"
+              className="h-8 rounded-lg px-3 text-xs font-medium"
             >
               <Download className="h-3.5 w-3.5" />
               Pull selected ({batchIds.size})
-            </button>
+            </Button>
           )}
 
-          <span className="hidden lg:inline text-xs tabular-nums text-[#6e7380]">
+          <span className="hidden text-xs tabular-nums text-muted-foreground lg:inline">
             {filteredItems.length} {filteredItems.length === 1 ? "result" : "results"}
           </span>
 
           {onExpandFullScreen && (
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               onClick={onExpandFullScreen}
               title="Open full-screen evidence search"
-              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[#e5e7eb] bg-white px-2.5 text-xs font-medium text-[#1f2128] hover:bg-[#f4f5f7] cursor-pointer"
+              className="h-8 rounded-md border-input px-2.5 text-xs font-medium"
             >
-              <Maximize2 className="h-3.5 w-3.5 text-[#6e7380]" />
+              <Maximize2 className="h-3.5 w-3.5 text-muted-foreground" />
               <span className="hidden sm:inline">Full screen</span>
-            </button>
+            </Button>
           )}
 
           {onClose && (
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="icon-sm"
               onClick={onClose}
               aria-label="Close evidence search"
-              className="inline-grid h-8 w-8 place-items-center rounded-md border border-[#e5e7eb] bg-white text-[#4a4f5c] hover:bg-[#f4f5f7] hover:text-[#1f2128] cursor-pointer"
+              className="h-8 w-8 rounded-md border-input text-muted-foreground hover:text-foreground"
             >
               <X className="h-4 w-4" />
-            </button>
+            </Button>
           )}
         </div>
       </header>
@@ -323,8 +336,8 @@ export function FederatedEvidenceExplorer({
       {/* Fixed Email-Inbox Body */}
       <div className="flex min-h-0 flex-1 overflow-hidden">
         {/* Left Fixed Sidebar */}
-        <aside className="hidden md:flex w-[200px] shrink-0 flex-col overflow-y-auto border-r border-[#e5e7eb] bg-[#fafafa] px-2 py-3">
-          <div className="px-2.5 pb-1.5 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[#8a909e]">
+        <aside className="hidden w-[200px] shrink-0 flex-col overflow-y-auto border-r border-border bg-muted/40 px-2 py-3 md:flex">
+          <div className="px-2.5 pb-1.5 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
             Sources
           </div>
           <nav aria-label="Source systems" className="space-y-0.5">
@@ -336,20 +349,28 @@ export function FederatedEvidenceExplorer({
                   key={src}
                   type="button"
                   onClick={() => setSource(src)}
-                  className={`flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-[12.5px] transition-colors cursor-pointer ${
+                  className={cn(
+                    "flex w-full items-center justify-between rounded-md border px-2.5 py-1.5 text-left text-[12.5px] transition-colors cursor-pointer",
                     active
-                      ? "bg-[#eceef2] font-semibold text-[#1f2128]"
-                      : "font-medium text-[#4a4f5c] hover:bg-[#f0f1f4] hover:text-[#1f2128]"
-                  }`}
+                      ? "border-primary/30 bg-primary-soft font-semibold text-primary"
+                      : "border-transparent font-medium text-muted-foreground hover:bg-muted hover:text-foreground",
+                  )}
                 >
                   <span className="truncate">{src === "All" ? "All Sources" : src}</span>
-                  <span className="font-mono text-[11px] tabular-nums text-[#6e7380]">{count}</span>
+                  <span
+                    className={cn(
+                      "font-mono text-[11px] tabular-nums",
+                      active ? "text-primary" : "text-muted-foreground",
+                    )}
+                  >
+                    {count}
+                  </span>
                 </button>
               );
             })}
           </nav>
 
-          <div className="mt-5 px-2.5 pb-1.5 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[#8a909e]">
+          <div className="mt-5 px-2.5 pb-1.5 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
             Status
           </div>
           <nav aria-label="Pull status" className="space-y-0.5">
@@ -366,14 +387,20 @@ export function FederatedEvidenceExplorer({
                   key={opt.key}
                   type="button"
                   onClick={() => setStatusFilter(opt.key)}
-                  className={`flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-[12.5px] transition-colors cursor-pointer ${
+                  className={cn(
+                    "flex w-full items-center justify-between rounded-md border px-2.5 py-1.5 text-left text-[12.5px] transition-colors cursor-pointer",
                     active
-                      ? "bg-[#eceef2] font-semibold text-[#1f2128]"
-                      : "font-medium text-[#4a4f5c] hover:bg-[#f0f1f4] hover:text-[#1f2128]"
-                  }`}
+                      ? "border-primary/30 bg-primary-soft font-semibold text-primary"
+                      : "border-transparent font-medium text-muted-foreground hover:bg-muted hover:text-foreground",
+                  )}
                 >
                   <span className="truncate">{opt.label}</span>
-                  <span className="font-mono text-[11px] tabular-nums text-[#6e7380]">
+                  <span
+                    className={cn(
+                      "font-mono text-[11px] tabular-nums",
+                      active ? "text-primary" : "text-muted-foreground",
+                    )}
+                  >
                     {opt.count}
                   </span>
                 </button>
@@ -383,48 +410,49 @@ export function FederatedEvidenceExplorer({
         </aside>
 
         {/* Center/Right: Scrollable Results List First -> Click Opens Scrollable Preview Pane */}
-        <div className="flex min-w-0 min-h-0 flex-1 overflow-hidden">
+        <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
           <div
-            className={`min-h-0 flex-col bg-white ${
+            className={cn(
+              "min-h-0 flex-col bg-background",
               activeArtifact
-                ? "hidden lg:flex lg:w-[350px] xl:w-[380px] shrink-0 border-r border-[#e5e7eb]"
-                : "flex flex-1 min-w-0"
-            }`}
+                ? "hidden shrink-0 border-r border-border lg:flex lg:w-[350px] xl:w-[380px]"
+                : "flex min-w-0 flex-1",
+            )}
           >
             {/* Mobile Compact Filter Strip (< md) */}
-            <div className="flex md:hidden items-center gap-2 border-b border-[#e5e7eb] bg-[#fafafa] px-3 py-2 text-xs">
-              <select
+            <div className="flex items-center gap-2 border-b border-border bg-muted/40 px-3 py-2 text-xs md:hidden">
+              <Select
+                variant="compact"
+                ariaLabel="Filter by source"
                 value={source}
-                onChange={(e) => setSource(e.target.value)}
-                aria-label="Filter by source"
-                className="h-7 flex-1 rounded border border-[#d6dae2] bg-white px-2 text-xs text-[#1f2128]"
-              >
-                {SOURCES.map((src) => (
-                  <option key={src} value={src}>
-                    {src === "All" ? "All Sources" : src}
-                  </option>
-                ))}
-              </select>
-              <select
+                onChange={setSource}
+                options={SOURCES.map((src) => ({
+                  value: src,
+                  label: src === "All" ? "All Sources" : src,
+                }))}
+                className="flex-1"
+              />
+              <Select
+                variant="compact"
+                ariaLabel="Filter by status"
                 value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value as PullStatusFilter)}
-                aria-label="Filter by status"
-                className="h-7 rounded border border-[#d6dae2] bg-white px-2 text-xs text-[#1f2128]"
-              >
-                <option value="all">All items</option>
-                <option value="unpulled">Not pulled</option>
-                <option value="synced">In {programCode}</option>
-              </select>
+                onChange={(v) => setStatusFilter(v as PullStatusFilter)}
+                options={[
+                  { value: "all", label: "All items" },
+                  { value: "unpulled", label: "Not pulled" },
+                  { value: "synced", label: `In ${programCode}` },
+                ]}
+              />
             </div>
 
             {/* Independently Scrollable Results List */}
-            <div className="flex-1 overflow-y-auto divide-y divide-[#f1f2f5]">
+            <div className="flex-1 divide-y divide-border/70 overflow-y-auto">
               {loading ? (
-                <div className="p-8 text-center text-xs text-[#6e7380]">
+                <div className="p-8 text-center text-xs text-muted-foreground">
                   Searching connected sources…
                 </div>
               ) : filteredItems.length === 0 ? (
-                <div className="p-10 text-center text-xs text-[#6e7380]">
+                <div className="p-10 text-center text-xs text-muted-foreground">
                   No matching artifacts found. Try clearing filters or searching another term.
                 </div>
               ) : (
@@ -435,73 +463,78 @@ export function FederatedEvidenceExplorer({
                     <div
                       key={item.id}
                       onClick={() => setSelectedId(item.id)}
-                      className={`group flex items-start gap-3 px-4 py-3 transition-colors cursor-pointer ${
+                      className={cn(
+                        "group flex cursor-pointer items-start gap-3 px-4 py-3 transition-colors",
                         selected
-                          ? "bg-[#f3f4f6] shadow-[inset_2px_0_0_#1f2128]"
-                          : "hover:bg-[#fafafa]"
-                      }`}
+                          ? "bg-primary-soft/60 shadow-[inset_2px_0_0_var(--primary)]"
+                          : "hover:bg-muted/40",
+                      )}
                     >
-                      <input
-                        type="checkbox"
-                        checked={checked}
+                      <div
+                        className="mt-1 shrink-0"
                         onClick={(e) => e.stopPropagation()}
-                        onChange={() =>
-                          setBatchIds((prev) => {
-                            const next = new Set(prev);
-                            if (next.has(item.id)) next.delete(item.id);
-                            else next.add(item.id);
-                            return next;
-                          })
-                        }
-                        aria-label={`Select ${item.external_id}`}
-                        className="mt-1 h-3.5 w-3.5 shrink-0 accent-[#1f2128]"
-                      />
+                      >
+                        <Checkbox
+                          checked={checked}
+                          onCheckedChange={() =>
+                            setBatchIds((prev) => {
+                              const next = new Set(prev);
+                              if (next.has(item.id)) next.delete(item.id);
+                              else next.add(item.id);
+                              return next;
+                            })
+                          }
+                          aria-label={`Select ${item.external_id}`}
+                        />
+                      </div>
 
                       <div className="min-w-0 flex-1 space-y-1">
-                        <div className="flex items-center justify-between gap-2 text-[11.5px] text-[#6e7380]">
-                          <div className="flex items-center gap-1.5 min-w-0 truncate">
-                            <span className="font-medium text-[#374151]">{item.source_system}</span>
+                        <div className="flex items-center justify-between gap-2 text-[11.5px] text-muted-foreground">
+                          <div className="flex min-w-0 items-center gap-1.5 truncate">
+                            <span className="font-medium text-foreground">{item.source_system}</span>
                             <span>·</span>
                             <span className="font-mono text-[11px]">{item.external_id}</span>
                             <span className="hidden sm:inline">· {item.artifact_type}</span>
                           </div>
-                          <span className="shrink-0 tabular-nums text-[11px] text-[#8a909e]">
+                          <span className="shrink-0 tabular-nums text-[11px] text-muted-foreground">
                             {item.last_modified}
                           </span>
                         </div>
 
-                        <div className="truncate text-[13.5px] font-semibold text-[#1f2128]">
+                        <div className="truncate text-[13.5px] font-semibold text-foreground">
                           {item.title}
                         </div>
 
                         <div className="flex items-center justify-between gap-3">
-                          <p className="truncate text-[12px] text-[#5e6370]">{item.summary}</p>
+                          <p className="truncate text-xs text-muted-foreground">{item.summary}</p>
                           <div className="flex shrink-0 items-center gap-2">
                             {item.suggested_controls.slice(0, 3).map((c) => (
                               <span
                                 key={c}
-                                className="hidden sm:inline font-mono text-[10.5px] text-[#6e7380]"
+                                className="hidden font-mono text-[10.5px] text-muted-foreground sm:inline"
                               >
                                 {c}
                               </span>
                             ))}
                             {item.pulled_code ? (
-                              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#374151]">
-                                <Check className="h-3 w-3 text-[#6e7380]" />
+                              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-success">
+                                <Check className="h-3 w-3" />
                                 {item.pulled_code}
                               </span>
                             ) : (
-                              <button
+                              <Button
                                 type="button"
+                                variant="outline"
+                                size="xs"
                                 disabled={pulling}
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   void handlePullItems([item.id]);
                                 }}
-                                className="opacity-0 group-hover:opacity-100 focus:opacity-100 rounded border border-[#d6dae2] bg-white px-2 py-0.5 text-[11px] font-medium text-[#1f2128] hover:bg-[#f4f5f7] transition-opacity cursor-pointer"
+                                className="h-6 rounded border-input px-2 text-[11px] opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100"
                               >
                                 Pull
-                              </button>
+                              </Button>
                             )}
                           </div>
                         </div>
@@ -515,134 +548,140 @@ export function FederatedEvidenceExplorer({
 
           {/* Right Fixed Scrollable Preview Pane (Only rendered once a result is clicked) */}
           {activeArtifact && (
-            <div className="flex min-w-0 min-h-0 flex-1 flex-col overflow-hidden bg-white">
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background">
               {/* Preview Fixed Action Header */}
-              <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#e5e7eb] bg-white px-5 py-2.5">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <button
+              <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-background px-5 py-2.5">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <Button
                     type="button"
+                    variant="outline"
+                    size="xs"
                     onClick={() => setSelectedId(null)}
-                    className="inline-flex h-7 items-center gap-1 rounded border border-[#e5e7eb] bg-white px-2 text-xs font-medium text-[#4a4f5c] hover:bg-[#f4f5f7] hover:text-[#1f2128] cursor-pointer"
+                    className="h-7 rounded border-input px-2 text-xs font-medium"
                   >
                     <ArrowLeft className="h-3.5 w-3.5" />
                     Results
-                  </button>
-                  <span className="truncate text-xs text-[#6e7380]">
+                  </Button>
+                  <span className="truncate text-xs text-muted-foreground">
                     {activeArtifact.source_system} /{" "}
-                    <span className="font-mono text-[#1f2128]">{activeArtifact.external_id}</span>
+                    <span className="font-mono text-foreground">{activeArtifact.external_id}</span>
                   </span>
                 </div>
 
                 <div className="flex items-center gap-2">
                   {activeArtifact.pulled_code && (
-                    <span className="hidden sm:inline-flex items-center gap-1 text-xs font-medium text-[#4a4f5c]">
-                      <Check className="h-3.5 w-3.5 text-[#6e7380]" />
+                    <span className="hidden items-center gap-1 text-xs font-medium text-success sm:inline-flex">
+                      <Check className="h-3.5 w-3.5" />
                       Synced ({activeArtifact.pulled_code})
                     </span>
                   )}
 
-                  <button
+                  <Button
                     type="button"
+                    variant="outline"
+                    size="sm"
                     onClick={() => setConfigOpen((v) => !v)}
-                    className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium cursor-pointer ${
+                    className={cn(
+                      "h-8 rounded-md px-2.5 text-xs font-medium",
                       configOpen
-                        ? "border-[#1f2128] bg-[#f4f5f7] text-[#1f2128]"
-                        : "border-[#e5e7eb] bg-white text-[#4a4f5c] hover:bg-[#f4f5f7]"
-                    }`}
+                        ? "border-primary bg-primary-soft text-primary hover:bg-primary-soft/80 hover:text-primary"
+                        : "border-input text-foreground",
+                    )}
                   >
                     <SlidersHorizontal className="h-3.5 w-3.5" />
                     <span>Mapping ({pullControls ? pullControls.split(",").filter(Boolean).length : 0})</span>
-                  </button>
+                  </Button>
 
-                  <button
+                  <Button
                     type="button"
+                    size="sm"
                     disabled={pulling}
                     onClick={() => void handlePullItems([activeArtifact.id])}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#0b5cff] px-3.5 text-xs font-semibold text-white hover:bg-[#0a4fdb] disabled:opacity-60 cursor-pointer"
+                    className="h-8 rounded-lg px-3.5 text-xs font-semibold"
                   >
                     <Download className="h-3.5 w-3.5" />
                     {pulling ? "Pulling…" : `Pull into ${programCode}`}
-                  </button>
+                  </Button>
 
-                  <button
+                  <Button
                     type="button"
+                    variant="ghost"
+                    size="icon-sm"
                     onClick={() => setSelectedId(null)}
                     aria-label="Close document preview"
-                    className="hidden lg:inline-grid h-8 w-8 place-items-center rounded-md text-[#6e7380] hover:bg-[#f4f5f7] hover:text-[#1f2128] cursor-pointer"
+                    className="hidden h-8 w-8 rounded-md text-muted-foreground hover:text-foreground lg:inline-flex"
                   >
                     <X className="h-4 w-4" />
-                  </button>
+                  </Button>
                 </div>
               </div>
 
               {/* Collapsible Control/Citation Mapping Drawer Strip */}
               {configOpen && (
-                <div className="shrink-0 space-y-3 border-b border-[#e5e7eb] bg-[#fafafa] px-5 py-3">
+                <div className="shrink-0 space-y-3 border-b border-border bg-muted/40 px-5 py-3">
                   <div className="grid gap-3 sm:grid-cols-3">
                     <div>
-                      <label className="mb-1 block text-[11px] font-medium text-[#4a4f5c]">
+                      <Label className="mb-1 block text-[11px] font-medium text-muted-foreground">
                         Map to control(s)
-                      </label>
-                      <input
+                      </Label>
+                      <Input
                         value={pullControls}
                         onChange={(e) => setPullControls(e.target.value)}
                         placeholder="AC-2, IA-2"
-                        className="h-8 w-full rounded border border-[#d6dae2] bg-white px-2.5 font-mono text-xs"
+                        className="h-8 rounded border-input bg-background px-2.5 font-mono text-xs md:text-xs"
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-[11px] font-medium text-[#4a4f5c]">
+                      <Label className="mb-1 block text-[11px] font-medium text-muted-foreground">
                         800-53A Objective ID (optional)
-                      </label>
-                      <input
+                      </Label>
+                      <Input
                         value={pullObjective}
                         onChange={(e) => setPullObjective(e.target.value)}
                         placeholder="AC-02a.[01]"
-                        className="h-8 w-full rounded border border-[#d6dae2] bg-white px-2.5 font-mono text-xs"
+                        className="h-8 rounded border-input bg-background px-2.5 font-mono text-xs md:text-xs"
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-[11px] font-medium text-[#4a4f5c]">
+                      <Label className="mb-1 block text-[11px] font-medium text-muted-foreground">
                         Requirement code (optional)
-                      </label>
-                      <input
+                      </Label>
+                      <Input
                         value={pullReqCode}
                         onChange={(e) => setPullReqCode(e.target.value)}
                         placeholder="REQ-110"
-                        className="h-8 w-full rounded border border-[#d6dae2] bg-white px-2.5 font-mono text-xs"
+                        className="h-8 rounded border-input bg-background px-2.5 font-mono text-xs md:text-xs"
                       />
                     </div>
                   </div>
 
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div>
-                      <label className="mb-1 block text-[11px] font-medium text-[#4a4f5c]">
+                      <Label className="mb-1 block text-[11px] font-medium text-muted-foreground">
                         Citation locator
-                      </label>
-                      <input
+                      </Label>
+                      <Input
                         value={citationLocator}
                         onChange={(e) => setCitationLocator(e.target.value)}
-                        className="h-8 w-full rounded border border-[#d6dae2] bg-white px-2.5 text-xs"
+                        className="h-8 rounded border-input bg-background px-2.5 text-xs md:text-xs"
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-[11px] font-medium text-[#4a4f5c]">
+                      <Label className="mb-1 block text-[11px] font-medium text-muted-foreground">
                         Quoted excerpt
-                      </label>
-                      <input
+                      </Label>
+                      <Input
                         value={citationExcerpt}
                         onChange={(e) => setCitationExcerpt(e.target.value)}
-                        className="h-8 w-full rounded border border-[#d6dae2] bg-white px-2.5 text-xs"
+                        className="h-8 rounded border-input bg-background px-2.5 text-xs md:text-xs"
                       />
                     </div>
                   </div>
 
-                  <label className="inline-flex items-center gap-2 text-xs text-[#1f2128] cursor-pointer">
-                    <input
-                      type="checkbox"
+                  <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-foreground">
+                    <Checkbox
                       checked={alsoCreateReq}
-                      onChange={(e) => setAlsoCreateReq(e.target.checked)}
-                      className="h-3.5 w-3.5 accent-[#1f2128]"
+                      onCheckedChange={(v) => setAlsoCreateReq(v === true)}
                     />
                     Also create a linked Program Requirement from this specification
                   </label>
@@ -650,13 +689,13 @@ export function FederatedEvidenceExplorer({
               )}
 
               {/* Independent Scrollable Document / Diagram Preview */}
-              <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5 space-y-4">
+              <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-5">
                 <div className="space-y-1">
-                  <div className="text-[11.5px] font-medium text-[#6e7380]">
+                  <div className="text-[11.5px] font-medium text-muted-foreground">
                     {activeArtifact.project_space} · Modified {activeArtifact.last_modified} ·
                     Author {activeArtifact.author}
                   </div>
-                  <h2 className="text-[17px] font-semibold leading-snug text-[#1f2128]">
+                  <h2 className="text-[17px] font-semibold leading-snug text-foreground">
                     {activeArtifact.title}
                   </h2>
                 </div>
@@ -721,7 +760,7 @@ export function FederatedEvidenceModal({
       role="dialog"
       aria-modal="true"
       aria-label="Search Connected Evidence Sources"
-      className="fixed inset-0 z-50 flex h-screen w-screen flex-col overflow-hidden bg-white"
+      className="fixed inset-0 z-50 flex h-screen w-screen flex-col overflow-hidden bg-background text-foreground"
     >
       <FederatedEvidenceExplorer
         programId={programId}

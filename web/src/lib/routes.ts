@@ -8,6 +8,7 @@ const PROGRAM_ROUTE_PREFIXES = [
   "/lifecycle",
   "/system",
   "/systems",
+  "/reuse",
   "/inventory",
   "/boundary",
   "/providers",
@@ -19,6 +20,7 @@ const PROGRAM_ROUTE_PREFIXES = [
   "/evidence",
   "/evidence-search",
   "/documents",
+  "/agreements",
   "/ssp",
   "/plans",
   "/policies",
@@ -107,6 +109,7 @@ export function collectionRootOfProgramRoute(route: string): string {
     ["/findings/", "/findings"],
     ["/poam/", "/poam"],
     ["/risks/", "/risks"],
+    ["/threats/", "/threats"],
     ["/stig/", "/stig"],
     ["/assessments/", "/assessments"],
     ["/plans/", "/plans"],
@@ -142,6 +145,7 @@ export type RecordRouteKind =
   | "finding"
   | "poam"
   | "risk"
+  | "threat"
   | "stig"
   | "assessment"
   | "plan"
@@ -173,6 +177,7 @@ const RECORD_ROUTE_PATTERNS: Array<{
   { prefix: "/findings", kind: "finding", noun: "finding", programScoped: true },
   { prefix: "/poam", kind: "poam", noun: "POA&M item", programScoped: true },
   { prefix: "/risks", kind: "risk", noun: "risk", programScoped: true },
+  { prefix: "/threats", kind: "threat", noun: "threat", programScoped: true },
   { prefix: "/stig", kind: "stig", noun: "STIG rule", programScoped: true },
   { prefix: "/assessments", kind: "assessment", noun: "assessment", programScoped: true },
   { prefix: "/plans", kind: "plan", noun: "security plan", programScoped: true },
@@ -187,7 +192,7 @@ const RECORD_ROUTE_PATTERNS: Array<{
 
 /**
  * Matches any record show route (e.g. `/controls/AC-2`, `/findings/fnd-1`, `/products/prd-1`)
- * so the right-side Drata utilities bar can mount and synchronize with the active record.
+ * so the right-side record utilities rail can mount and synchronize with the active record.
  */
 export function matchActiveRecordRoute(route: string): ActiveRecordRouteMatch | null {
   const { innerPath } = parseAppRoute(route);

@@ -3,6 +3,8 @@ use rusqlite::{params, Connection};
 use crate::error::AppResult;
 use crate::state::now_iso;
 
+type EvidencePreviewRow = (String, String, String, String, String, String, String, String);
+
 struct FedSeed<'a> {
     id: &'a str,
     source_system: &'a str,
@@ -740,7 +742,7 @@ pub fn ensure_federated_seeded(conn: &Connection) -> AppResult<()> {
         "SELECT id, code, title, kind, control_code, requirement_code, owner, file_name
          FROM evidence WHERE content_preview = ''",
     )?;
-    let rows: Vec<(String, String, String, String, String, String, String, String)> = stmt
+    let rows: Vec<EvidencePreviewRow> = stmt
         .query_map([], |r| {
             Ok((
                 r.get(0)?,
@@ -757,7 +759,7 @@ pub fn ensure_federated_seeded(conn: &Connection) -> AppResult<()> {
 
     for (id, code, title, kind, ctl, req, owner, fname) in rows {
         let preview = format!(
-            "# {code} · {title}\n\n| Field | Value |\n| --- | --- |\n| Artifact Kind | {kind} |\n| Linked Control(s) | `{ctl}` |\n| Linked Requirement | `{req}` |\n| Custodian | {owner} |\n| Attachment | `{fname}` |\n\n## Verification Summary\nArtifact captured and indexed in Program Assurance for `{ctl}`. Open **Versions & Citations** or **Federated Sources** to attach additional objective locators or pull updated revisions from external engineering tools.",
+            "# {code} · {title}\n\n| Field | Value |\n| --- | --- |\n| Artifact Kind | {kind} |\n| Linked Control(s) | `{ctl}` |\n| Linked Requirement | `{req}` |\n| Custodian | {owner} |\n| Attachment | `{fname}` |\n\n## Verification Summary\nArtifact captured and indexed in Project Pixie Dust for `{ctl}`. Open **Versions & Citations** or **Federated Sources** to attach additional objective locators or pull updated revisions from external engineering tools.",
         );
         conn.execute(
             "UPDATE evidence SET content_preview = ?1 WHERE id = ?2",

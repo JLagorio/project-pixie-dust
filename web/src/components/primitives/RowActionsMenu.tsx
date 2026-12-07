@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { MoreHorizontal } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { cn } from "cn";
 import { registerEscapeHandler } from "../../lib/escape-stack";
 
 export interface RowActionItem {
@@ -62,9 +64,11 @@ export function RowActionsMenu({
 
   return (
     <div className="inline-flex items-center justify-end" data-no-row-click="true">
-      <button
+      <Button
         ref={btnRef}
         type="button"
+        variant="ghost"
+        size="icon-xs"
         aria-label={ariaLabel}
         aria-haspopup="menu"
         aria-expanded={open}
@@ -72,14 +76,13 @@ export function RowActionsMenu({
           e.stopPropagation();
           setOpen((v) => !v);
         }}
-        className={`inline-grid h-7 w-7 place-items-center rounded-md transition hover:bg-[#ebedf0] hover:text-[#1f2128] cursor-pointer ${
-          open
-            ? "bg-[#ebedf0] text-[#1f2128]"
-            : "text-[#9aa0ae] group-hover/row:text-[#353a46]"
-        }`}
+        className={cn(
+          "h-7 w-7 rounded-md hover:bg-muted hover:text-foreground",
+          open ? "bg-muted text-foreground" : "text-muted-foreground group-hover/row:text-foreground",
+        )}
       >
         <MoreHorizontal className="h-4 w-4" />
-      </button>
+      </Button>
 
       {open &&
         createPortal(
@@ -88,7 +91,7 @@ export function RowActionsMenu({
             role="menu"
             onMouseDown={(e) => e.stopPropagation()}
             style={{ top: pos.top, left: pos.left, width: 176 }}
-            className="fixed z-[85] rounded-xl border border-[#e3e5e9] bg-white p-1 shadow-[0_0_0_1px_rgb(31_33_40/0.04),0_12px_28px_-8px_rgb(31_33_40/0.16)]"
+            className="fixed z-[85] rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-md"
           >
             {items.map((item) => (
               <button
@@ -100,11 +103,12 @@ export function RowActionsMenu({
                   setOpen(false);
                   item.onClick();
                 }}
-                className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12.5px] font-medium transition-colors cursor-pointer ${
+                className={cn(
+                  "flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12.5px] font-medium transition-colors cursor-pointer",
                   item.danger
-                    ? "text-[#c43230] hover:bg-[#fef0ee]"
-                    : "text-[#1f2128] hover:bg-[#f4f5f7]"
-                }`}
+                    ? "text-danger hover:bg-danger-soft"
+                    : "text-popover-foreground hover:bg-accent",
+                )}
               >
                 {item.icon && <span className="shrink-0 opacity-75">{item.icon}</span>}
                 <span className="truncate">{item.label}</span>

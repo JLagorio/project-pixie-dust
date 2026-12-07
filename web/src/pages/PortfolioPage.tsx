@@ -1,19 +1,45 @@
 import { useEffect, useState } from "react";
-import { Plus } from "lucide-react";
+import { AlertCircle, Plus } from "lucide-react";
 import { api } from "../api/client";
 import { useApp } from "../context/AppContext";
 import type { ProgramSummaryRow } from "../types";
 import { DataTable, type ColumnDef } from "../components/primitives/DataTable";
 import { StatusBadge } from "../components/primitives/StatusBadge";
 import { MiniProgressRing, OwnerCell } from "../components/primitives/Visualizations";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
 
 export function PortfolioPage() {
   const { navigate, setActiveProgramId, revision } = useApp();
   const [rows, setRows] = useState<ProgramSummaryRow[]>([]);
   const [showArchived, setShowArchived] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    void api.listPrograms(showArchived).then(setRows);
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+    api
+      .listPrograms(showArchived)
+      .then((res) => {
+        if (!cancelled) setRows(res);
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : "Failed to load programs portfolio");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [showArchived, revision]);
 
   const columns: ColumnDef<ProgramSummaryRow>[] = [
@@ -23,14 +49,14 @@ export function PortfolioPage() {
       sortValue: (r) => r.program.name,
       csvValue: (r) => r.program.name,
       className: "max-w-[225px]",
-      render: (r) => <span className="font-medium text-[#1f2128]">{r.program.name}</span>,
+      render: (r) => <span className="font-medium text-foreground">{r.program.name}</span>,
     },
     {
       key: "host",
       header: "Host",
       sortValue: (r) => r.program.host,
       className: "max-w-[155px]",
-      render: (r) => <span className="text-xs text-[#6e7380]">{r.program.host}</span>,
+      render: (r) => <span className="text-xs text-muted-foreground">{r.program.host}</span>,
     },
     {
       key: "phase",
@@ -38,7 +64,7 @@ export function PortfolioPage() {
       nowrap: true,
       sortValue: (r) => r.program.acq_phase,
       render: (r) => (
-        <span className="whitespace-nowrap text-xs text-[#4a4f5c]">
+        <span className="whitespace-nowrap text-xs text-muted-foreground">
           {r.program.acq_phase} · {r.program.rmf_step}
         </span>
       ),
@@ -50,7 +76,7 @@ export function PortfolioPage() {
       defaultHidden: true,
       sortValue: (r) => r.program.confidentiality,
       render: (r) => (
-        <span className="whitespace-nowrap text-xs text-[#5e6370]">
+        <span className="whitespace-nowrap text-xs text-muted-foreground">
           {r.program.confidentiality} / {r.program.integrity} / {r.program.availability}
         </span>
       ),
@@ -78,7 +104,7 @@ export function PortfolioPage() {
       nowrap: true,
       sortValue: (r) => r.open_findings + r.open_poam,
       render: (r) => (
-        <span className="num whitespace-nowrap text-xs text-[#5e6370]">
+        <span className="num whitespace-nowrap text-xs text-muted-foreground">
           {r.open_findings} · {r.open_poam}
         </span>
       ),
@@ -105,57 +131,75 @@ export function PortfolioPage() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1>Portfolio</h1>
-        <div className="flex items-center gap-2">
-          <label className="flex h-8 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border border-[#d6dae2] bg-white px-3 text-xs font-medium text-[#1f2128] cursor-pointer">
-            <input
-              type="checkbox"
+        <div className="flex items-center gap-3">
+          <div className="flex h-8 items-center gap-2 rounded-lg border border-border bg-card px-3">
+            <Switch
+              id="show-archived"
+              size="sm"
               checked={showArchived}
-              onChange={(e) => setShowArchived(e.target.checked)}
-              className="rounded border-slate-300 accent-[#0b5cff]"
+              onCheckedChange={setShowArchived}
             />
-            Show archived
-          </label>
-          <button
-            type="button"
-            onClick={() => navigate("/programs/new")}
-            className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#0b5cff] px-3 text-[12.5px] font-medium text-white hover:bg-[#0a4fdb] cursor-pointer"
-          >
+            <Label htmlFor="show-archived" className="cursor-pointer text-xs font-medium text-foreground">
+              Show archived
+            </Label>
+          </div>
+          <Button size="sm" onClick={() => navigate("/programs/new")}>
             <Plus className="h-3.5 w-3.5" />
             New program
-          </button>
+          </Button>
         </div>
       </div>
 
-      <DataTable
-        rows={rows}
-        rowKey={(r) => r.program.id}
-        columns={columns}
-        storageKey="workspace-portfolio"
-        searchPlaceholder="Search programs…"
-        searchText={(r) => `${r.program.code} ${r.program.name} ${r.program.host} ${r.program.owner}`}
-        exportName="portfolio-programs"
-        filters={[
-          {
-            key: "phase",
-            label: "Phase",
-            options: ["MSA", "TMRR", "EMD", "Production & Deployment", "O&S"].map((v) => ({
-              value: v,
-              label: v,
-            })),
-            match: (r, v) => r.program.acq_phase === v,
-          },
-          {
-            key: "impact",
-            label: "Confidentiality",
-            options: ["High", "Moderate", "Low"].map((v) => ({ value: v, label: v })),
-            match: (r, v) => r.program.confidentiality === v,
-          },
-        ]}
-        onRowClick={(r) => {
-          setActiveProgramId(r.program.id, r.program.code);
-          navigate("/overview", { programCode: r.program.code });
-        }}
-      />
+      {error && (
+        <Alert variant="destructive">
+          <AlertCircle className="h-4 w-4" />
+          <AlertTitle>Unable to load portfolio</AlertTitle>
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+
+      {loading && rows.length === 0 ? (
+        <Card className="py-5">
+          <CardContent className="space-y-3">
+            <Skeleton className="h-8 w-full" />
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-10 w-full" />
+          </CardContent>
+        </Card>
+      ) : (
+        <DataTable
+          rows={rows}
+          loading={loading}
+          rowKey={(r) => r.program.id}
+          columns={columns}
+          storageKey="workspace-portfolio"
+          searchPlaceholder="Search programs…"
+          searchText={(r) => `${r.program.code} ${r.program.name} ${r.program.host} ${r.program.owner}`}
+          exportName="portfolio-programs"
+          filters={[
+            {
+              key: "phase",
+              label: "Phase",
+              options: ["MSA", "TMRR", "EMD", "Production & Deployment", "O&S"].map((v) => ({
+                value: v,
+                label: v,
+              })),
+              match: (r, v) => r.program.acq_phase === v,
+            },
+            {
+              key: "impact",
+              label: "Confidentiality",
+              options: ["High", "Moderate", "Low"].map((v) => ({ value: v, label: v })),
+              match: (r, v) => r.program.confidentiality === v,
+            },
+          ]}
+          onRowClick={(r) => {
+            setActiveProgramId(r.program.id, r.program.code);
+            navigate("/overview", { programCode: r.program.code });
+          }}
+        />
+      )}
     </div>
   );
 }

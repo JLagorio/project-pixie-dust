@@ -14,24 +14,39 @@ import {
   SlidersHorizontal,
   Sparkles,
 } from "lucide-react";
-import { api } from "../api/client";
-import { useApp } from "../context/AppContext";
-import { SourceSystemBadge } from "../components/primitives/ArtifactDocumentViewer";
-import { Dialog } from "../components/primitives/Dialog";
-import { EditableProse, EditableSelect, EditableText } from "../components/primitives/Editable";
-import { FederatedEvidenceModal } from "../components/primitives/FederatedEvidenceExplorer";
-import { FileDropzone } from "../components/primitives/FileDropzone";
+import { api } from "@/api/client";
+import { SourceSystemBadge } from "@/components/primitives/ArtifactDocumentViewer";
+import { Dialog } from "@/components/primitives/Dialog";
+import { EditableProse, EditableSelect, EditableText } from "@/components/primitives/Editable";
+import { FederatedEvidenceModal } from "@/components/primitives/FederatedEvidenceExplorer";
+import { FileDropzone } from "@/components/primitives/FileDropzone";
 import {
   AsideLayout,
   DetailsCard,
   NextStepBanner,
   RecordPageHeader,
   TraceBand,
-} from "../components/primitives/RecordLayout";
-import { PreviewTarget, RecordPreviewDrawer } from "../components/primitives/RecordPreviewDrawer";
-import { MappedElementsStack, type MappedItem } from "../components/primitives/RelatedRecordsCard";
-import { Select } from "../components/primitives/Select";
-import { StatusBadge } from "../components/primitives/StatusBadge";
+} from "@/components/primitives/RecordLayout";
+import { PreviewTarget, RecordPreviewDrawer } from "@/components/primitives/RecordPreviewDrawer";
+import { MappedElementsStack, type MappedItem } from "@/components/primitives/RelatedRecordsCard";
+import { Select } from "@/components/primitives/Select";
+import { StatusBadge } from "@/components/primitives/StatusBadge";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Textarea } from "@/components/ui/textarea";
+import { useApp } from "@/context/AppContext";
+import { buildChainStages, RecordLoadShell, useRecordBundle } from "@/hooks/useRecordBundle";
 import {
   compareControlCodes,
   CONTROL_ASMT_STATUSES,
@@ -42,7 +57,7 @@ import {
   EVIDENCE_KINDS,
   FINDING_SEVERITIES,
   toSelectOptions,
-} from "../lib/vocabulary";
+} from "@/lib/vocabulary";
 import type {
   CommonProviderRecord,
   ComponentImplItem,
@@ -52,8 +67,7 @@ import type {
   Evidence,
   Requirement,
   SystemRecord,
-} from "../types";
-import { buildChainStages, RecordLoadShell, useRecordBundle } from "./AssuranceShowPages";
+} from "@/types";
 
 function StatementWithParams({
   statement,
@@ -72,8 +86,8 @@ function StatementWithParams({
     <div
       className={
         compact
-          ? "whitespace-pre-wrap text-[12.5px] leading-snug text-[#1f2128]"
-          : "whitespace-pre-wrap text-[13.5px] leading-relaxed text-[#252830]"
+          ? "whitespace-pre-wrap text-[12.5px] leading-snug text-foreground"
+          : "whitespace-pre-wrap text-[13.5px] leading-relaxed text-foreground"
       }
     >
       {parts.map((part, idx) => {
@@ -96,12 +110,12 @@ function StatementWithParams({
             type="button"
             onClick={() => onClickParam(p)}
             title={`${p.param_id}: ${p.label}`}
-            className={`mx-0.5 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-medium transition cursor-pointer ${
+            className={`mx-0.5 inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 font-medium transition cursor-pointer ${
               compact ? "text-[11.5px]" : ""
             } ${
               assigned
-                ? "border border-[#b9d2ff] bg-[#edf3ff] text-[#0b5cff] hover:bg-[#dce8ff]"
-                : "border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100"
+                ? "border-info-border bg-primary-soft text-primary hover:bg-primary-soft/80"
+                : "border-warning-border bg-warning-soft text-warning hover:bg-warning-soft/80"
             }`}
           >
             <span>{assigned ? p.value_text : `[ODP: ${p.label}]`}</span>
@@ -208,7 +222,7 @@ export function ControlShowPage({ id }: { id: string }) {
         setReqAlloc(`${sysList[0].code} · ${sysList[0].name}`);
       }
     });
-  }, [bundle?.program_id, activeProgramId, revision, compSysId]);
+  }, [bundle?.program_id, activeProgramId, revision, compSysId, reqAlloc]);
 
   if (!bundle || !ctl) {
     return (
@@ -306,79 +320,90 @@ export function ControlShowPage({ id }: { id: string }) {
         ]}
         stepper={
           programControls.length > 0 ? (
-            <div className="inline-flex h-8 items-center rounded-lg border border-[#e3e5e9] bg-white px-1">
-              <button
+            <div className="inline-flex h-8 items-center rounded-lg border border-border bg-card px-1">
+              <Button
                 type="button"
+                variant="ghost"
+                size="icon-xs"
                 disabled={!prevCtl}
                 onClick={() => prevCtl && navigate(`/controls/${encodeURIComponent(prevCtl.code)}`)}
                 aria-label="Previous control"
-                className="inline-grid h-6 w-6 place-items-center rounded-full text-[#4a4f5c] hover:bg-[#f2f3f5] disabled:opacity-35 cursor-pointer"
+                className="rounded-full"
               >
                 <ChevronLeft className="h-3.5 w-3.5" />
-              </button>
-              <span className="num px-2 text-[11.5px] font-medium text-[#4a4f5c]">
+              </Button>
+              <span className="num px-2 text-[11.5px] font-medium text-muted-foreground">
                 {curIdx >= 0 ? `${curIdx + 1} / ${programControls.length}` : ctl.code}
               </span>
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="icon-xs"
                 disabled={!nextCtl}
                 onClick={() => nextCtl && navigate(`/controls/${encodeURIComponent(nextCtl.code)}`)}
                 aria-label="Next control"
-                className="inline-grid h-6 w-6 place-items-center rounded-full text-[#4a4f5c] hover:bg-[#f2f3f5] disabled:opacity-35 cursor-pointer"
+                className="rounded-full"
               >
                 <ChevronRight className="h-3.5 w-3.5" />
-              </button>
+              </Button>
             </div>
           ) : undefined
         }
         actions={
           <div className="flex flex-wrap items-center gap-1.5">
-            <button
+            <Button
               type="button"
+              size="sm"
+              className="h-8 text-xs"
               onClick={() => {
                 setFedObjectiveId("");
                 setFedOpen(true);
               }}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#0b5cff] px-3.5 text-[12px] font-semibold text-white hover:bg-[#094ed6] cursor-pointer whitespace-nowrap"
             >
               <Search className="h-3.5 w-3.5" />
               Pull Evidence
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
+              className="h-8 text-xs"
               onClick={() => {
                 setReqTab(existingReqs.length > 0 ? "link" : "create");
                 setReqFilter("");
                 setReqModalOpen(true);
               }}
-              className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#e3e5e9] bg-white px-3 text-[12px] font-medium text-[#1f2128] hover:bg-[#f6f7f8] cursor-pointer whitespace-nowrap"
             >
-              <Plus className="h-3.5 w-3.5 text-[#0b5cff]" />
+              <Plus className="h-3.5 w-3.5 text-primary" />
               Requirement
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
+              className="h-8 text-xs"
               onClick={() => navigate(`/ssp?section=s11&control=${encodeURIComponent(ctl.code)}`)}
-              className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#e3e5e9] bg-white px-3 text-[12px] font-medium text-[#1f2128] hover:bg-[#f6f7f8] cursor-pointer whitespace-nowrap"
             >
-              <BookOpen className="h-3.5 w-3.5 text-[#0b5cff]" />
+              <BookOpen className="h-3.5 w-3.5 text-primary" />
               SSP §11
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
+              className={`h-8 text-xs ${
+                isTailoredOut
+                  ? "border-success-border bg-success-soft text-success hover:bg-success-soft/80"
+                  : ""
+              }`}
               onClick={() => {
                 setTailorRationale(extras?.tailoring_rationale || "");
                 setTailorModalOpen(true);
               }}
-              className={`inline-flex h-8 items-center gap-1 rounded-lg border px-3 text-[12px] font-medium cursor-pointer whitespace-nowrap ${
-                isTailoredOut
-                  ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
-                  : "border-[#e3e5e9] bg-white text-[#4a4f5c] hover:bg-[#f6f7f8]"
-              }`}
             >
               <SlidersHorizontal className="h-3.5 w-3.5" />
               {isTailoredOut ? "Restore" : "Tailor"}
-            </button>
+            </Button>
           </div>
         }
         tabs={[
@@ -453,18 +478,22 @@ export function ControlShowPage({ id }: { id: string }) {
             key={st.step}
             type="button"
             onClick={st.onClick}
-            className={`flex items-center justify-between gap-2 rounded-[11px] border px-3 py-2 text-left transition cursor-pointer ${
+            className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition cursor-pointer ${
               st.ok
-                ? "border-[#bfe8d6] bg-[#f3fbf7] hover:border-[#0b9163]"
-                : "border-[#e3e5e9] bg-white hover:border-[#0b5cff]"
+                ? "border-success-border bg-success-soft/60 hover:border-success"
+                : "border-border bg-card hover:border-primary"
             }`}
           >
             <div className="min-w-0">
-              <div className="truncate text-[11px] font-semibold text-[#5e6370]">{st.step}</div>
-              <div className="truncate text-[12.5px] font-semibold text-[#1f2128]">{st.detail}</div>
+              <div className="truncate text-[11px] font-semibold text-muted-foreground">
+                {st.step}
+              </div>
+              <div className="truncate text-[12.5px] font-semibold text-foreground">
+                {st.detail}
+              </div>
             </div>
             <CheckCircle2
-              className={`h-4 w-4 shrink-0 ${st.ok ? "text-[#0b9163]" : "text-[#cfd4dc]"}`}
+              className={`h-4 w-4 shrink-0 ${st.ok ? "text-success" : "text-muted-foreground/40"}`}
             />
           </button>
         ))}
@@ -505,151 +534,161 @@ export function ControlShowPage({ id }: { id: string }) {
                 )}
 
                 {/* NIST SP 800-53 Rev 5 Authoritative Statement + Clickable ODP Pills */}
-                <div className="rounded-[12px] border border-[#e3e5e9] bg-white p-5 space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <h2 className="text-[15px] font-semibold text-[#1f2128]">
-                        NIST SP 800-53 Rev 5 Control Statement &amp; ODPs
-                      </h2>
-                      <p className="text-[12px] text-[#6e7380]">
-                        Click any highlighted parameter pill to set program-specific
-                        organization-defined values.
-                      </p>
-                    </div>
-                    {refCtl?.guidance && (
-                      <button
-                        type="button"
-                        onClick={() => setGuidanceOpen((v) => !v)}
-                        className="rounded-lg border border-[#e3e5e9] bg-[#fafbfc] px-3 py-1 text-[12px] font-medium text-[#4a4f5c] hover:bg-[#f1f3f5] cursor-pointer"
-                      >
-                        {guidanceOpen ? "Hide guidance" : "Supplemental guidance"}
-                      </button>
-                    )}
-                  </div>
-
-                  {refCtl?.statement ? (
-                    <StatementWithParams
-                      statement={refCtl.statement}
-                      parameters={paramsList}
-                      onClickParam={(p) => {
-                        setActiveParam(p);
-                        setParamDraft(p.value_text || "");
-                      }}
-                    />
-                  ) : (
-                    <div className="rounded-lg border border-dashed border-[#dfe2e8] bg-[#fafbfc] p-3 text-[13px] text-[#6e7380]">
-                      Custom overlay / program control. Edit organization-defined parameters
-                      directly on the right.
-                    </div>
-                  )}
-
-                  {paramsList.length > 0 && (
-                    <div className="flex flex-wrap gap-2 border-t border-[#f1f2f5] pt-3">
-                      {paramsList.map((p) => (
-                        <button
-                          key={p.param_id}
+                <Card className="py-5 gap-0">
+                  <CardContent className="px-5 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h2 className="text-[15px] font-semibold text-foreground">
+                          NIST SP 800-53 Rev 5 Control Statement &amp; ODPs
+                        </h2>
+                        <p className="text-xs text-muted-foreground">
+                          Click any highlighted parameter pill to set program-specific
+                          organization-defined values.
+                        </p>
+                      </div>
+                      {refCtl?.guidance && (
+                        <Button
                           type="button"
-                          onClick={() => {
-                            setActiveParam(p);
-                            setParamDraft(p.value_text || "");
-                          }}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-[#e3e5e9] bg-[#fafbfc] px-2.5 py-1 text-left text-[11.5px] hover:border-[#0b5cff] cursor-pointer"
+                          variant="outline"
+                          size="xs"
+                          onClick={() => setGuidanceOpen((v) => !v)}
                         >
-                          <span className="font-mono font-semibold text-[#0b5cff]">
-                            {p.param_id}
-                          </span>
-                          <span className="text-[#4a4f5c] truncate max-w-[260px]">
-                            {p.value_text || `Unset · ${p.label}`}
-                          </span>
-                        </button>
-                      ))}
+                          {guidanceOpen ? "Hide guidance" : "Supplemental guidance"}
+                        </Button>
+                      )}
                     </div>
-                  )}
 
-                  {guidanceOpen && refCtl?.guidance && (
-                    <div className="rounded-lg border border-[#e6e9f0] bg-[#f8f9fb] p-3.5 text-[12.5px] leading-relaxed text-[#353a46] space-y-2">
-                      <div className="font-semibold text-[#1f2128]">Supplemental Guidance</div>
-                      <p className="whitespace-pre-wrap">{refCtl.guidance}</p>
-                      {resLinks.length > 0 && (
-                        <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-[#e6e9f0]">
-                          <span className="text-[11px] font-semibold text-[#6e7380]">
-                            SP 800-160 Vol. 2:
-                          </span>
-                          {resLinks.map((rl) => (
-                            <span
-                              key={`${rl.technique_code}-${rl.approach_code}`}
-                              className="rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700"
-                            >
-                              {rl.technique_title} · {rl.approach_title}
+                    {refCtl?.statement ? (
+                      <StatementWithParams
+                        statement={refCtl.statement}
+                        parameters={paramsList}
+                        onClickParam={(p) => {
+                          setActiveParam(p);
+                          setParamDraft(p.value_text || "");
+                        }}
+                      />
+                    ) : (
+                      <div className="rounded-lg border border-dashed border-border bg-muted/40 p-3 text-[13px] text-muted-foreground">
+                        Custom overlay / program control. Edit organization-defined parameters
+                        directly on the right.
+                      </div>
+                    )}
+
+                    {paramsList.length > 0 && (
+                      <div className="flex flex-wrap gap-2 border-t border-border pt-3">
+                        {paramsList.map((p) => (
+                          <button
+                            key={p.param_id}
+                            type="button"
+                            onClick={() => {
+                              setActiveParam(p);
+                              setParamDraft(p.value_text || "");
+                            }}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-muted/40 px-2.5 py-1 text-left text-[11.5px] hover:border-primary cursor-pointer"
+                          >
+                            <span className="font-mono font-semibold text-primary">
+                              {p.param_id}
                             </span>
-                          ))}
-                        </div>
-                      )}
-                      {ccis.length > 0 && (
-                        <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                          <span className="text-[11px] font-semibold text-[#6e7380]">
-                            DISA CCIs:
-                          </span>
-                          {ccis.slice(0, 8).map((c) => (
-                            <span
-                              key={c.cci_id}
-                              title={c.definition}
-                              className="rounded bg-white px-1.5 py-0.5 font-mono text-[11px] text-[#4a4f5c] border border-[#e3e5e9]"
-                            >
-                              {c.cci_id}
+                            <span className="max-w-[260px] truncate text-muted-foreground">
+                              {p.value_text || `Unset · ${p.label}`}
                             </span>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    {guidanceOpen && refCtl?.guidance && (
+                      <div className="space-y-2 rounded-lg border border-border bg-muted/50 p-3.5 text-[12.5px] leading-relaxed text-foreground">
+                        <div className="font-semibold text-foreground">Supplemental Guidance</div>
+                        <p className="whitespace-pre-wrap text-muted-foreground">
+                          {refCtl.guidance}
+                        </p>
+                        {resLinks.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-1.5 border-t border-border pt-2">
+                            <span className="text-[11px] font-semibold text-muted-foreground">
+                              SP 800-160 Vol. 2:
+                            </span>
+                            {resLinks.map((rl) => (
+                              <Badge
+                                key={`${rl.technique_code}-${rl.approach_code}`}
+                                variant="secondary"
+                                className="bg-primary-soft text-[11px] text-primary"
+                              >
+                                {rl.technique_title} · {rl.approach_title}
+                              </Badge>
+                            ))}
+                          </div>
+                        )}
+                        {ccis.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                            <span className="text-[11px] font-semibold text-muted-foreground">
+                              DISA CCIs:
+                            </span>
+                            {ccis.slice(0, 8).map((c) => (
+                              <Badge
+                                key={c.cci_id}
+                                variant="outline"
+                                title={c.definition}
+                                className="rounded font-mono text-[11px] text-muted-foreground"
+                              >
+                                {c.cci_id}
+                              </Badge>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
 
                 {isInherited && (
-                  <div className="rounded-[12px] border border-blue-200 bg-blue-50/50 p-4 space-y-2.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <Layers className="h-4 w-4 text-[#0b5cff]" />
-                        <span className="text-[13.5px] font-semibold text-[#1f2128]">
-                          Common Control Provider Inheritance ({ctl.responsibility})
-                        </span>
+                  <Card className="border-info-border bg-info-soft/50 py-4 gap-0">
+                    <CardContent className="px-4 space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <Layers className="h-4 w-4 text-primary" />
+                          <span className="text-[13.5px] font-semibold text-foreground">
+                            Common Control Provider Inheritance ({ctl.responsibility})
+                          </span>
+                        </div>
+                        {extras?.provider && <StatusBadge label={extras.provider.status} />}
                       </div>
-                      {extras?.provider && <StatusBadge label={extras.provider.status} />}
-                    </div>
-                    <div className="flex flex-wrap items-center gap-3">
-                      <div className="w-72">
-                        <Select
-                          ariaLabel="Common control provider"
-                          value={extras?.provider_id || ""}
-                          onChange={async (pid) => {
-                            try {
-                              await api.updateControlResponsibility(ctl.id, {
-                                responsibility: ctl.responsibility,
-                                provider_id: pid,
-                              });
-                              toast("Common control provider updated");
-                              bump();
-                            } catch (err) {
-                              toast((err as Error).message, "error");
-                            }
-                          }}
-                          options={[
-                            { value: "", label: "Select Common Provider…" },
-                            ...providers.map((p) => ({
-                              value: p.id,
-                              label: `${p.code} · ${p.name} (${p.status})`,
-                            })),
-                          ]}
-                        />
+                      <div className="flex flex-wrap items-center gap-3">
+                        <div className="w-72">
+                          <Select
+                            ariaLabel="Common control provider"
+                            value={extras?.provider_id || ""}
+                            onChange={async (pid) => {
+                              try {
+                                await api.updateControlResponsibility(ctl.id, {
+                                  responsibility: ctl.responsibility,
+                                  provider_id: pid,
+                                });
+                                toast("Common control provider updated");
+                                bump();
+                              } catch (err) {
+                                toast((err as Error).message, "error");
+                              }
+                            }}
+                            options={[
+                              { value: "", label: "Select Common Provider…" },
+                              ...providers.map((p) => ({
+                                value: p.id,
+                                label: `${p.code} · ${p.name} (${p.status})`,
+                              })),
+                            ]}
+                          />
+                        </div>
+                        {extras?.provider && (
+                          <span className="text-xs text-muted-foreground">
+                            Owner: <strong className="text-foreground">{extras.provider.owner}</strong>{" "}
+                            · ATO expires{" "}
+                            <span className="font-mono">{extras.provider.ato_expires || "N/A"}</span>
+                          </span>
+                        )}
                       </div>
-                      {extras?.provider && (
-                        <span className="text-[12px] text-[#4a4f5c]">
-                          Owner: <strong>{extras.provider.owner}</strong> · ATO expires{" "}
-                          <span className="font-mono">{extras.provider.ato_expires || "N/A"}</span>
-                        </span>
-                      )}
-                    </div>
-                  </div>
+                    </CardContent>
+                  </Card>
                 )}
 
                 <TraceBand stages={buildChainStages(bundle, "control")} activeStage="control" />
@@ -657,201 +696,241 @@ export function ControlShowPage({ id }: { id: string }) {
             )}
 
             {activeTab === "implementation" && (
-              <div className="rounded-[12px] border border-[#e3e5e9] bg-white p-5 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h2 className="text-[15px] font-semibold text-[#1f2128]">
-                      Implementation narrative (SSP §11) &amp; @component allocations
-                    </h2>
-                    <p className="text-[12px] text-[#6e7380]">
-                      Document control execution across mission hardware, software, and operational
-                      procedures.
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={draftingNarr}
-                      onClick={async () => {
-                        setDraftingNarr(true);
-                        try {
-                          const res = await api.draftSspNarrative(progId, {
-                            control_code: ctl.code,
-                          });
-                          await saveControlField(
-                            { narrative: res.draft },
-                            `Drafted ${ctl.code} SSP narrative`,
-                          );
-                        } catch (err) {
-                          toast((err as Error).message, "error");
-                        } finally {
-                          setDraftingNarr(false);
-                        }
-                      }}
-                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#c9d8ff] bg-[#eef4ff] px-3 text-[12px] font-semibold text-[#0b5cff] hover:bg-[#dce8ff] disabled:opacity-60 cursor-pointer"
-                    >
-                      <Sparkles className="h-3.5 w-3.5" />
-                      {draftingNarr ? "Drafting…" : "AI Draft Narrative"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => openComponentModal()}
-                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#e3e5e9] bg-white px-3 text-[12px] font-medium text-[#1f2128] hover:bg-[#f6f7f8] cursor-pointer"
-                    >
-                      <Cpu className="h-3.5 w-3.5 text-[#0b5cff]" />
-                      Add @component narrative
-                    </button>
-                  </div>
-                </div>
-                <EditableProse
-                  value={ctl.narrative}
-                  ariaLabel="Control implementation narrative"
-                  rows={5}
-                  placeholder="Click to describe how the control is implemented across hardware, software, and operational procedures…"
-                  onSave={(next) => saveControlField({ narrative: next }, "Narrative saved")}
-                />
-
-                {compImpls.length > 0 && (
-                  <div className="space-y-2 border-t border-[#f1f2f5] pt-3">
-                    <div className="text-[12px] font-semibold uppercase tracking-[0.04em] text-[#6e7380]">
-                      Component / Subsystem Implementations ({compImpls.length})
+              <Card className="py-5 gap-0">
+                <CardContent className="px-5 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h2 className="text-[15px] font-semibold text-foreground">
+                        Implementation narrative (SSP §11) &amp; @component allocations
+                      </h2>
+                      <p className="text-xs text-muted-foreground">
+                        Document control execution across mission hardware, software, and operational
+                        procedures.
+                      </p>
                     </div>
-                    <div className="divide-y divide-[#f1f2f5] rounded-lg border border-[#e3e5e9]">
-                      {compImpls.map((ci) => (
-                        <div
-                          key={ci.id}
-                          className="flex flex-wrap items-start justify-between gap-3 p-3 hover:bg-[#fafbfc]"
-                        >
-                          <div className="min-w-0 flex-1 space-y-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="rounded bg-[#e8efff] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#0b5cff]">
-                                @{ci.system_code || ci.system_id}
-                              </span>
-                              <span className="text-[13px] font-semibold text-[#1f2128]">
-                                {ci.system_name || ci.system_id}
-                              </span>
-                              <StatusBadge label={ci.status} />
-                            </div>
-                            <p className="text-[12.5px] text-[#4a4f5c]">{ci.narrative}</p>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => openComponentModal(ci)}
-                            className="shrink-0 rounded-md border border-[#e3e5e9] bg-white px-2.5 py-1 text-[11.5px] font-medium text-[#353a46] hover:bg-[#f2f3f5] cursor-pointer"
-                          >
-                            Edit
-                          </button>
-                        </div>
-                      ))}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        className="h-8 border border-info-border bg-primary-soft text-xs text-primary hover:bg-primary-soft/80"
+                        disabled={draftingNarr}
+                        onClick={async () => {
+                          setDraftingNarr(true);
+                          try {
+                            const res = await api.draftSspNarrative(progId, {
+                              control_code: ctl.code,
+                            });
+                            await saveControlField(
+                              { narrative: res.draft },
+                              `Drafted ${ctl.code} SSP narrative`,
+                            );
+                          } catch (err) {
+                            toast((err as Error).message, "error");
+                          } finally {
+                            setDraftingNarr(false);
+                          }
+                        }}
+                      >
+                        <Sparkles className="h-3.5 w-3.5" />
+                        {draftingNarr ? "Drafting…" : "AI Draft Narrative"}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-8 text-xs"
+                        onClick={() => openComponentModal()}
+                      >
+                        <Cpu className="h-3.5 w-3.5 text-primary" />
+                        Add @component narrative
+                      </Button>
                     </div>
                   </div>
-                )}
-
-                <div className="border-t border-[#f1f2f5] pt-3">
-                  <div className="mb-1 text-[12px] font-medium text-[#6e7380]">
-                    Program parameter summary
-                  </div>
-                  <EditableText
-                    value={ctl.parameter_values}
-                    ariaLabel="Parameter values"
-                    placeholder="Click to set organization-defined parameter summary…"
-                    onSave={(next) =>
-                      saveControlField({ parameter_values: next }, "Parameters saved")
-                    }
+                  <EditableProse
+                    value={ctl.narrative}
+                    ariaLabel="Control implementation narrative"
+                    rows={5}
+                    placeholder="Click to describe how the control is implemented across hardware, software, and operational procedures…"
+                    onSave={(next) => saveControlField({ narrative: next }, "Narrative saved")}
                   />
-                </div>
-              </div>
+
+                  {compImpls.length > 0 && (
+                    <div className="space-y-2 border-t border-border pt-3">
+                      <div className="text-xs font-semibold uppercase tracking-[0.04em] text-muted-foreground">
+                        Component / Subsystem Implementations ({compImpls.length})
+                      </div>
+                      <div className="divide-y divide-border rounded-lg border border-border">
+                        {compImpls.map((ci) => (
+                          <div
+                            key={ci.id}
+                            className="flex flex-wrap items-start justify-between gap-3 p-3 hover:bg-muted/40"
+                          >
+                            <div className="min-w-0 flex-1 space-y-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="rounded bg-primary-soft px-2 py-0.5 font-mono text-[11px] font-semibold text-primary">
+                                  @{ci.system_code || ci.system_id}
+                                </span>
+                                <span className="text-[13px] font-semibold text-foreground">
+                                  {ci.system_name || ci.system_id}
+                                </span>
+                                <StatusBadge label={ci.status} />
+                              </div>
+                              <p className="text-[12.5px] text-muted-foreground">{ci.narrative}</p>
+                            </div>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="xs"
+                              onClick={() => openComponentModal(ci)}
+                            >
+                              Edit
+                            </Button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="border-t border-border pt-3">
+                    <div className="mb-1 text-xs font-medium text-muted-foreground">
+                      Program parameter summary
+                    </div>
+                    <EditableText
+                      value={ctl.parameter_values}
+                      ariaLabel="Parameter values"
+                      placeholder="Click to set organization-defined parameter summary…"
+                      onSave={(next) =>
+                        saveControlField({ parameter_values: next }, "Parameters saved")
+                      }
+                    />
+                  </div>
+                </CardContent>
+              </Card>
             )}
 
             {activeTab === "evidence" && (
               <div className="space-y-5">
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-[#d6e2ff] bg-[#f4f7ff] p-4">
-                  <div className="min-w-0">
-                    <h2 className="text-[14px] font-semibold text-[#1f2128]">
-                      Source Evidence &amp; Allocate Requirements for {ctl.code}
-                    </h2>
-                    <p className="text-[12px] text-[#355391]">
-                      Search Jama, Cameo, SharePoint, Confluence, Box, Quip &amp; LucidDiagram,
-                      upload local artifacts, or link existing program records.
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setFedObjectiveId("");
-                        setFedOpen(true);
-                      }}
-                      className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#0b5cff] px-3.5 text-xs font-semibold text-white hover:bg-[#094ed6] cursor-pointer"
-                    >
-                      <Search className="h-3.5 w-3.5" />
-                      Search Connected Sources
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEvTab(existingEvs.length > 0 ? "link" : "create");
-                        setEvFilter("");
-                        setEvModalOpen(true);
-                      }}
-                      className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#e3e5e9] bg-white px-3 text-xs font-semibold text-[#1f2128] hover:border-[#0b5cff] cursor-pointer"
-                    >
-                      <Plus className="h-3.5 w-3.5 text-[#0b5cff]" />
-                      Upload / Link Evidence
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setReqTab(existingReqs.length > 0 ? "link" : "create");
-                        setReqFilter("");
-                        setReqModalOpen(true);
-                      }}
-                      className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#e3e5e9] bg-white px-3 text-xs font-semibold text-[#1f2128] hover:border-[#0b5cff] cursor-pointer"
-                    >
-                      <Plus className="h-3.5 w-3.5 text-[#0b5cff]" />
-                      Link / Add Requirement
-                    </button>
-                  </div>
-                </div>
-
-                <div className="rounded-[12px] border border-[#e3e5e9] bg-white p-5 space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-[14px] font-semibold text-[#1f2128]">
-                      Supporting Evidence Artifacts ({bundle.evidence.length})
-                    </h3>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEvTab("link");
-                        setEvFilter("");
-                        setEvModalOpen(true);
-                      }}
-                      className="text-xs font-semibold text-[#0b5cff] hover:underline cursor-pointer"
-                    >
-                      + Link existing
-                    </button>
-                  </div>
-                  {bundle.evidence.length === 0 ? (
-                    <div className="rounded-lg border border-dashed border-[#e3e5e9] bg-[#fafafa] p-4 text-center text-xs text-[#6e7380]">
-                      No evidence linked to {ctl.code} yet. Click{" "}
-                      <strong>Search Connected Sources</strong> above to discover &amp; pull
-                      artifacts.
+                <Card className="border-info-border bg-info-soft/50 py-4 gap-0">
+                  <CardContent className="flex flex-wrap items-center justify-between gap-3 px-4">
+                    <div className="min-w-0">
+                      <h2 className="text-[14px] font-semibold text-foreground">
+                        Source Evidence &amp; Allocate Requirements for {ctl.code}
+                      </h2>
+                      <p className="text-xs text-muted-foreground">
+                        Search Jama, Cameo, SharePoint, Confluence, Box, Quip &amp; LucidDiagram,
+                        upload local artifacts, or link existing program records.
+                      </p>
                     </div>
-                  ) : (
-                    <div className="divide-y divide-[#f1f2f5] rounded-lg border border-[#e3e5e9]">
-                      {bundle.evidence.map((ev) => (
-                        <div
-                          key={ev.id}
-                          className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 hover:bg-[#fafbfc]"
-                        >
-                          <div className="min-w-0 flex-1 space-y-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="rounded bg-[#f2f4f7] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[#353a46]">
-                                {ev.code}
-                              </span>
-                              <SourceSystemBadge source={ev.source_system || "Local"} />
-                              <button
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        className="h-8 text-xs"
+                        onClick={() => {
+                          setFedObjectiveId("");
+                          setFedOpen(true);
+                        }}
+                      >
+                        <Search className="h-3.5 w-3.5" />
+                        Search Connected Sources
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-8 text-xs"
+                        onClick={() => {
+                          setEvTab(existingEvs.length > 0 ? "link" : "create");
+                          setEvFilter("");
+                          setEvModalOpen(true);
+                        }}
+                      >
+                        <Plus className="h-3.5 w-3.5 text-primary" />
+                        Upload / Link Evidence
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-8 text-xs"
+                        onClick={() => {
+                          setReqTab(existingReqs.length > 0 ? "link" : "create");
+                          setReqFilter("");
+                          setReqModalOpen(true);
+                        }}
+                      >
+                        <Plus className="h-3.5 w-3.5 text-primary" />
+                        Link / Add Requirement
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+
+                <Card className="py-5 gap-0">
+                  <CardContent className="px-5 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="text-[14px] font-semibold text-foreground">
+                        Supporting Evidence Artifacts ({bundle.evidence.length})
+                      </h3>
+                      <Button
+                        type="button"
+                        variant="link"
+                        size="xs"
+                        onClick={() => {
+                          setEvTab("link");
+                          setEvFilter("");
+                          setEvModalOpen(true);
+                        }}
+                      >
+                        + Link existing
+                      </Button>
+                    </div>
+                    {bundle.evidence.length === 0 ? (
+                      <div className="rounded-lg border border-dashed border-border bg-muted/40 p-4 text-center text-xs text-muted-foreground">
+                        No evidence linked to {ctl.code} yet. Click{" "}
+                        <strong>Search Connected Sources</strong> above to discover &amp; pull
+                        artifacts.
+                      </div>
+                    ) : (
+                      <div className="divide-y divide-border rounded-lg border border-border">
+                        {bundle.evidence.map((ev) => (
+                          <div
+                            key={ev.id}
+                            className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 hover:bg-muted/40"
+                          >
+                            <div className="min-w-0 flex-1 space-y-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <Badge variant="secondary" className="rounded font-mono text-[11px]">
+                                  {ev.code}
+                                </Badge>
+                                <SourceSystemBadge source={ev.source_system || "Local"} />
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setPreview({
+                                      kind: "evidence",
+                                      id: ev.id,
+                                      initialTab: "preview",
+                                      label: ev.code,
+                                    })
+                                  }
+                                  className="truncate text-left text-[13px] font-semibold text-foreground hover:text-primary cursor-pointer"
+                                >
+                                  {ev.title}
+                                </button>
+                              </div>
+                              <div className="text-[11.5px] text-muted-foreground">
+                                {ev.kind} · Owner {ev.owner} · Collected {ev.collected_at}
+                              </div>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-1.5">
+                              <StatusBadge label={ev.status} />
+                              <Button
                                 type="button"
+                                variant="outline"
+                                size="xs"
+                                className="border-info-border bg-primary-soft text-primary hover:bg-primary-soft/80"
                                 onClick={() =>
                                   setPreview({
                                     kind: "evidence",
@@ -860,241 +939,231 @@ export function ControlShowPage({ id }: { id: string }) {
                                     label: ev.code,
                                   })
                                 }
-                                className="truncate text-[13px] font-semibold text-[#1f2128] hover:text-[#0b5cff] cursor-pointer text-left"
                               >
-                                {ev.title}
-                              </button>
-                            </div>
-                            <div className="text-[11.5px] text-[#6e7380]">
-                              {ev.kind} · Owner {ev.owner} · Collected {ev.collected_at}
-                            </div>
-                          </div>
-                          <div className="flex shrink-0 items-center gap-1.5">
-                            <StatusBadge label={ev.status} />
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setPreview({
-                                  kind: "evidence",
-                                  id: ev.id,
-                                  initialTab: "preview",
-                                  label: ev.code,
-                                })
-                              }
-                              className="inline-flex h-7 items-center gap-1 rounded-lg border border-[#c9d8ff] bg-[#eef4ff] px-2.5 text-[11.5px] font-semibold text-[#0b5cff] hover:bg-[#dce8ff] cursor-pointer"
-                            >
-                              <Eye className="h-3 w-3" />
-                              Preview
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => navigate(`/evidence/${encodeURIComponent(ev.id)}`)}
-                              className="h-7 rounded-lg border border-[#e3e5e9] bg-white px-2.5 text-[11.5px] font-medium text-[#353a46] hover:bg-[#f2f3f5] cursor-pointer"
-                            >
-                              Open
-                            </button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                <div className="rounded-[12px] border border-[#e3e5e9] bg-white p-5 space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-[14px] font-semibold text-[#1f2128]">
-                      Allocated Requirements ({bundle.requirements.length})
-                    </h3>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setReqTab("link");
-                        setReqFilter("");
-                        setReqModalOpen(true);
-                      }}
-                      className="text-xs font-semibold text-[#0b5cff] hover:underline cursor-pointer"
-                    >
-                      + Link existing
-                    </button>
-                  </div>
-                  {bundle.requirements.length === 0 ? (
-                    <div className="rounded-lg border border-dashed border-[#e3e5e9] bg-[#fafafa] p-4 text-center text-xs text-[#6e7380]">
-                      No requirements mapped to {ctl.code} yet.
-                    </div>
-                  ) : (
-                    <div className="divide-y divide-[#f1f2f5] rounded-lg border border-[#e3e5e9]">
-                      {bundle.requirements.map((r) => (
-                        <div
-                          key={r.id}
-                          className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 hover:bg-[#fafbfc]"
-                        >
-                          <div className="min-w-0 flex-1 space-y-0.5">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="rounded bg-[#f2f4f7] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[#353a46]">
-                                {r.code}
-                              </span>
-                              <button
+                                <Eye className="h-3 w-3" />
+                                Preview
+                              </Button>
+                              <Button
                                 type="button"
+                                variant="outline"
+                                size="xs"
+                                onClick={() => navigate(`/evidence/${encodeURIComponent(ev.id)}`)}
+                              >
+                                Open
+                              </Button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+
+                <Card className="py-5 gap-0">
+                  <CardContent className="px-5 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="text-[14px] font-semibold text-foreground">
+                        Allocated Requirements ({bundle.requirements.length})
+                      </h3>
+                      <Button
+                        type="button"
+                        variant="link"
+                        size="xs"
+                        onClick={() => {
+                          setReqTab("link");
+                          setReqFilter("");
+                          setReqModalOpen(true);
+                        }}
+                      >
+                        + Link existing
+                      </Button>
+                    </div>
+                    {bundle.requirements.length === 0 ? (
+                      <div className="rounded-lg border border-dashed border-border bg-muted/40 p-4 text-center text-xs text-muted-foreground">
+                        No requirements mapped to {ctl.code} yet.
+                      </div>
+                    ) : (
+                      <div className="divide-y divide-border rounded-lg border border-border">
+                        {bundle.requirements.map((r) => (
+                          <div
+                            key={r.id}
+                            className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 hover:bg-muted/40"
+                          >
+                            <div className="min-w-0 flex-1 space-y-0.5">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <Badge variant="secondary" className="rounded font-mono text-[11px]">
+                                  {r.code}
+                                </Badge>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setPreview({ kind: "requirement", id: r.id, label: r.code })
+                                  }
+                                  className="truncate text-left text-[13px] font-semibold text-foreground hover:text-primary cursor-pointer"
+                                >
+                                  {r.title}
+                                </button>
+                              </div>
+                              <div className="text-[11.5px] text-muted-foreground">
+                                Allocated to {r.allocated_to} · Controls: {r.control_codes.join(", ")}
+                              </div>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-1.5">
+                              <StatusBadge label={r.status} />
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="xs"
                                 onClick={() =>
                                   setPreview({ kind: "requirement", id: r.id, label: r.code })
                                 }
-                                className="truncate text-[13px] font-semibold text-[#1f2128] hover:text-[#0b5cff] cursor-pointer text-left"
                               >
-                                {r.title}
-                              </button>
-                            </div>
-                            <div className="text-[11.5px] text-[#6e7380]">
-                              Allocated to {r.allocated_to} · Controls: {r.control_codes.join(", ")}
+                                <Eye className="h-3 w-3" />
+                                Preview
+                              </Button>
                             </div>
                           </div>
-                          <div className="flex shrink-0 items-center gap-1.5">
-                            <StatusBadge label={r.status} />
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setPreview({ kind: "requirement", id: r.id, label: r.code })
-                              }
-                              className="inline-flex h-7 items-center gap-1 rounded-lg border border-[#e3e5e9] bg-white px-2.5 text-[11.5px] font-medium text-[#353a46] hover:bg-[#f2f3f5] cursor-pointer"
-                            >
-                              <Eye className="h-3 w-3" />
-                              Preview
-                            </button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
+                        ))}
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
               </div>
             )}
 
             {activeTab === "assessment" && (
               <div className="space-y-5">
-                <div className="rounded-[12px] border border-[#e3e5e9] bg-white p-5 space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <h2 className="text-[15px] font-semibold text-[#1f2128]">
-                        SP 800-53A Assessment Objectives ({objectives.length})
-                      </h2>
-                      <p className="text-[12px] text-[#6e7380]">
-                        Assessor determinations automatically roll up the control&apos;s overall
-                        assessment posture.
-                      </p>
+                <Card className="py-5 gap-0">
+                  <CardContent className="px-5 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h2 className="text-[15px] font-semibold text-foreground">
+                          SP 800-53A Assessment Objectives ({objectives.length})
+                        </h2>
+                        <p className="text-xs text-muted-foreground">
+                          Assessor determinations automatically roll up the control&apos;s overall
+                          assessment posture.
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                        <ShieldCheck className="h-4 w-4 text-success" />
+                        <span>
+                          {satisfiedObjs} of {objectives.length} satisfied
+                        </span>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-1.5 text-[12px] text-[#4a4f5c]">
-                      <ShieldCheck className="h-4 w-4 text-[#0b9163]" />
-                      <span>
-                        {satisfiedObjs} of {objectives.length} satisfied
-                      </span>
-                    </div>
-                  </div>
 
-                  {objectives.length === 0 ? (
-                    <div className="rounded-lg border border-dashed border-[#dfe2e8] bg-[#fafbfc] p-4 text-[12.5px] text-[#6e7380]">
-                      No granular SP 800-53A objectives found in reference catalog for {ctl.code}.
-                    </div>
-                  ) : (
-                    <div className="overflow-x-auto rounded-lg border border-[#ebedf0]">
-                      <table className="min-w-full divide-y divide-[#ebedf0] text-xs">
-                        <thead className="bg-[#f9f9fb] text-left text-[11.5px] font-semibold text-[#5e6370]">
-                          <tr>
-                            <th className="px-3 py-2">Objective</th>
-                            <th className="px-3 py-2">Methods</th>
-                            <th className="px-3 py-2 w-44">Determination</th>
-                            <th className="px-3 py-2 text-right">Actions</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-[#f1f2f5] bg-white">
-                          {objectives.map((obj) => (
-                            <tr key={obj.part_id} className="hover:bg-[#fafbfc]">
-                              <td className="px-3 py-2.5 align-top">
-                                <div className="font-mono text-[11px] font-semibold text-[#0b5cff]">
-                                  {obj.label}
-                                </div>
-                                <div className="mt-0.5">
-                                  <StatementWithParams
-                                    compact
-                                    statement={obj.prose}
-                                    parameters={paramsList}
-                                    onClickParam={(p) => {
-                                      setActiveParam(p);
-                                      setParamDraft(p.value_text || "");
+                    {objectives.length === 0 ? (
+                      <div className="rounded-lg border border-dashed border-border bg-muted/40 p-4 text-[12.5px] text-muted-foreground">
+                        No granular SP 800-53A objectives found in reference catalog for {ctl.code}.
+                      </div>
+                    ) : (
+                      <div className="overflow-hidden rounded-lg border border-border">
+                        <Table className="text-xs">
+                          <TableHeader className="bg-muted/60">
+                            <TableRow>
+                              <TableHead className="px-3">Objective</TableHead>
+                              <TableHead className="px-3">Methods</TableHead>
+                              <TableHead className="w-44 px-3">Determination</TableHead>
+                              <TableHead className="px-3 text-right">Actions</TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {objectives.map((obj) => (
+                              <TableRow key={obj.part_id}>
+                                <TableCell className="px-3 py-2.5 align-top whitespace-normal">
+                                  <div className="font-mono text-[11px] font-semibold text-primary">
+                                    {obj.label}
+                                  </div>
+                                  <div className="mt-0.5">
+                                    <StatementWithParams
+                                      compact
+                                      statement={obj.prose}
+                                      parameters={paramsList}
+                                      onClickParam={(p) => {
+                                        setActiveParam(p);
+                                        setParamDraft(p.value_text || "");
+                                      }}
+                                    />
+                                  </div>
+                                </TableCell>
+                                <TableCell className="px-3 py-2.5 align-top text-[11.5px] text-muted-foreground">
+                                  {obj.methods}
+                                </TableCell>
+                                <TableCell className="px-3 py-2.5 align-top">
+                                  <Select
+                                    variant="compact"
+                                    ariaLabel={`Determination for ${obj.label}`}
+                                    value={obj.determination}
+                                    options={[
+                                      { value: "Not assessed", label: "Not assessed" },
+                                      ...toSelectOptions(CONTROL_ASSESSOR_DETERMINATIONS),
+                                    ]}
+                                    onChange={async (val) => {
+                                      try {
+                                        await api.upsertObjectiveDetermination(ctl.id, obj.part_id, {
+                                          determination: val,
+                                          examine_notes: obj.examine_notes,
+                                          interview_notes: obj.interview_notes,
+                                          test_notes: obj.test_notes,
+                                        });
+                                        toast(`${obj.label} → ${val}`);
+                                        bump();
+                                      } catch (err) {
+                                        toast((err as Error).message, "error");
+                                      }
                                     }}
                                   />
-                                </div>
-                              </td>
-                              <td className="px-3 py-2.5 align-top whitespace-nowrap text-[11.5px] text-[#5e6370]">
-                                {obj.methods}
-                              </td>
-                              <td className="px-3 py-2.5 align-top">
-                                <Select
-                                  variant="compact"
-                                  ariaLabel={`Determination for ${obj.label}`}
-                                  value={obj.determination}
-                                  options={[
-                                    { value: "Not assessed", label: "Not assessed" },
-                                    ...toSelectOptions(CONTROL_ASSESSOR_DETERMINATIONS),
-                                  ]}
-                                  onChange={async (val) => {
-                                    try {
-                                      await api.upsertObjectiveDetermination(ctl.id, obj.part_id, {
-                                        determination: val,
-                                        examine_notes: obj.examine_notes,
-                                        interview_notes: obj.interview_notes,
-                                        test_notes: obj.test_notes,
-                                      });
-                                      toast(`${obj.label} → ${val}`);
-                                      bump();
-                                    } catch (err) {
-                                      toast((err as Error).message, "error");
-                                    }
-                                  }}
-                                />
-                              </td>
-                              <td className="px-3 py-2.5 align-top text-right whitespace-nowrap">
-                                <div className="inline-flex items-center gap-1">
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setFedObjectiveId(obj.part_id);
-                                      setFedOpen(true);
-                                    }}
-                                    title={`Search federated evidence for ${obj.label}`}
-                                    className="rounded-md border border-[#c9d8ff] bg-[#eef4ff] px-2 py-1 text-[11px] font-semibold text-[#0b5cff] hover:bg-[#dce8ff] cursor-pointer"
-                                  >
-                                    Pull Ev
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => openObjectiveModal(obj)}
-                                    className="rounded-md border border-[#e3e5e9] bg-white px-2.5 py-1 text-[11.5px] font-medium text-[#353a46] hover:bg-[#f2f3f5] cursor-pointer"
-                                  >
-                                    {obj.examine_notes || obj.interview_notes || obj.test_notes
-                                      ? "Notes"
-                                      : "+ Notes"}
-                                  </button>
-                                </div>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </div>
+                                </TableCell>
+                                <TableCell className="px-3 py-2.5 align-top text-right">
+                                  <div className="inline-flex items-center gap-1">
+                                    <Button
+                                      type="button"
+                                      variant="outline"
+                                      size="xs"
+                                      onClick={() => {
+                                        setFedObjectiveId(obj.part_id);
+                                        setFedOpen(true);
+                                      }}
+                                      title={`Search federated evidence for ${obj.label}`}
+                                      className="border-info-border bg-primary-soft text-primary hover:bg-primary-soft/80"
+                                    >
+                                      Pull Ev
+                                    </Button>
+                                    <Button
+                                      type="button"
+                                      variant="outline"
+                                      size="xs"
+                                      onClick={() => openObjectiveModal(obj)}
+                                    >
+                                      {obj.examine_notes || obj.interview_notes || obj.test_notes
+                                        ? "Notes"
+                                        : "+ Notes"}
+                                    </Button>
+                                  </div>
+                                </TableCell>
+                              </TableRow>
+                            ))}
+                          </TableBody>
+                        </Table>
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
 
                 <section className="space-y-2.5">
                   <div className="flex items-center justify-between">
-                    <h3 className="text-[14px] font-semibold text-[#1f2128]">
+                    <h3 className="text-[14px] font-semibold text-foreground">
                       Findings, STIG Rules, POA&amp;M &amp; Risks
                     </h3>
-                    <button
+                    <Button
                       type="button"
+                      variant="link"
+                      size="xs"
                       onClick={() => setFndModalOpen(true)}
-                      className="text-xs font-semibold text-[#0b5cff] hover:underline cursor-pointer"
                     >
                       + Log finding
-                    </button>
+                    </Button>
                   </div>
                   <MappedElementsStack
                     bundle={bundle}
@@ -1227,15 +1296,12 @@ export function ControlShowPage({ id }: { id: string }) {
         subtitle={activeParam?.label}
         footer={
           <>
-            <button
-              type="button"
-              onClick={() => setActiveParam(null)}
-              className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 cursor-pointer"
-            >
+            <Button type="button" variant="outline" size="sm" onClick={() => setActiveParam(null)}>
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              size="sm"
               onClick={async () => {
                 if (!activeParam) return;
                 try {
@@ -1250,49 +1316,49 @@ export function ControlShowPage({ id }: { id: string }) {
                   toast((err as Error).message, "error");
                 }
               }}
-              className="rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-medium text-white cursor-pointer"
             >
               Save ODP value
-            </button>
+            </Button>
           </>
         }
       >
         {activeParam && (
           <div className="space-y-3">
             {activeParam.guidelines && (
-              <div className="rounded-lg bg-slate-50 p-3 text-xs text-slate-600">
+              <div className="rounded-lg bg-muted p-3 text-xs text-muted-foreground">
                 {activeParam.guidelines}
               </div>
             )}
             {activeParam.select_choices.length > 0 && (
               <div className="space-y-1.5">
-                <div className="text-xs font-medium text-slate-700">
+                <div className="text-xs font-medium text-foreground">
                   Suggested NIST choices ({activeParam.select_how_many || "one"}):
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {activeParam.select_choices.map((ch) => (
-                    <button
+                    <Button
                       key={ch}
                       type="button"
+                      variant="outline"
+                      size="xs"
                       onClick={() => setParamDraft(ch)}
-                      className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-700 hover:border-blue-400 hover:text-blue-700 cursor-pointer"
                     >
                       {ch}
-                    </button>
+                    </Button>
                   ))}
                 </div>
               </div>
             )}
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">
+            <div className="space-y-1.5">
+              <Label htmlFor="ctl-odp-draft" className="text-xs text-muted-foreground">
                 Organization-defined value
-              </label>
-              <textarea
+              </Label>
+              <Textarea
+                id="ctl-odp-draft"
                 rows={3}
                 value={paramDraft}
                 onChange={(e) => setParamDraft(e.target.value)}
                 placeholder={`Specify ${activeParam.label}…`}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
               />
             </div>
           </div>
@@ -1306,15 +1372,17 @@ export function ControlShowPage({ id }: { id: string }) {
         title={`Subsystem @component implementation · ${ctl.code}`}
         footer={
           <>
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               onClick={() => setCompModalOpen(false)}
-              className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 cursor-pointer"
             >
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              size="sm"
               onClick={async () => {
                 if (!compSysId) return;
                 try {
@@ -1324,34 +1392,31 @@ export function ControlShowPage({ id }: { id: string }) {
                     narrative: compNarrative.trim(),
                     owner: actor,
                   });
-                  toast(`Saved subsystem implementation`);
+                  toast("Saved subsystem implementation");
                   setCompModalOpen(false);
                   bump();
                 } catch (err) {
                   toast((err as Error).message, "error");
                 }
               }}
-              className="rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-medium text-white cursor-pointer"
             >
               Save implementation
-            </button>
+            </Button>
           </>
         }
       >
         <div className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">
-                Subsystem / Boundary
-              </label>
+            <div className="space-y-1.5">
+              <Label className="text-xs text-muted-foreground">Subsystem / Boundary</Label>
               <Select
                 value={compSysId}
                 onChange={setCompSysId}
                 options={systems.map((s) => ({ value: s.id, label: `${s.code} · ${s.name}` }))}
               />
             </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Status</label>
+            <div className="space-y-1.5">
+              <Label className="text-xs text-muted-foreground">Status</Label>
               <Select
                 value={compStatus}
                 onChange={setCompStatus}
@@ -1359,16 +1424,16 @@ export function ControlShowPage({ id }: { id: string }) {
               />
             </div>
           </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">
+          <div className="space-y-1.5">
+            <Label htmlFor="ctl-comp-narr" className="text-xs text-muted-foreground">
               Component implementation narrative
-            </label>
-            <textarea
+            </Label>
+            <Textarea
+              id="ctl-comp-narr"
               rows={4}
               value={compNarrative}
               onChange={(e) => setCompNarrative(e.target.value)}
               placeholder="Describe how this subsystem satisfies the control…"
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
             />
           </div>
         </div>
@@ -1382,15 +1447,12 @@ export function ControlShowPage({ id }: { id: string }) {
         subtitle={objModal?.prose}
         footer={
           <>
-            <button
-              type="button"
-              onClick={() => setObjModal(null)}
-              className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 cursor-pointer"
-            >
+            <Button type="button" variant="outline" size="sm" onClick={() => setObjModal(null)}>
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              size="sm"
               onClick={async () => {
                 if (!objModal) return;
                 try {
@@ -1407,16 +1469,15 @@ export function ControlShowPage({ id }: { id: string }) {
                   toast((err as Error).message, "error");
                 }
               }}
-              className="rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-medium text-white cursor-pointer"
             >
               Save determination
-            </button>
+            </Button>
           </>
         }
       >
         <div className="space-y-3">
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">Determination</label>
+          <div className="space-y-1.5">
+            <Label className="text-xs text-muted-foreground">Determination</Label>
             <Select
               value={objDet}
               onChange={setObjDet}
@@ -1426,31 +1487,37 @@ export function ControlShowPage({ id }: { id: string }) {
               ]}
             />
           </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">Examine notes</label>
-            <textarea
+          <div className="space-y-1.5">
+            <Label htmlFor="obj-exam" className="text-xs text-muted-foreground">
+              Examine notes
+            </Label>
+            <Textarea
+              id="obj-exam"
               rows={2}
               value={objExam}
               onChange={(e) => setObjExam(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm focus:border-blue-500 focus:outline-none"
             />
           </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">Interview notes</label>
-            <textarea
+          <div className="space-y-1.5">
+            <Label htmlFor="obj-int" className="text-xs text-muted-foreground">
+              Interview notes
+            </Label>
+            <Textarea
+              id="obj-int"
               rows={2}
               value={objInt}
               onChange={(e) => setObjInt(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm focus:border-blue-500 focus:outline-none"
             />
           </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">Test notes</label>
-            <textarea
+          <div className="space-y-1.5">
+            <Label htmlFor="obj-test" className="text-xs text-muted-foreground">
+              Test notes
+            </Label>
+            <Textarea
+              id="obj-test"
               rows={2}
               value={objTest}
               onChange={(e) => setObjTest(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm focus:border-blue-500 focus:outline-none"
             />
           </div>
         </div>
@@ -1463,16 +1530,18 @@ export function ControlShowPage({ id }: { id: string }) {
         title={`Link or Create Requirement · ${ctl.code}`}
         footer={
           <>
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               onClick={() => setReqModalOpen(false)}
-              className="rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-medium text-slate-700 cursor-pointer"
             >
               Close
-            </button>
+            </Button>
             {reqTab === "create" && (
-              <button
+              <Button
                 type="button"
+                size="sm"
                 onClick={async () => {
                   if (!reqTitle.trim()) return;
                   try {
@@ -1492,46 +1561,45 @@ export function ControlShowPage({ id }: { id: string }) {
                     toast((err as Error).message, "error");
                   }
                 }}
-                className="rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-medium text-white cursor-pointer"
               >
                 Create &amp; map
-              </button>
+              </Button>
             )}
           </>
         }
       >
         <div className="space-y-3">
-          <div className="flex gap-1.5 border-b border-slate-200 pb-2">
+          <div className="flex gap-1.5 border-b border-border pb-2">
             {(
               [
                 ["link", `Link existing (${existingReqs.length})`],
                 ["create", "Create new"],
               ] as const
             ).map(([k, lbl]) => (
-              <button
+              <Button
                 key={k}
                 type="button"
+                size="xs"
+                variant={reqTab === k ? "secondary" : "ghost"}
+                className={reqTab === k ? "bg-primary-soft text-primary" : "text-muted-foreground"}
                 onClick={() => setReqTab(k)}
-                className={`rounded-lg px-3 py-1 text-xs font-semibold cursor-pointer ${
-                  reqTab === k ? "bg-[#e8efff] text-[#0b5cff]" : "text-slate-600 hover:bg-slate-100"
-                }`}
               >
                 {lbl}
-              </button>
+              </Button>
             ))}
           </div>
 
           {reqTab === "link" ? (
             <div className="space-y-2.5 text-xs">
-              <input
+              <Input
                 value={reqFilter}
                 onChange={(e) => setReqFilter(e.target.value)}
                 placeholder="Search requirements by code or title…"
-                className="h-9 w-full rounded-lg border border-slate-300 px-3 text-xs"
+                className="text-xs"
               />
-              <div className="max-h-64 divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200">
+              <div className="max-h-64 divide-y divide-border overflow-y-auto rounded-lg border border-border">
                 {existingReqs.length === 0 ? (
-                  <div className="p-4 text-center text-slate-500">
+                  <div className="p-4 text-center text-muted-foreground">
                     No requirements in this program yet. Switch to “Create new”.
                   </div>
                 ) : (
@@ -1551,15 +1619,17 @@ export function ControlShowPage({ id }: { id: string }) {
                           className="flex items-center justify-between gap-2 px-3 py-2"
                         >
                           <div className="min-w-0">
-                            <div className="font-semibold text-slate-900 truncate">
-                              <span className="font-mono text-[#0b5cff]">{r.code}</span> · {r.title}
+                            <div className="truncate font-semibold text-foreground">
+                              <span className="font-mono text-primary">{r.code}</span> · {r.title}
                             </div>
-                            <div className="text-[11px] text-slate-500">
+                            <div className="text-[11px] text-muted-foreground">
                               Controls: {r.control_codes.join(", ") || "—"}
                             </div>
                           </div>
-                          <button
+                          <Button
                             type="button"
+                            size="xs"
+                            variant={linked ? "outline" : "default"}
                             onClick={async () => {
                               const nextCodes = linked
                                 ? r.control_codes.filter((c) => c.toUpperCase() !== upCtl)
@@ -1572,14 +1642,9 @@ export function ControlShowPage({ id }: { id: string }) {
                               );
                               bump();
                             }}
-                            className={`shrink-0 rounded-lg px-3 py-1 text-[11px] font-semibold cursor-pointer ${
-                              linked
-                                ? "border border-slate-200 bg-slate-100 text-slate-700"
-                                : "bg-[#0b5cff] text-white"
-                            }`}
                           >
                             {linked ? "Unlink" : "Link"}
-                          </button>
+                          </Button>
                         </div>
                       );
                     })
@@ -1588,19 +1653,19 @@ export function ControlShowPage({ id }: { id: string }) {
             </div>
           ) : (
             <div className="space-y-3">
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-700">Title</label>
-                <input
+              <div className="space-y-1.5">
+                <Label htmlFor="ctl-req-title" className="text-xs text-muted-foreground">
+                  Title
+                </Label>
+                <Input
+                  id="ctl-req-title"
                   value={reqTitle}
                   onChange={(e) => setReqTitle(e.target.value)}
                   placeholder={`Verify ${ctl.code} enforcement`}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
                 />
               </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-700">
-                  Allocated to
-                </label>
+              <div className="space-y-1.5">
+                <Label className="text-xs text-muted-foreground">Allocated to</Label>
                 <Select
                   value={reqAlloc}
                   onChange={setReqAlloc}
@@ -1613,13 +1678,15 @@ export function ControlShowPage({ id }: { id: string }) {
                   ]}
                 />
               </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-700">Statement</label>
-                <textarea
+              <div className="space-y-1.5">
+                <Label htmlFor="ctl-req-stmt" className="text-xs text-muted-foreground">
+                  Statement
+                </Label>
+                <Textarea
+                  id="ctl-req-stmt"
                   rows={3}
                   value={reqStmt}
                   onChange={(e) => setReqStmt(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
                 />
               </div>
             </div>
@@ -1634,16 +1701,13 @@ export function ControlShowPage({ id }: { id: string }) {
         title={`Link or Upload Evidence · ${ctl.code}`}
         footer={
           <>
-            <button
-              type="button"
-              onClick={() => setEvModalOpen(false)}
-              className="rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-medium text-slate-700 cursor-pointer"
-            >
+            <Button type="button" variant="outline" size="sm" onClick={() => setEvModalOpen(false)}>
               Close
-            </button>
+            </Button>
             {evTab === "create" && (
-              <button
+              <Button
                 type="button"
+                size="sm"
                 onClick={async () => {
                   if (!evTitle.trim()) return;
                   try {
@@ -1672,47 +1736,46 @@ export function ControlShowPage({ id }: { id: string }) {
                     toast((err as Error).message, "error");
                   }
                 }}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-medium text-white cursor-pointer"
               >
                 <FileUp className="h-3.5 w-3.5" />
                 Save evidence
-              </button>
+              </Button>
             )}
           </>
         }
       >
         <div className="space-y-3">
-          <div className="flex gap-1.5 border-b border-slate-200 pb-2">
+          <div className="flex gap-1.5 border-b border-border pb-2">
             {(
               [
                 ["link", `Link existing (${existingEvs.length})`],
                 ["create", "Upload new"],
               ] as const
             ).map(([k, lbl]) => (
-              <button
+              <Button
                 key={k}
                 type="button"
+                size="xs"
+                variant={evTab === k ? "secondary" : "ghost"}
+                className={evTab === k ? "bg-primary-soft text-primary" : "text-muted-foreground"}
                 onClick={() => setEvTab(k)}
-                className={`rounded-lg px-3 py-1 text-xs font-semibold cursor-pointer ${
-                  evTab === k ? "bg-[#e8efff] text-[#0b5cff]" : "text-slate-600 hover:bg-slate-100"
-                }`}
               >
                 {lbl}
-              </button>
+              </Button>
             ))}
           </div>
 
           {evTab === "link" ? (
             <div className="space-y-2.5 text-xs">
-              <input
+              <Input
                 value={evFilter}
                 onChange={(e) => setEvFilter(e.target.value)}
                 placeholder="Search evidence by code or title…"
-                className="h-9 w-full rounded-lg border border-slate-300 px-3 text-xs"
+                className="text-xs"
               />
-              <div className="max-h-64 divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200">
+              <div className="max-h-64 divide-y divide-border overflow-y-auto rounded-lg border border-border">
                 {existingEvs.length === 0 ? (
-                  <div className="p-4 text-center text-slate-500">
+                  <div className="p-4 text-center text-muted-foreground">
                     No evidence in this program yet. Switch to “Upload new”.
                   </div>
                 ) : (
@@ -1738,16 +1801,17 @@ export function ControlShowPage({ id }: { id: string }) {
                           className="flex items-center justify-between gap-2 px-3 py-2"
                         >
                           <div className="min-w-0">
-                            <div className="font-semibold text-slate-900 truncate">
-                              <span className="font-mono text-[#0b5cff]">{ev.code}</span> ·{" "}
-                              {ev.title}
+                            <div className="truncate font-semibold text-foreground">
+                              <span className="font-mono text-primary">{ev.code}</span> · {ev.title}
                             </div>
-                            <div className="text-[11px] text-slate-500">
+                            <div className="text-[11px] text-muted-foreground">
                               Controls: {ev.control_code || "—"} · Status: {ev.status}
                             </div>
                           </div>
-                          <button
+                          <Button
                             type="button"
+                            size="xs"
+                            variant={linked ? "outline" : "default"}
                             onClick={async () => {
                               const nextParts = linked
                                 ? parts.filter((c) => c !== upCtl)
@@ -1760,14 +1824,9 @@ export function ControlShowPage({ id }: { id: string }) {
                               );
                               bump();
                             }}
-                            className={`shrink-0 rounded-lg px-3 py-1 text-[11px] font-semibold cursor-pointer ${
-                              linked
-                                ? "border border-slate-200 bg-slate-100 text-slate-700"
-                                : "bg-[#0b5cff] text-white"
-                            }`}
                           >
                             {linked ? "Unlink" : "Link"}
-                          </button>
+                          </Button>
                         </div>
                       );
                     })
@@ -1776,19 +1835,19 @@ export function ControlShowPage({ id }: { id: string }) {
             </div>
           ) : (
             <div className="space-y-3">
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-700">
+              <div className="space-y-1.5">
+                <Label htmlFor="ctl-ev-title" className="text-xs text-muted-foreground">
                   Artifact title
-                </label>
-                <input
+                </Label>
+                <Input
+                  id="ctl-ev-title"
                   value={evTitle}
                   onChange={(e) => setEvTitle(e.target.value)}
                   placeholder={`${ctl.code} Verification Report`}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
                 />
               </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-700">Kind</label>
+              <div className="space-y-1.5">
+                <Label className="text-xs text-muted-foreground">Kind</Label>
                 <Select
                   value={evKind}
                   onChange={setEvKind}
@@ -1808,15 +1867,17 @@ export function ControlShowPage({ id }: { id: string }) {
         title={`Log Finding against ${ctl.code}`}
         footer={
           <>
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               onClick={() => setFndModalOpen(false)}
-              className="rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-medium text-slate-700 cursor-pointer"
             >
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              size="sm"
               onClick={async () => {
                 if (!fndTitle.trim()) return;
                 try {
@@ -1836,40 +1897,41 @@ export function ControlShowPage({ id }: { id: string }) {
                   toast((err as Error).message, "error");
                 }
               }}
-              className="rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-medium text-white cursor-pointer"
             >
               Log finding
-            </button>
+            </Button>
           </>
         }
       >
         <div className="space-y-3">
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">Finding title</label>
-            <input
+          <div className="space-y-1.5">
+            <Label htmlFor="ctl-fnd-title" className="text-xs text-muted-foreground">
+              Finding title
+            </Label>
+            <Input
+              id="ctl-fnd-title"
               value={fndTitle}
               onChange={(e) => setFndTitle(e.target.value)}
               placeholder={`${ctl.code} discrepancy detected during verification`}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
             />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Severity</label>
+            <div className="space-y-1.5">
+              <Label className="text-xs text-muted-foreground">Severity</Label>
               <Select
                 value={fndSev}
                 onChange={setFndSev}
                 options={toSelectOptions(FINDING_SEVERITIES)}
               />
             </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">
+            <div className="space-y-1.5">
+              <Label htmlFor="ctl-fnd-asset" className="text-xs text-muted-foreground">
                 Affected asset
-              </label>
-              <input
+              </Label>
+              <Input
+                id="ctl-fnd-asset"
                 value={fndAsset}
                 onChange={(e) => setFndAsset(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
               />
             </div>
           </div>
@@ -1883,15 +1945,17 @@ export function ControlShowPage({ id }: { id: string }) {
         title={isTailoredOut ? `Restore ${ctl.code} to Baseline` : `Tailor ${ctl.code}`}
         footer={
           <>
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               onClick={() => setTailorModalOpen(false)}
-              className="rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-medium text-slate-700 cursor-pointer"
             >
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              size="sm"
               onClick={async () => {
                 try {
                   await api.tailorControl(progId, {
@@ -1906,24 +1970,22 @@ export function ControlShowPage({ id }: { id: string }) {
                   toast((err as Error).message, "error");
                 }
               }}
-              className="rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-medium text-white cursor-pointer"
             >
               {isTailoredOut ? "Restore control" : "Confirm tailor-out"}
-            </button>
+            </Button>
           </>
         }
       >
         <div className="space-y-3">
-          <p className="text-xs text-slate-600">
+          <p className="text-xs text-muted-foreground">
             Provide technical, operational, or compensating-control justification required for
             AO/SCA review in SSP §2.
           </p>
-          <textarea
+          <Textarea
             rows={3}
             value={tailorRationale}
             onChange={(e) => setTailorRationale(e.target.value)}
             placeholder="E.g., Hardware air-gapped enclave; wireless interface disabled in BIOS."
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
           />
         </div>
       </Dialog>

@@ -49,6 +49,7 @@ fn content_type_for(ext: &str) -> &'static str {
         "js" | "mjs" => "application/javascript; charset=utf-8",
         "css" => "text/css; charset=utf-8",
         "json" | "map" => "application/json; charset=utf-8",
+        "wasm" => "application/wasm",
         "svg" => "image/svg+xml",
         "png" => "image/png",
         "jpg" | "jpeg" => "image/jpeg",
@@ -83,24 +84,26 @@ async fn serve_spa(State(state): State<AppState>, uri: Uri) -> Response {
         }
     }
 
-    if safe && !raw_path.is_empty() && candidate.is_file() {
-        if let Ok(bytes) = std::fs::read(&candidate) {
-            let ext = candidate
-                .extension()
-                .and_then(|s| s.to_str())
-                .unwrap_or("");
-            let cache = if raw_path.starts_with("assets/") {
-                "public, max-age=31536000, immutable"
-            } else {
-                "no-cache"
-            };
-            return Response::builder()
-                .status(StatusCode::OK)
-                .header(header::CONTENT_TYPE, content_type_for(ext))
-                .header(header::CACHE_CONTROL, cache)
-                .body(Body::from(bytes))
-                .unwrap();
-        }
+    if safe
+        && !raw_path.is_empty()
+        && candidate.is_file()
+        && let Ok(bytes) = std::fs::read(&candidate)
+    {
+        let ext = candidate
+            .extension()
+            .and_then(|s| s.to_str())
+            .unwrap_or("");
+        let cache = if raw_path.starts_with("assets/") {
+            "public, max-age=31536000, immutable"
+        } else {
+            "no-cache"
+        };
+        return Response::builder()
+            .status(StatusCode::OK)
+            .header(header::CONTENT_TYPE, content_type_for(ext))
+            .header(header::CACHE_CONTROL, cache)
+            .body(Body::from(bytes))
+            .unwrap();
     }
 
     let index_path = state.web_dir.join("index.html");
@@ -115,7 +118,7 @@ async fn serve_spa(State(state): State<AppState>, uri: Uri) -> Response {
             .status(StatusCode::SERVICE_UNAVAILABLE)
             .header(header::CONTENT_TYPE, "text/plain; charset=utf-8")
             .body(Body::from(
-                "Frontend bundle not built yet. Run `cd rust-app/web && npm run build` or `./rust-app/run.sh`.",
+                "Frontend bundle not built yet. Run `npm run build` or `./run.sh`.",
             ))
             .unwrap(),
     }

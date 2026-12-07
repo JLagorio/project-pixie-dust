@@ -301,7 +301,7 @@ export async function exportXlsx(
     throw new Error("Wait for current formula results before exporting cached values.");
   const { default: ExcelJS } = await import("exceljs");
   const output = new ExcelJS.Workbook();
-  output.creator = "Program Assurance";
+  output.creator = "Project Pixie Dust";
   output.calcProperties.fullCalcOnLoad = true;
   for (const sheet of workbook.sheets) {
     const worksheet = output.addWorksheet(sheet.name);

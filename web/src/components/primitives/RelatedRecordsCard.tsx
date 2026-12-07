@@ -13,6 +13,9 @@ import {
   Shield,
   ShieldAlert,
 } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import type { RecordDetailBundle } from "../../types";
 import { StatusBadge } from "./StatusBadge";
 
@@ -61,38 +64,43 @@ export function RelatedRecordsCard({
   addLabel = "Add",
 }: RelatedRecordsCardProps) {
   return (
-    <section className="overflow-hidden rounded-[10px] border border-[#e3e5e9] bg-white">
-      <div className="flex items-center justify-between gap-2 border-b border-[#ebedf0] bg-[#f9f9fb] px-3.5 py-2">
+    <Card className="gap-0 overflow-hidden rounded-[10px] border-border bg-card p-0 text-card-foreground shadow-none">
+      <div className="flex items-center justify-between gap-2 border-b border-border bg-muted/40 px-3.5 py-2">
         <div className="flex min-w-0 items-center gap-2">
-          <span className="text-[#5e6370]">{icon}</span>
-          <h4 className="truncate text-[13px] font-semibold text-[#1f2128]">{title}</h4>
-          <span className="num rounded-full bg-[#eaecf0] px-2 py-0.5 text-[11px] font-semibold text-[#4a4f5c]">
+          <span className="text-muted-foreground">{icon}</span>
+          <h4 className="truncate text-[13px] font-semibold text-foreground">{title}</h4>
+          <Badge
+            variant="secondary"
+            className="num bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground"
+          >
             {items.length}
-          </span>
+          </Badge>
         </div>
         {onAdd && (
-          <button
+          <Button
             type="button"
+            variant="outline"
+            size="xs"
             onClick={onAdd}
             title={addLabel}
             aria-label={addLabel}
-            className="inline-flex h-6 items-center gap-1 rounded-md border border-[#e3e5e9] bg-white px-2 text-[11.5px] font-medium text-[#353a46] hover:bg-[#f1f2f5] cursor-pointer"
+            className="h-6 rounded-md border-input px-2 text-[11.5px] font-medium"
           >
             <Plus className="h-3 w-3" />
             <span>{addLabel}</span>
-          </button>
+          </Button>
         )}
       </div>
       {items.length === 0 ? (
-        <div className="flex items-center justify-between gap-2 px-3.5 py-3 text-[12.5px] text-[#6e7380]">
+        <div className="flex items-center justify-between gap-2 px-3.5 py-3 text-[12.5px] text-muted-foreground">
           <span>{emptyMessage}</span>
         </div>
       ) : (
-        <ul className="divide-y divide-[#f1f2f5]">
+        <ul className="divide-y divide-border/70">
           {items.map((item) => (
             <li
               key={`${item.kind}-${item.id}`}
-              className="group flex items-center justify-between gap-2 px-3.5 py-2 transition-colors hover:bg-[#f6f8fc]"
+              className="group flex items-center justify-between gap-2 px-3.5 py-2 transition-colors hover:bg-muted/40"
             >
               <button
                 type="button"
@@ -100,19 +108,21 @@ export function RelatedRecordsCard({
                 className="flex min-w-0 flex-1 items-center gap-2 text-left cursor-pointer"
               >
                 {item.code && (
-                  <span className="shrink-0 rounded bg-[#f2f4f7] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[#353a46]">
+                  <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] font-semibold text-foreground">
                     {item.code}
                   </span>
                 )}
-                <span className="truncate text-[13px] font-medium text-[#1f2128] group-hover:text-[#0b5cff]">
+                <span className="truncate text-[13px] font-medium text-foreground group-hover:text-primary">
                   {item.title}
                 </span>
               </button>
               <div className="flex shrink-0 items-center gap-1.5">
                 {item.status && <StatusBadge label={item.status} />}
                 {onPreviewRecord && (
-                  <button
+                  <Button
                     type="button"
+                    variant="ghost"
+                    size="icon-xs"
                     data-preview-btn="true"
                     title={`Quick preview ${item.title}`}
                     aria-label={`Quick preview ${item.title}`}
@@ -120,31 +130,33 @@ export function RelatedRecordsCard({
                       e.stopPropagation();
                       onPreviewRecord(item);
                     }}
-                    className="inline-grid h-7 w-7 place-items-center rounded-md text-[#6e7380] transition hover:bg-[#e8efff] hover:text-[#0b5cff] cursor-pointer"
+                    className="h-7 w-7 rounded-md text-muted-foreground hover:bg-primary-soft hover:text-primary"
                   >
                     <Eye className="h-3.5 w-3.5" />
-                  </button>
+                  </Button>
                 )}
                 {onOpenFullRecord && (
-                  <button
+                  <Button
                     type="button"
+                    variant="ghost"
+                    size="icon-xs"
                     title={`Open ${item.title}`}
                     aria-label={`Open ${item.title}`}
                     onClick={(e) => {
                       e.stopPropagation();
                       onOpenFullRecord(item);
                     }}
-                    className="inline-grid h-7 w-7 place-items-center rounded-md text-[#6e7380] transition hover:bg-[#f2f4f7] hover:text-[#1f2128] cursor-pointer"
+                    className="h-7 w-7 rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
                   >
                     <ArrowUpRight className="h-3.5 w-3.5" />
-                  </button>
+                  </Button>
                 )}
               </div>
             </li>
           ))}
         </ul>
       )}
-    </section>
+    </Card>
   );
 }
 
@@ -333,7 +345,7 @@ export function MappedElementsStack({
 
   if (visible.length === 0) {
     return (
-      <div className="rounded-[10px] border border-dashed border-[#dfe2e8] bg-[#fafbfc] px-4 py-6 text-center text-[13px] text-[#6e7380]">
+      <div className="rounded-[10px] border border-dashed border-border bg-muted/30 px-4 py-6 text-center text-[13px] text-muted-foreground">
         No related records mapped yet.
       </div>
     );
@@ -374,4 +386,3 @@ export function countMappedElements(bundle: RecordDetailBundle<unknown> | null):
     (k === "stig" ? 0 : (bundle.stig_rules || []).length)
   );
 }
-

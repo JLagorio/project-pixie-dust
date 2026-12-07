@@ -8,8 +8,11 @@ import {
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { api } from "../../api/client";
 import type { FederatedAiHighlight } from "../../types";
+import { StatusBadge } from "./StatusBadge";
 
 export interface DiagramZone {
   id: string;
@@ -50,9 +53,12 @@ export interface DiagramSpec {
 export function SourceSystemBadge({ source }: { source?: string }) {
   const label = (source || "Local").trim() || "Local";
   return (
-    <span className="inline-flex shrink-0 items-center whitespace-nowrap rounded border border-[#e3e5e9] bg-[#f6f7f9] px-1.5 py-0.5 text-[11px] font-medium text-[#374151]">
+    <Badge
+      variant="outline"
+      className="shrink-0 whitespace-nowrap rounded border-border bg-muted px-1.5 py-0.5 text-[11px] font-medium text-foreground"
+    >
       {label}
-    </span>
+    </Badge>
   );
 }
 
@@ -79,40 +85,46 @@ function InteractiveDiagramCanvas({ specJson }: { specJson: string }) {
   const selectedNode = selectedNodeId ? nodeMap.get(selectedNodeId) || null : null;
 
   return (
-    <div className="overflow-hidden rounded-lg border border-[#e5e7eb] bg-white">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#ebedf0] bg-[#fafafa] px-3.5 py-2">
-        <div className="flex items-center gap-2 text-xs font-semibold text-[#1f2128]">
-          <GitFork className="h-3.5 w-3.5 text-[#5e6370]" />
+    <div className="overflow-hidden rounded-lg border border-border bg-card">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/40 px-3.5 py-2">
+        <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
+          <GitFork className="h-3.5 w-3.5 text-muted-foreground" />
           <span>{spec.diagram_type || "Architecture & Boundary Diagram"}</span>
         </div>
         <div className="flex items-center gap-1">
-          <button
+          <Button
             type="button"
+            variant="outline"
+            size="icon-xs"
             onClick={() => setZoom((z) => Math.max(0.7, Number((z - 0.15).toFixed(2))))}
             aria-label="Zoom out diagram"
-            className="inline-grid h-7 w-7 place-items-center rounded border border-[#e3e5e9] bg-white text-[#4a4f5c] hover:bg-[#f2f3f5] cursor-pointer"
+            className="h-7 w-7 rounded border-input text-muted-foreground hover:text-foreground"
           >
             <ZoomOut className="h-3.5 w-3.5" />
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
+            variant="outline"
+            size="xs"
             onClick={() => setZoom(1)}
-            className="h-7 rounded border border-[#e3e5e9] bg-white px-2 font-mono text-[11px] font-medium text-[#4a4f5c] hover:bg-[#f2f3f5] cursor-pointer"
+            className="h-7 rounded border-input px-2 font-mono text-[11px] font-medium text-muted-foreground hover:text-foreground"
           >
             {Math.round(zoom * 100)}%
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
+            variant="outline"
+            size="icon-xs"
             onClick={() => setZoom((z) => Math.min(1.6, Number((z + 0.15).toFixed(2))))}
             aria-label="Zoom in diagram"
-            className="inline-grid h-7 w-7 place-items-center rounded border border-[#e3e5e9] bg-white text-[#4a4f5c] hover:bg-[#f2f3f5] cursor-pointer"
+            className="h-7 w-7 rounded border-input text-muted-foreground hover:text-foreground"
           >
             <ZoomIn className="h-3.5 w-3.5" />
-          </button>
+          </Button>
         </div>
       </div>
 
-      <div className="overflow-x-auto bg-white p-3">
+      <div className="overflow-x-auto bg-card p-3">
         <svg
           viewBox="0 0 780 320"
           style={{ width: `${Math.round(zoom * 100)}%`, minWidth: 560 }}
@@ -127,7 +139,7 @@ function InteractiveDiagramCanvas({ specJson }: { specJson: string }) {
               refY="3"
               orient="auto"
             >
-              <path d="M0,0 L7,3 L0,6 Z" fill="#64748b" />
+              <path d="M0,0 L7,3 L0,6 Z" fill="var(--muted-foreground)" />
             </marker>
           </defs>
 
@@ -139,8 +151,8 @@ function InteractiveDiagramCanvas({ specJson }: { specJson: string }) {
                 width={z.w}
                 height={z.h}
                 rx={8}
-                fill="#f8f9fb"
-                stroke="#d5d9e2"
+                fill="var(--muted)"
+                stroke="var(--border)"
                 strokeWidth={1.25}
                 strokeDasharray="4 3"
               />
@@ -149,7 +161,7 @@ function InteractiveDiagramCanvas({ specJson }: { specJson: string }) {
                 y={z.y + 18}
                 fontSize="9.5"
                 fontWeight="700"
-                fill="#6e7380"
+                fill="var(--muted-foreground)"
               >
                 {z.label.toUpperCase()}
               </text>
@@ -195,7 +207,7 @@ function InteractiveDiagramCanvas({ specJson }: { specJson: string }) {
                   y1={y1}
                   x2={x2}
                   y2={y2}
-                  stroke="#64748b"
+                  stroke="var(--muted-foreground)"
                   strokeWidth={1.5}
                   strokeOpacity={0.85}
                   markerEnd="url(#pa-arrow)"
@@ -208,8 +220,8 @@ function InteractiveDiagramCanvas({ specJson }: { specJson: string }) {
                       width={108}
                       height={16}
                       rx={4}
-                      fill="#ffffff"
-                      stroke="#d5d9e2"
+                      fill="var(--card)"
+                      stroke="var(--border)"
                     />
                     <text
                       x={0}
@@ -217,7 +229,7 @@ function InteractiveDiagramCanvas({ specJson }: { specJson: string }) {
                       textAnchor="middle"
                       fontSize="8.5"
                       fontWeight="600"
-                      fill="#374151"
+                      fill="var(--foreground)"
                     >
                       {e.protocol || e.label}
                     </text>
@@ -241,8 +253,8 @@ function InteractiveDiagramCanvas({ specJson }: { specJson: string }) {
                   width={n.w}
                   height={n.h}
                   rx={8}
-                  fill="#ffffff"
-                  stroke={active ? "#1f2128" : "#cbd5e1"}
+                  fill="var(--card)"
+                  stroke={active ? "var(--primary)" : "var(--border)"}
                   strokeWidth={active ? 2 : 1.25}
                 />
                 {n.stereotype && (
@@ -252,7 +264,7 @@ function InteractiveDiagramCanvas({ specJson }: { specJson: string }) {
                     textAnchor="middle"
                     fontSize="9.5"
                     fontWeight="600"
-                    fill="#6e7380"
+                    fill="var(--muted-foreground)"
                   >
                     «{n.stereotype}»
                   </text>
@@ -263,7 +275,7 @@ function InteractiveDiagramCanvas({ specJson }: { specJson: string }) {
                   textAnchor="middle"
                   fontSize="11.5"
                   fontWeight="700"
-                  fill="#1f2128"
+                  fill="var(--foreground)"
                 >
                   {n.label}
                 </text>
@@ -274,7 +286,7 @@ function InteractiveDiagramCanvas({ specJson }: { specJson: string }) {
                     textAnchor="middle"
                     fontSize="9.5"
                     fontFamily="monospace"
-                    fill="#475569"
+                    fill="var(--muted-foreground)"
                   >
                     {n.ports.join(" · ")}
                   </text>
@@ -285,23 +297,23 @@ function InteractiveDiagramCanvas({ specJson }: { specJson: string }) {
         </svg>
       </div>
 
-      <div className="border-t border-[#ebedf0] bg-[#fafafa] px-3.5 py-2 text-[11.5px] text-[#4a4f5c]">
+      <div className="border-t border-border bg-muted/40 px-3.5 py-2 text-[11.5px] text-muted-foreground">
         {selectedNode ? (
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <span className="font-semibold text-[#1f2128]">{selectedNode.label}</span>
+              <span className="font-semibold text-foreground">{selectedNode.label}</span>
               {selectedNode.stereotype && (
-                <span className="ml-2 font-mono text-[11px] text-[#6e7380]">
+                <span className="ml-2 font-mono text-[11px] text-muted-foreground">
                   «{selectedNode.stereotype}»
                 </span>
               )}
               {selectedNode.ports && selectedNode.ports.length > 0 && (
-                <span className="ml-2 font-mono text-[11px] text-[#374151]">
+                <span className="ml-2 font-mono text-[11px] text-foreground">
                   Ports: {selectedNode.ports.join(", ")}
                 </span>
               )}
             </div>
-            <span className="text-[11px] text-[#6e7380]">
+            <span className="text-[11px] text-muted-foreground">
               {edges
                 .filter((e) => e.from === selectedNode.id || e.to === selectedNode.id)
                 .map((e) => `${e.label || ""} (${e.protocol || ""})`)
@@ -309,14 +321,14 @@ function InteractiveDiagramCanvas({ specJson }: { specJson: string }) {
             </span>
           </div>
         ) : (
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#6e7380]">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
             {edges.slice(0, 4).map((e, idx) => (
               <span key={`${e.from}-${e.to}-f-${idx}`}>
-                <strong className="font-medium text-[#374151]">{e.label || e.from}</strong>
+                <strong className="font-medium text-foreground">{e.label || e.from}</strong>
                 {e.protocol ? ` (${e.protocol})` : ""}
               </span>
             ))}
-            <span className="ml-auto text-[10.5px] text-[#8a909e]">Click node to inspect</span>
+            <span className="ml-auto text-[10.5px] text-muted-foreground">Click node to inspect</span>
           </div>
         )}
       </div>
@@ -331,7 +343,7 @@ function renderInlineMarkdown(text: string): React.ReactNode {
       return (
         <code
           key={i}
-          className="rounded bg-[#f3f4f6] px-1.5 py-0.5 font-mono text-[11.5px] text-[#1f2128]"
+          className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11.5px] text-foreground"
         >
           {seg.slice(1, -1)}
         </code>
@@ -339,7 +351,7 @@ function renderInlineMarkdown(text: string): React.ReactNode {
     }
     if (seg.startsWith("**") && seg.endsWith("**") && seg.length > 4) {
       return (
-        <strong key={i} className="font-semibold text-[#1f2128]">
+        <strong key={i} className="font-semibold text-foreground">
           {seg.slice(2, -2)}
         </strong>
       );
@@ -372,7 +384,7 @@ function MarkdownDocBody({ markdown }: { markdown: string }) {
       blocks.push(
         <pre
           key={`pre-${i}`}
-          className="overflow-x-auto rounded-lg border border-[#e5e7eb] bg-[#f8f9fa] p-3 font-mono text-[11.5px] leading-relaxed text-[#1f2128]"
+          className="overflow-x-auto rounded-lg border border-border bg-muted/50 p-3 font-mono text-[11.5px] leading-relaxed text-foreground"
         >
           {codeLines.join("\n")}
         </pre>,
@@ -398,31 +410,37 @@ function MarkdownDocBody({ markdown }: { markdown: string }) {
         i++;
       }
       blocks.push(
-        <div key={`tbl-${i}`} className="overflow-x-auto rounded-lg border border-[#e3e5e9]">
+        <div key={`tbl-${i}`} className="overflow-x-auto rounded-lg border border-border">
           <table className="w-full border-collapse text-left text-xs">
-            <thead className="bg-[#f7f8fa] text-[11px] font-semibold text-[#4a4f5c]">
+            <thead className="bg-muted text-[11px] font-semibold text-muted-foreground">
               <tr>
                 {headerCells.map((h, ci) => (
-                  <th key={ci} className="border-b border-[#e3e5e9] px-3 py-2 whitespace-nowrap">
+                  <th key={ci} className="border-b border-border px-3 py-2 whitespace-nowrap">
                     {h}
                   </th>
                 ))}
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#f1f2f5] bg-white">
+            <tbody className="divide-y divide-border bg-card">
               {bodyRows.map((row, ri) => (
                 <tr key={ri}>
                   {row.map((cell, ci) => {
                     const upper = cell.toUpperCase();
-                    const pillTone =
-                      upper === "PASS" || upper === "APPROVED" || upper === "RETAIN" || upper === "SATISFIED"
-                        ? "inline-block rounded bg-[#f3f4f6] px-1.5 py-0.5 font-medium text-[#1f2128]"
-                        : upper === "FAIL" || upper === "REJECTED"
-                          ? "inline-block rounded bg-[#fef2f2] px-1.5 py-0.5 font-medium text-[#991b1b]"
-                          : "";
+                    const isOk =
+                      upper === "PASS" ||
+                      upper === "APPROVED" ||
+                      upper === "RETAIN" ||
+                      upper === "SATISFIED";
+                    const isBad = upper === "FAIL" || upper === "REJECTED";
                     return (
-                      <td key={ci} className="px-3 py-2 text-[#1f2128]">
-                        {pillTone ? <span className={pillTone}>{cell}</span> : renderInlineMarkdown(cell)}
+                      <td key={ci} className="px-3 py-2 text-foreground">
+                        {isOk ? (
+                          <StatusBadge label={cell} tone="ok" />
+                        ) : isBad ? (
+                          <StatusBadge label={cell} tone="bad" />
+                        ) : (
+                          renderInlineMarkdown(cell)
+                        )}
                       </td>
                     );
                   })}
@@ -437,7 +455,7 @@ function MarkdownDocBody({ markdown }: { markdown: string }) {
 
     if (line.startsWith("# ")) {
       blocks.push(
-        <h3 key={`h1-${i}`} className="text-[15px] font-bold text-[#1f2128]">
+        <h3 key={`h1-${i}`} className="text-[15px] font-bold text-foreground">
           {renderInlineMarkdown(line.slice(2))}
         </h3>,
       );
@@ -448,7 +466,7 @@ function MarkdownDocBody({ markdown }: { markdown: string }) {
       blocks.push(
         <h4
           key={`h2-${i}`}
-          className="pt-1 text-[13px] font-semibold uppercase tracking-[0.03em] text-[#4a4f5c]"
+          className="pt-1 text-[13px] font-semibold uppercase tracking-[0.03em] text-muted-foreground"
         >
           {renderInlineMarkdown(line.slice(3))}
         </h4>,
@@ -466,7 +484,7 @@ function MarkdownDocBody({ markdown }: { markdown: string }) {
         i++;
       }
       blocks.push(
-        <ul key={`ul-${i}`} className="list-disc space-y-1 pl-5 text-[12.5px] text-[#2c303a]">
+        <ul key={`ul-${i}`} className="list-disc space-y-1 pl-5 text-[12.5px] text-foreground">
           {items.map((it, idx) => (
             <li key={idx}>{renderInlineMarkdown(it)}</li>
           ))}
@@ -476,7 +494,7 @@ function MarkdownDocBody({ markdown }: { markdown: string }) {
     }
 
     blocks.push(
-      <p key={`p-${i}`} className="text-[12.5px] leading-relaxed text-[#2c303a]">
+      <p key={`p-${i}`} className="text-[12.5px] leading-relaxed text-foreground">
         {renderInlineMarkdown(line)}
       </p>,
     );
@@ -520,22 +538,25 @@ export function ArtifactDocumentViewer({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#ebedf0] pb-2.5 text-xs text-[#6e7380]">
-        <div className="flex flex-wrap items-center gap-2 min-w-0">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2.5 text-xs text-muted-foreground">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <SourceSystemBadge source={sourceSystem} />
           {externalId && (
-            <span className="font-mono text-[11.5px] font-medium text-[#1f2128]">
+            <span className="font-mono text-[11.5px] font-medium text-foreground">
               {externalId}
             </span>
           )}
           {versionLabel && <span>· {versionLabel}</span>}
           {classification && (
-            <span className="rounded bg-[#f3f4f6] px-1.5 py-0.5 text-[10.5px] font-medium text-[#4a4f5c]">
+            <Badge
+              variant="secondary"
+              className="rounded bg-muted px-1.5 py-0.5 text-[10.5px] font-medium text-muted-foreground"
+            >
               {classification}
-            </span>
+            </Badge>
           )}
           {sha256 && (
-            <span className="font-mono text-[11px] text-[#8a909e]">
+            <span className="font-mono text-[11px] text-muted-foreground">
               sha:{sha256.slice(0, 12)}
             </span>
           )}
@@ -546,18 +567,18 @@ export function ArtifactDocumentViewer({
               href={externalUrl}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1 rounded-md border border-[#e3e5e9] bg-white px-2.5 py-1 text-[11.5px] font-medium text-[#1f2128] hover:bg-[#f4f5f7]"
+              className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2.5 py-1 text-[11.5px] font-medium text-foreground hover:bg-muted"
             >
-              <ExternalLink className="h-3 w-3 text-[#6e7380]" />
+              <ExternalLink className="h-3 w-3 text-muted-foreground" />
               Open in {sourceSystem || "source"}
             </a>
           )}
           {fileId && (
             <a
               href={api.fileUrl(fileId, true)}
-              className="inline-flex items-center gap-1 rounded-md border border-[#e3e5e9] bg-white px-2.5 py-1 text-[11.5px] font-medium text-[#1f2128] hover:bg-[#f4f5f7]"
+              className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2.5 py-1 text-[11.5px] font-medium text-foreground hover:bg-muted"
             >
-              <Download className="h-3 w-3 text-[#6e7380]" />
+              <Download className="h-3 w-3 text-muted-foreground" />
               {fileName || "Download"}
             </a>
           )}
@@ -565,31 +586,33 @@ export function ArtifactDocumentViewer({
       </div>
 
       {highlights && highlights.length > 0 && (
-        <div className="space-y-2 border-b border-[#ebedf0] pb-3.5">
-          <div className="text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[#8a909e]">
+        <div className="space-y-2 border-b border-border pb-3.5">
+          <div className="text-[10.5px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
             Key Excerpts
           </div>
           <div className="space-y-2">
             {highlights.map((hl, idx) => (
               <div
                 key={`${hl.locator}-${idx}`}
-                className="flex flex-wrap items-start justify-between gap-3 border-l-2 border-[#d0d5dd] py-0.5 pl-3 text-xs"
+                className="flex flex-wrap items-start justify-between gap-3 border-l-2 border-border py-0.5 pl-3 text-xs"
               >
                 <div className="min-w-0 flex-1">
-                  <div className="font-mono text-[11px] font-semibold text-[#1f2128]">
+                  <div className="font-mono text-[11px] font-semibold text-foreground">
                     {hl.locator}
                   </div>
-                  <div className="mt-0.5 text-[#4a4f5c]">“{hl.excerpt}”</div>
+                  <div className="mt-0.5 text-muted-foreground">“{hl.excerpt}”</div>
                 </div>
                 {onPinHighlight && (
-                  <button
+                  <Button
                     type="button"
+                    variant="outline"
+                    size="xs"
                     onClick={() => onPinHighlight(hl)}
-                    className="inline-flex shrink-0 items-center gap-1 rounded border border-[#e3e5e9] bg-white px-2 py-0.5 text-[11px] font-medium text-[#1f2128] hover:bg-[#f4f5f7] cursor-pointer"
+                    className="shrink-0 rounded border-input px-2 py-0.5 text-[11px]"
                   >
-                    <Pin className="h-3 w-3 text-[#6e7380]" />
+                    <Pin className="h-3 w-3 text-muted-foreground" />
                     Use citation
-                  </button>
+                  </Button>
                 )}
               </div>
             ))}
@@ -600,21 +623,21 @@ export function ArtifactDocumentViewer({
       {hasDiagram && diagramSpecJson && <InteractiveDiagramCanvas specJson={diagramSpecJson} />}
 
       {hasMarkdown && contentMarkdown && (
-        <div className="rounded-lg border border-[#e5e7eb] bg-white p-4">
+        <div className="rounded-lg border border-border bg-card p-4">
           <MarkdownDocBody markdown={contentMarkdown} />
         </div>
       )}
 
       {!hasMarkdown && !hasDiagram && fileId && (
-        <div className="rounded-lg border border-[#e5e7eb] bg-[#fafafa] p-4 space-y-2">
-          <div className="flex items-center gap-2 text-xs font-medium text-[#1f2128]">
-            <FileText className="h-4 w-4 text-[#6e7380]" />
+        <div className="space-y-2 rounded-lg border border-border bg-muted/40 p-4">
+          <div className="flex items-center gap-2 text-xs font-medium text-foreground">
+            <FileText className="h-4 w-4 text-muted-foreground" />
             <span>Attached Artifact: {fileName || title}</span>
           </div>
           <iframe
             title={title}
             src={api.fileUrl(fileId, false)}
-            className="h-72 w-full rounded border border-[#e5e7eb] bg-white"
+            className="h-72 w-full rounded border border-border bg-background"
           />
         </div>
       )}

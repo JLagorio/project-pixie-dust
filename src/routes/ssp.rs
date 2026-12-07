@@ -9,7 +9,7 @@ use axum::{
 use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
-use crate::error::AppResult;
+use crate::error::{AppError, AppResult};
 use crate::models::{
     CreateSspRevisionReq, SspRevision, SspSection, UpdateSspSectionReq,
 };
@@ -83,6 +83,14 @@ pub(crate) async fn get_ssp(
     Path(program_id): Path<String>,
 ) -> AppResult<Json<SspBundle>> {
     let mut db = state.db();
+    let prog_exists: i64 = db.query_row(
+        "SELECT COUNT(*) FROM programs WHERE id = ?1",
+        [&program_id],
+        |r| r.get(0),
+    )?;
+    if prog_exists == 0 {
+        return Err(AppError::NotFound("Program not found".into()));
+    }
     let ts = now_iso();
     {
         let tx = db.transaction()?;
@@ -616,6 +624,15 @@ async fn create_ssp_comment(
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0, ?7)",
         params![id, program_id, req.section_key, actor, role, req.body, ts],
     )?;
+    record_audit(
+        &tx,
+        &actor,
+        "ssp.comment.create",
+        "ssp_comment",
+        &id,
+        Some(&program_id),
+        &format!("Added SSP comment on section {}", req.section_key),
+    )?;
     tx.commit()?;
     Ok((
         StatusCode::CREATED,
@@ -639,14 +656,42 @@ struct ToggleCommentReq {
 
 async fn toggle_ssp_comment(
     State(state): State<AppState>,
+    headers: HeaderMap,
     Path(id): Path<String>,
     Json(req): Json<ToggleCommentReq>,
 ) -> AppResult<StatusCode> {
-    let db = state.db();
-    db.execute(
+    let actor = actor_from_headers(&headers);
+    let mut db = state.db();
+    let (program_id, section_key): (String, String) = db
+        .query_row(
+            "SELECT program_id, section_key FROM ssp_comments WHERE id = ?1",
+            [&id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?
+        .ok_or_else(|| AppError::NotFound("SSP comment not found".into()))?;
+    let tx = db.transaction()?;
+    let rows = tx.execute(
         "UPDATE ssp_comments SET resolved = ?1 WHERE id = ?2",
         params![if req.resolved { 1 } else { 0 }, id],
     )?;
+    if rows == 0 {
+        return Err(AppError::NotFound("SSP comment not found".into()));
+    }
+    record_audit(
+        &tx,
+        &actor,
+        "ssp.comment.toggle",
+        "ssp_comment",
+        &id,
+        Some(&program_id),
+        &format!(
+            "{} SSP comment on section {}",
+            if req.resolved { "Resolved" } else { "Reopened" },
+            section_key
+        ),
+    )?;
+    tx.commit()?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -706,6 +751,14 @@ async fn draft_ssp_narrative(
     Ok(Json(serde_json::json!({ "draft": draft })))
 }
 
+fn html_escape(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&#39;")
+}
+
 pub(crate) async fn export_ssp(
     State(state): State<AppState>,
     Path((program_id, fmt)): Path<(String, String)>,
@@ -748,7 +801,7 @@ pub(crate) async fn export_ssp(
     let mut controls = c_stmt
         .query_map([&overview.program.id], map_control)?
         .collect::<rusqlite::Result<Vec<_>>>()?;
-    controls.sort_by(|a, b| natural_control_sort_key(&a.code).cmp(&natural_control_sort_key(&b.code)));
+    controls.sort_by_key(|a| natural_control_sort_key(&a.code));
 
     if fmt.eq_ignore_ascii_case("html") || fmt.eq_ignore_ascii_case("doc") {
         let mut html = format!(
@@ -758,25 +811,33 @@ pub(crate) async fn export_ssp(
              td,th{{border:1px solid #cbd5e1;padding:6px 8px;text-align:left;font-size:13px}}</style></head><body>\
              <h1>{} · {} System Security Plan</h1>\
              <p><strong>Categorization:</strong> C-{} / I-{} / A-{} &middot; <strong>RMF Step:</strong> {}</p>",
-            overview.program.code,
-            overview.program.code,
-            overview.program.name,
-            overview.program.confidentiality,
-            overview.program.integrity,
-            overview.program.availability,
-            overview.program.rmf_step
+            html_escape(&overview.program.code),
+            html_escape(&overview.program.code),
+            html_escape(&overview.program.name),
+            html_escape(&overview.program.confidentiality),
+            html_escape(&overview.program.integrity),
+            html_escape(&overview.program.availability),
+            html_escape(&overview.program.rmf_step)
         );
         for (title, status, by, at, content) in &sections {
             html.push_str(&format!(
-                "<h2>{title}</h2><p><em>{status} · Updated by {by} ({at})</em></p><p>{}</p>",
-                content.replace('\n', "<br/>")
+                "<h2>{}</h2><p><em>{} · Updated by {} ({})</em></p><p>{}</p>",
+                html_escape(title),
+                html_escape(status),
+                html_escape(by),
+                html_escape(at),
+                html_escape(content).replace('\n', "<br/>")
             ));
         }
         html.push_str("<h2>Section 11 · Controls</h2><table><tr><th>Code</th><th>Title</th><th>Implementation</th><th>Assessment</th><th>Narrative</th></tr>");
         for c in &controls {
             html.push_str(&format!(
                 "<tr><td><strong>{}</strong></td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
-                c.code, c.title, c.implementation_status, c.assessment_status, c.narrative
+                html_escape(&c.code),
+                html_escape(&c.title),
+                html_escape(&c.implementation_status),
+                html_escape(&c.assessment_status),
+                html_escape(&c.narrative)
             ));
         }
         html.push_str("</table></body></html>");

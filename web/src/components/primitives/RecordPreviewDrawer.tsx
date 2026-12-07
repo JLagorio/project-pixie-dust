@@ -1,4 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { cn } from "cn";
 import { api } from "../../api/client";
 import { useApp } from "../../context/AppContext";
 import {
@@ -38,6 +42,7 @@ import { ArtifactDocumentViewer, SourceSystemBadge } from "./ArtifactDocumentVie
 import { CommentsThread } from "./CommentsThread";
 import { Drawer } from "./Drawer";
 import { EditableDate, EditableProse, EditableSelect, EditableText } from "./Editable";
+import { LineTabs } from "./LineTabs";
 import { AuditTimelineCard } from "./RecordLayout";
 import {
   countMappedElements,
@@ -103,10 +108,21 @@ const KIND_META: Record<
 
 const toOptions = (opts: readonly string[]) => toSelectOptions(opts);
 
+function CodeChip({ children }: { children: ReactNode }) {
+  return (
+    <Badge
+      variant="secondary"
+      className="shrink-0 rounded-md bg-primary-soft px-2 py-0.5 font-mono text-[11.5px] font-semibold text-primary"
+    >
+      {children}
+    </Badge>
+  );
+}
+
 function PropRow({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex min-w-0 items-center gap-2 py-1">
-      <span className="w-[104px] shrink-0 text-[12px] font-medium text-[#6e7380]">
+      <span className="w-[104px] shrink-0 text-xs font-medium text-muted-foreground">
         {label}
       </span>
       <div className="min-w-0 flex-1">{children}</div>
@@ -258,16 +274,14 @@ export function RecordPreviewDrawer({
       const s = rec as unknown as SystemRecord;
       return (
         <>
-          <div className="space-y-2 border-b border-[#ebedf0] pb-4">
+          <div className="space-y-2 border-b border-border pb-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex min-w-0 flex-1 items-center gap-2">
-                <span className="shrink-0 rounded-md bg-[#e8efff] px-2 py-0.5 font-mono text-[11.5px] font-semibold text-[#0b5cff]">
-                  {s.code}
-                </span>
+                <CodeChip>{s.code}</CodeChip>
                 <EditableText
                   value={s.name}
                   ariaLabel="System name"
-                  displayClassName="text-[17px] font-semibold text-[#1f2128]"
+                  displayClassName="text-[17px] font-semibold text-foreground"
                   onSave={(next) =>
                     saveAndToast(() => api.updateSystem(s.id, { name: next }), "System updated")
                   }
@@ -324,7 +338,7 @@ export function RecordPreviewDrawer({
             </div>
           </div>
           <div className="space-y-1.5 py-3">
-            <div className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-[#6e7380]">
+            <div className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-muted-foreground">
               Boundary &amp; hardware scope
             </div>
             <EditableProse
@@ -347,17 +361,17 @@ export function RecordPreviewDrawer({
       const c = rec as unknown as Control;
       return (
         <>
-          <div className="space-y-2 border-b border-[#ebedf0] pb-4">
+          <div className="space-y-2 border-b border-border pb-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex min-w-0 flex-1 items-center gap-2">
-                <span className="shrink-0 rounded-md bg-[#e8efff] px-2 py-0.5 font-mono text-[11.5px] font-semibold text-[#0b5cff]">
-                  {c.code}
-                </span>
-                <span className="truncate text-[17px] font-semibold text-[#1f2128]">{c.title}</span>
+                <CodeChip>{c.code}</CodeChip>
+                <span className="truncate text-[17px] font-semibold text-foreground">{c.title}</span>
               </div>
               {c.assessment_status !== "Satisfied" && (
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="xs"
                   onClick={() =>
                     void saveAndToast(
                       () =>
@@ -368,10 +382,10 @@ export function RecordPreviewDrawer({
                       `${c.code} marked Satisfied`,
                     )
                   }
-                  className="rounded-lg bg-[#e8f8ef] px-2.5 py-1 text-[11.5px] font-semibold text-[#0b9163] hover:bg-[#d7f3e4] cursor-pointer"
+                  className="rounded-lg bg-success-soft px-2.5 py-1 text-[11.5px] font-semibold text-success hover:bg-success-soft/80 hover:text-success"
                 >
                   Mark Satisfied
-                </button>
+                </Button>
               )}
             </div>
             <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
@@ -432,7 +446,7 @@ export function RecordPreviewDrawer({
             </div>
           </div>
           <div className="space-y-1.5 py-3">
-            <div className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-[#6e7380]">
+            <div className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-muted-foreground">
               Implementation statement
             </div>
             <EditableProse
@@ -456,16 +470,14 @@ export function RecordPreviewDrawer({
       const r = rec as unknown as Requirement;
       return (
         <>
-          <div className="space-y-2 border-b border-[#ebedf0] pb-4">
+          <div className="space-y-2 border-b border-border pb-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex min-w-0 flex-1 items-center gap-2">
-                <span className="shrink-0 rounded-md bg-[#e8efff] px-2 py-0.5 font-mono text-[11.5px] font-semibold text-[#0b5cff]">
-                  {r.code}
-                </span>
+                <CodeChip>{r.code}</CodeChip>
                 <EditableText
                   value={r.title}
                   ariaLabel="Requirement title"
-                  displayClassName="text-[17px] font-semibold text-[#1f2128]"
+                  displayClassName="text-[17px] font-semibold text-foreground"
                   onSave={(next) =>
                     saveAndToast(
                       () => api.updateRequirement(r.id, { title: next }),
@@ -538,7 +550,7 @@ export function RecordPreviewDrawer({
             </div>
           </div>
           <div className="space-y-1.5 py-3">
-            <div className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-[#6e7380]">
+            <div className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-muted-foreground">
               Specification &amp; verification method
             </div>
             <EditableProse
@@ -561,17 +573,15 @@ export function RecordPreviewDrawer({
       const e = rec as unknown as Evidence;
       return (
         <>
-          <div className="space-y-2 border-b border-[#ebedf0] pb-4">
+          <div className="space-y-2 border-b border-border pb-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex min-w-0 flex-1 items-center gap-2">
-                <span className="shrink-0 rounded-md bg-[#e8efff] px-2 py-0.5 font-mono text-[11.5px] font-semibold text-[#0b5cff]">
-                  {e.code}
-                </span>
+                <CodeChip>{e.code}</CodeChip>
                 <SourceSystemBadge source={e.source_system} />
                 <EditableText
                   value={e.title}
                   ariaLabel="Evidence title"
-                  displayClassName="text-[17px] font-semibold text-[#1f2128]"
+                  displayClassName="text-[17px] font-semibold text-foreground"
                   onSave={(next) =>
                     saveAndToast(() => api.updateEvidence(e.id, { title: next }), "Evidence updated")
                   }
@@ -580,18 +590,20 @@ export function RecordPreviewDrawer({
               <div className="flex items-center gap-1.5">
                 <StatusBadge label={e.status} />
                 {e.status !== "Accepted" && (
-                  <button
+                  <Button
                     type="button"
+                    variant="ghost"
+                    size="xs"
                     onClick={() =>
                       void saveAndToast(
                         () => api.reviewEvidence(e.id, { status: "Accepted" }),
                         `${e.code} accepted`,
                       )
                     }
-                    className="rounded-lg bg-[#e8f8ef] px-2.5 py-1 text-[11.5px] font-semibold text-[#0b9163] hover:bg-[#d7f3e4] cursor-pointer"
+                    className="rounded-lg bg-success-soft px-2.5 py-1 text-[11.5px] font-semibold text-success hover:bg-success-soft/80 hover:text-success"
                   >
                     Approve
-                  </button>
+                  </Button>
                 )}
               </div>
             </div>
@@ -641,8 +653,8 @@ export function RecordPreviewDrawer({
             </div>
           </div>
           {e.review_note && (
-            <div className="py-2 text-[12.5px] text-[#4a4f5c]">
-              <span className="font-semibold text-[#1f2128]">Review note:</span> {e.review_note}
+            <div className="py-2 text-[12.5px] text-muted-foreground">
+              <span className="font-semibold text-foreground">Review note:</span> {e.review_note}
             </div>
           )}
         </>
@@ -653,13 +665,11 @@ export function RecordPreviewDrawer({
       const f = rec as unknown as Finding;
       return (
         <>
-          <div className="space-y-2 border-b border-[#ebedf0] pb-4">
+          <div className="space-y-2 border-b border-border pb-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex min-w-0 flex-1 items-center gap-2">
-                <span className="shrink-0 rounded-md bg-[#e8efff] px-2 py-0.5 font-mono text-[11.5px] font-semibold text-[#0b5cff]">
-                  {f.control_code || f.kind}
-                </span>
-                <span className="truncate text-[17px] font-semibold text-[#1f2128]">{f.title}</span>
+                <CodeChip>{f.control_code || f.kind}</CodeChip>
+                <span className="truncate text-[17px] font-semibold text-foreground">{f.title}</span>
               </div>
               <StatusBadge label={f.severity} />
             </div>
@@ -707,7 +717,7 @@ export function RecordPreviewDrawer({
             </div>
           </div>
           <div className="space-y-1.5 py-3">
-            <div className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-[#6e7380]">
+            <div className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-muted-foreground">
               Technical finding details
             </div>
             <EditableProse
@@ -730,13 +740,11 @@ export function RecordPreviewDrawer({
       const p = rec as unknown as PoamItem;
       return (
         <>
-          <div className="space-y-2 border-b border-[#ebedf0] pb-4">
+          <div className="space-y-2 border-b border-border pb-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex min-w-0 flex-1 items-center gap-2">
-                <span className="shrink-0 rounded-md bg-[#e8efff] px-2 py-0.5 font-mono text-[11.5px] font-semibold text-[#0b5cff]">
-                  {p.code}
-                </span>
-                <span className="truncate text-[17px] font-semibold text-[#1f2128]">{p.title}</span>
+                <CodeChip>{p.code}</CodeChip>
+                <span className="truncate text-[17px] font-semibold text-foreground">{p.title}</span>
               </div>
               <StatusBadge label={p.severity} />
             </div>
@@ -786,7 +794,7 @@ export function RecordPreviewDrawer({
             </div>
           </div>
           <div className="space-y-1.5 py-3">
-            <div className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-[#6e7380]">
+            <div className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-muted-foreground">
               Milestones &amp; remediation plan
             </div>
             <EditableProse
@@ -806,13 +814,11 @@ export function RecordPreviewDrawer({
       const r = rec as unknown as Risk;
       return (
         <>
-          <div className="space-y-2 border-b border-[#ebedf0] pb-4">
+          <div className="space-y-2 border-b border-border pb-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex min-w-0 flex-1 items-center gap-2">
-                <span className="shrink-0 rounded-md bg-[#e8efff] px-2 py-0.5 font-mono text-[11.5px] font-semibold text-[#0b5cff]">
-                  {r.control_code || "RISK"}
-                </span>
-                <span className="truncate text-[17px] font-semibold text-[#1f2128]">{r.title}</span>
+                <CodeChip>{r.control_code || "RISK"}</CodeChip>
+                <span className="truncate text-[17px] font-semibold text-foreground">{r.title}</span>
               </div>
               <StatusBadge label={r.severity} />
             </div>
@@ -864,7 +870,7 @@ export function RecordPreviewDrawer({
             </div>
           </div>
           <div className="space-y-1.5 py-3">
-            <div className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-[#6e7380]">
+            <div className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-muted-foreground">
               Mitigation rationale
             </div>
             <EditableProse
@@ -884,13 +890,11 @@ export function RecordPreviewDrawer({
       const s = rec as unknown as StigRule;
       return (
         <>
-          <div className="space-y-2 border-b border-[#ebedf0] pb-4">
+          <div className="space-y-2 border-b border-border pb-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex min-w-0 flex-1 items-center gap-2">
-                <span className="shrink-0 rounded-md bg-[#e8efff] px-2 py-0.5 font-mono text-[11.5px] font-semibold text-[#0b5cff]">
-                  {s.vuln_id}
-                </span>
-                <span className="truncate text-[16px] font-semibold text-[#1f2128]">{s.title}</span>
+                <CodeChip>{s.vuln_id}</CodeChip>
+                <span className="truncate text-base font-semibold text-foreground">{s.title}</span>
               </div>
               <StatusBadge label={s.severity} />
             </div>
@@ -907,22 +911,22 @@ export function RecordPreviewDrawer({
                 />
               </PropRow>
               <PropRow label="System">
-                <span className="truncate px-1.5 text-[13px] font-medium text-[#1f2128]">
+                <span className="truncate px-1.5 text-[13px] font-medium text-foreground">
                   {s.system_id || "—"}
                 </span>
               </PropRow>
               <PropRow label="Rule ID">
-                <span className="font-mono text-[12px] text-[#4a4f5c]">{s.rule_id}</span>
+                <span className="font-mono text-xs text-muted-foreground">{s.rule_id}</span>
               </PropRow>
               <PropRow label="Control">
-                <span className="font-mono text-[12px] text-[#4a4f5c]">
+                <span className="font-mono text-xs text-muted-foreground">
                   {s.control_code || "—"}
                 </span>
               </PropRow>
             </div>
           </div>
           <div className="space-y-1.5 py-3">
-            <div className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-[#6e7380]">
+            <div className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-muted-foreground">
               Verification comment
             </div>
             <EditableProse
@@ -943,16 +947,14 @@ export function RecordPreviewDrawer({
       const a = rec as unknown as Assessment;
       return (
         <>
-          <div className="space-y-2 border-b border-[#ebedf0] pb-4">
+          <div className="space-y-2 border-b border-border pb-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex min-w-0 flex-1 items-center gap-2">
-                <span className="shrink-0 rounded-md bg-[#e8efff] px-2 py-0.5 font-mono text-[11.5px] font-semibold text-[#0b5cff]">
-                  {a.kind}
-                </span>
+                <CodeChip>{a.kind}</CodeChip>
                 <EditableText
                   value={a.title}
                   ariaLabel="Assessment title"
-                  displayClassName="text-[17px] font-semibold text-[#1f2128]"
+                  displayClassName="text-[17px] font-semibold text-foreground"
                   onSave={(next) =>
                     saveAndToast(
                       () => api.updateAssessment(a.id, { title: next }),
@@ -1015,7 +1017,7 @@ export function RecordPreviewDrawer({
             </div>
           </div>
           <div className="space-y-1.5 py-3">
-            <div className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-[#6e7380]">
+            <div className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-muted-foreground">
               Scope &amp; findings summary
             </div>
             <EditableProse
@@ -1038,13 +1040,11 @@ export function RecordPreviewDrawer({
       const p = rec as unknown as SecurityPlanRecord;
       return (
         <>
-          <div className="space-y-2 border-b border-[#ebedf0] pb-4">
+          <div className="space-y-2 border-b border-border pb-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex min-w-0 flex-1 items-center gap-2">
-                <span className="shrink-0 rounded-md bg-[#e8efff] px-2 py-0.5 font-mono text-[11.5px] font-semibold text-[#0b5cff]">
-                  {p.code}
-                </span>
-                <span className="truncate text-[17px] font-semibold text-[#1f2128]">{p.title}</span>
+                <CodeChip>{p.code}</CodeChip>
+                <span className="truncate text-[17px] font-semibold text-foreground">{p.title}</span>
               </div>
               <StatusBadge label={p.status} />
             </div>
@@ -1094,7 +1094,7 @@ export function RecordPreviewDrawer({
             </div>
           </div>
           <div className="space-y-1.5 py-3">
-            <div className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-[#6e7380]">
+            <div className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-muted-foreground">
               Plan content
             </div>
             <EditableProse
@@ -1114,13 +1114,11 @@ export function RecordPreviewDrawer({
       const p = rec as unknown as PolicyRecord;
       return (
         <>
-          <div className="space-y-2 border-b border-[#ebedf0] pb-4">
+          <div className="space-y-2 border-b border-border pb-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex min-w-0 flex-1 items-center gap-2">
-                <span className="shrink-0 rounded-md bg-[#e8efff] px-2 py-0.5 font-mono text-[11.5px] font-semibold text-[#0b5cff]">
-                  {p.code}
-                </span>
-                <span className="truncate text-[17px] font-semibold text-[#1f2128]">{p.title}</span>
+                <CodeChip>{p.code}</CodeChip>
+                <span className="truncate text-[17px] font-semibold text-foreground">{p.title}</span>
               </div>
               <StatusBadge label={p.status} />
             </div>
@@ -1147,7 +1145,7 @@ export function RecordPreviewDrawer({
                 />
               </PropRow>
               <PropRow label="Category">
-                <span className="px-1.5 text-[13px] font-medium text-[#1f2128]">
+                <span className="px-1.5 text-[13px] font-medium text-foreground">
                   {p.category}
                 </span>
               </PropRow>
@@ -1166,7 +1164,7 @@ export function RecordPreviewDrawer({
             </div>
           </div>
           <div className="space-y-1.5 py-3">
-            <div className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-[#6e7380]">
+            <div className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-muted-foreground">
               Policy scope &amp; summary
             </div>
             <EditableProse
@@ -1196,43 +1194,41 @@ export function RecordPreviewDrawer({
         rec.description || rec.summary || rec.notes || rec.version || "",
       );
       return (
-        <div className="space-y-3 border-b border-[#ebedf0] pb-4">
+        <div className="space-y-3 border-b border-border pb-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex min-w-0 flex-1 items-center gap-2">
-              <span className="shrink-0 rounded-md bg-[#e8efff] px-2 py-0.5 font-mono text-[11.5px] font-semibold text-[#0b5cff]">
-                {codeVal}
-              </span>
-              <span className="truncate text-[17px] font-semibold text-[#1f2128]">{titleVal}</span>
+              <CodeChip>{codeVal}</CodeChip>
+              <span className="truncate text-[17px] font-semibold text-foreground">{titleVal}</span>
             </div>
             <StatusBadge label={statusVal} />
           </div>
           <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
             {Boolean(rec.owner) && (
               <PropRow label="Owner">
-                <span className="px-1.5 text-[13px] font-medium text-[#1f2128]">
+                <span className="px-1.5 text-[13px] font-medium text-foreground">
                   {String(rec.owner)}
                 </span>
               </PropRow>
             )}
             {Boolean(rec.due_date) && (
               <PropRow label="Due">
-                <span className="px-1.5 text-[13px] font-medium text-[#1f2128]">
+                <span className="px-1.5 text-[13px] font-medium text-foreground">
                   {String(rec.due_date)}
                 </span>
               </PropRow>
             )}
             {Boolean(rec.kind || rec.category) && (
               <PropRow label="Category">
-                <span className="px-1.5 text-[13px] font-medium text-[#1f2128]">
+                <span className="px-1.5 text-[13px] font-medium text-foreground">
                   {String(rec.kind || rec.category)}
                 </span>
               </PropRow>
             )}
           </div>
           {summaryVal && (
-            <div className="rounded-lg border border-[#ebedf0] bg-[#fafbfc] p-3 text-[13px] leading-relaxed text-[#373c49]">
+            <Card className="rounded-lg border-border bg-muted/40 p-3 text-[13px] leading-relaxed text-foreground shadow-none">
               {summaryVal}
-            </div>
+            </Card>
           )}
         </div>
       );
@@ -1240,13 +1236,11 @@ export function RecordPreviewDrawer({
 
     const asset = rec as unknown as InventoryAsset;
     return (
-      <div className="space-y-2 border-b border-[#ebedf0] pb-4">
+      <div className="space-y-2 border-b border-border pb-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex min-w-0 flex-1 items-center gap-2">
-            <span className="shrink-0 rounded-md bg-[#e8efff] px-2 py-0.5 font-mono text-[11.5px] font-semibold text-[#0b5cff]">
-              {asset.code}
-            </span>
-            <span className="truncate text-[17px] font-semibold text-[#1f2128]">{asset.name}</span>
+            <CodeChip>{asset.code}</CodeChip>
+            <span className="truncate text-[17px] font-semibold text-foreground">{asset.name}</span>
           </div>
           <StatusBadge label={asset.status} />
         </div>
@@ -1317,7 +1311,7 @@ export function RecordPreviewDrawer({
             />
           </PropRow>
           <PropRow label="Vendor">
-            <span className="px-1.5 text-[13px] font-medium text-[#1f2128]">{asset.vendor}</span>
+            <span className="px-1.5 text-[13px] font-medium text-foreground">{asset.vendor}</span>
           </PropRow>
         </div>
       </div>
@@ -1328,6 +1322,21 @@ export function RecordPreviewDrawer({
     String(
       rec.title || rec.name || rec.code || rec.vuln_id || current.id,
     ) || current.id;
+
+  const hasDocTab =
+    current.kind === "evidence" ||
+    current.kind === "plan" ||
+    current.kind === "policy";
+  const sheetTabs: Array<{
+    id: "preview" | "mapped" | "comments" | "history";
+    label: string;
+    count?: number;
+  }> = [
+    ...(hasDocTab ? [{ id: "preview" as const, label: "Document Preview" }] : []),
+    { id: "mapped", label: "Mapped elements", count: mappedCount },
+    { id: "comments", label: "Comments" },
+    { id: "history", label: "History", count: historyCount },
+  ];
 
   return (
     <Drawer
@@ -1347,15 +1356,15 @@ export function RecordPreviewDrawer({
       openFullLabel="Open full record"
     >
       {loading && !activeBundle ? (
-        <div className="py-10 text-center text-[13px] text-[#6e7380]">Loading record…</div>
+        <div className="py-10 text-center text-[13px] text-muted-foreground">Loading record…</div>
       ) : !activeBundle ? (
-        <div className="rounded-xl border border-[#ebedf0] bg-[#fafbfc] p-5 text-[13px] text-[#6e7380]">
-          Could not load record details. Click <strong>Open full record</strong> above to inspect.
-        </div>
+        <Card className="rounded-xl border-border bg-muted/40 p-5 text-[13px] text-muted-foreground shadow-none">
+          Could not load record details. Click <strong className="text-foreground">Open full record</strong> above to inspect.
+        </Card>
       ) : (
         <div className="space-y-4">
           {isNested && (
-            <div className="flex flex-wrap items-center gap-1.5 rounded-lg bg-[#f7f8fa] px-3 py-1.5 text-[11.5px] text-[#6e7380]">
+            <div className="flex flex-wrap items-center gap-1.5 rounded-lg bg-muted px-3 py-1.5 text-[11.5px] text-muted-foreground">
               {stack.map((s, idx) => (
                 <span key={`${s.kind}-${s.id}-${idx}`} className="inline-flex items-center gap-1">
                   {idx > 0 && <span>›</span>}
@@ -1371,11 +1380,12 @@ export function RecordPreviewDrawer({
                         );
                       }
                     }}
-                    className={`truncate max-w-[140px] ${
+                    className={cn(
+                      "max-w-[140px] truncate",
                       idx === stack.length - 1
-                        ? "font-semibold text-[#1f2128]"
-                        : "text-[#0b5cff] hover:underline cursor-pointer"
-                    }`}
+                        ? "font-semibold text-foreground"
+                        : "text-primary hover:underline cursor-pointer",
+                    )}
                   >
                     {s.label || s.id}
                   </button>
@@ -1386,57 +1396,12 @@ export function RecordPreviewDrawer({
 
           {renderHeaderAndFields()}
 
-          {(() => {
-            const hasDocTab =
-              current.kind === "evidence" ||
-              current.kind === "plan" ||
-              current.kind === "policy";
-            const sheetTabs: Array<{
-              key: "preview" | "mapped" | "comments" | "history";
-              label: string;
-              count?: number;
-            }> = [
-              ...(hasDocTab
-                ? [{ key: "preview" as const, label: "Document Preview" }]
-                : []),
-              { key: "mapped", label: "Mapped elements", count: mappedCount },
-              { key: "comments", label: "Comments" },
-              { key: "history", label: "History", count: historyCount },
-            ];
-            return (
-              <div className="flex items-center gap-5 overflow-x-auto border-b border-[#ebedf0]">
-                {sheetTabs.map((t) => {
-                  const active = tab === t.key;
-                  return (
-                    <button
-                      key={t.key}
-                      type="button"
-                      onClick={() => setTab(t.key)}
-                      className={`relative inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap pb-2.5 text-[13px] font-medium transition-colors cursor-pointer ${
-                        active ? "text-[#1f2128]" : "text-[#6e7380] hover:text-[#1f2128]"
-                      }`}
-                    >
-                      <span>{t.label}</span>
-                      {t.count !== undefined && (
-                        <span
-                          className={`num rounded-full px-1.5 py-0.5 text-[11px] font-semibold ${
-                            active
-                              ? "bg-[#e8efff] text-[#0b5cff]"
-                              : "bg-[#f2f3f5] text-[#4a4f5c]"
-                          }`}
-                        >
-                          {t.count}
-                        </span>
-                      )}
-                      {active && (
-                        <span className="absolute inset-x-0 bottom-0 h-[2px] rounded-lg bg-[#0b5cff]" />
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            );
-          })()}
+          <LineTabs
+            ariaLabel="Preview sections"
+            tabs={sheetTabs}
+            active={tab}
+            onChange={setTab}
+          />
 
           {tab === "preview" && current.kind === "evidence" && (() => {
             const evRec = rec as unknown as Evidence;

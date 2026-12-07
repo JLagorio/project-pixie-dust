@@ -1,9 +1,10 @@
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 
 use crate::error::AppResult;
+use crate::services::assurance::canonical_control_family;
 use crate::state::now_iso;
 
-pub const SEED_CORPUS_VERSION: &str = "supabase-v2";
+pub const SEED_CORPUS_VERSION: &str = "ppd-v1";
 
 pub fn ensure_seeded(conn: &Connection) -> AppResult<()> {
     let ver: Option<String> = conn
@@ -19,7 +20,19 @@ pub fn ensure_seeded(conn: &Connection) -> AppResult<()> {
         ensure_system_relations_seeded(conn)?;
         return Ok(());
     }
+    if ver.as_deref() == Some("\"supabase-v2\"") {
+        conn.execute(
+            "INSERT OR REPLACE INTO workspace_prefs (key, value_json, updated_at) VALUES ('seed_corpus_version', ?1, ?2)",
+            params![expected, now_iso()],
+        )?;
+        ensure_system_relations_seeded(conn)?;
+        return Ok(());
+    }
 
+    seed_fresh_workspace(conn)
+}
+
+pub fn seed_fresh_workspace(conn: &Connection) -> AppResult<()> {
     let tx = conn.unchecked_transaction()?;
     clear_all_tables(&tx)?;
     seed_all(&tx)?;
@@ -166,6 +179,7 @@ pub fn clear_all_tables(tx: &Transaction<'_>) -> AppResult<()> {
         DELETE FROM suppliers;
         DELETE FROM components;
         DELETE FROM products;
+        DELETE FROM federated_artifacts;
         DELETE FROM workspace_prefs;
         DELETE FROM audit_events;
         DELETE FROM comments;
@@ -241,13 +255,13 @@ pub fn seed_program_starters(
             format!("Categorization: Confidentiality {conf} / Integrity {integ} / Availability {avail}."),
         ),
         (
-            "s3",
-            "3 · Authorization Boundary & Interconnections",
+            "s5",
+            "5 · Authorization Boundary & Architecture",
             format!("Hardware, firmware, and external interfaces within the {code} authorization boundary."),
         ),
         (
-            "s4",
-            "4 · Control Implementation Summary",
+            "s11",
+            "11 · Control Implementation Statements (All Baseline Controls)",
             "Inherited, shared, and system-specific NIST SP 800-53 Rev 5 control narratives.".to_string(),
         ),
     ];
@@ -261,17 +275,18 @@ pub fn seed_program_starters(
     }
 
     let starter_controls = [
-        ("AC-2", "Account Management", "Access Control"),
-        ("AC-3", "Access Enforcement", "Access Control"),
-        ("AU-2", "Event Logging", "Audit & Accountability"),
-        ("CM-2", "Baseline Configuration", "Configuration Management"),
-        ("IA-2", "Identification and Authentication", "Identification & Authentication"),
-        ("RA-5", "Vulnerability Monitoring and Scanning", "Risk Assessment"),
-        ("SC-7", "Boundary Protection", "System & Communications Protection"),
-        ("SI-2", "Flaw Remediation", "System & Information Integrity"),
+        ("AC-2", "Account Management"),
+        ("AC-3", "Access Enforcement"),
+        ("AU-2", "Event Logging"),
+        ("CM-2", "Baseline Configuration"),
+        ("IA-2", "Identification and Authentication"),
+        ("RA-5", "Vulnerability Monitoring and Scanning"),
+        ("SC-7", "Boundary Protection"),
+        ("SI-2", "Flaw Remediation"),
     ];
-    for (ccode, ctitle, cfamily) in starter_controls {
+    for (ccode, ctitle) in starter_controls {
         let cid = format!("{program_id}-ctl-{}", ccode.to_lowercase());
+        let cfamily = canonical_control_family(ccode);
         tx.execute(
             "INSERT OR IGNORE INTO controls (id, program_id, code, title, family, baseline_status, implementation_status, assessment_status, responsibility, owner, narrative, parameter_values, updated_at)
              VALUES (?1, ?2, ?3, ?4, ?5, 'In baseline', 'Planned', 'No requirement', 'System-specific', ?6, '', '', ?7)",
@@ -283,11 +298,11 @@ pub fn seed_program_starters(
     Ok(())
 }
 
-/// Reset and populate the complete relational dataset synchronized from Supabase reference + demo scenarios.
+/// Reset and populate the complete Project Pixie Dust relational dataset.
 pub fn seed_all(tx: &Transaction<'_>) -> AppResult<()> {
     let ts = now_iso();
 
-    // 1. Personnel & Roles (16 @equinox.mil from Supabase + Workspace Owner)
+    // 1. Personnel & Roles (16 @equinox.mil + Workspace Owner)
     let users = [
         ("usr-1", "Ingrid Solberg", "ingrid.solberg@equinox.mil", "editor", "Anti-Tamper & Firmware Security Engineer (ISSE)", "641 · Systems Security Analyst", 1),
         ("usr-2", "Priya Raghavan", "priya.raghavan@equinox.mil", "editor", "Principal Product Security Engineer (ISSO · AD)", "461 · Systems Security Analyst", 1),
@@ -315,7 +330,7 @@ pub fn seed_all(tx: &Transaction<'_>) -> AppResult<()> {
         )?;
     }
 
-    // 2. Programs (All 9 Supabase Portfolio & Product Integration Programs)
+    // 2. Programs (All 9 Portfolio & Product Integration Programs)
     let programs = [
         (
             "PRG-1090",
@@ -452,7 +467,7 @@ pub fn seed_all(tx: &Transaction<'_>) -> AppResult<()> {
         )?;
     }
 
-    // RMF Role Assignments across Supabase Programs
+    // RMF Role Assignments across Programs
     let proles = [
         ("pr-1", "PRG-1090", "R. Calloway", "Authorizing Official (AO)"),
         ("pr-2", "PRG-1090", "D. Okafor", "Lead Assessor (SCA)"),
@@ -497,9 +512,9 @@ pub fn seed_all(tx: &Transaction<'_>) -> AppResult<()> {
     // Upgrade secondary program control postures so Home & Portfolio show varied, authentic RMF readiness
     tx.execute("UPDATE controls SET implementation_status='Implemented', assessment_status='Satisfied' WHERE program_id IN ('PRG-1013','PRG-1028')", [])?;
     tx.execute("UPDATE controls SET implementation_status='Implemented', assessment_status='Satisfied' WHERE program_id IN ('PRG-1041','PRG-2101') AND code != 'SI-2'", [])?;
-    tx.execute("UPDATE controls SET implementation_status='Partially Implemented', assessment_status='Partially satisfied' WHERE program_id='PRG-1041' AND code='SI-2'", [])?;
+    tx.execute("UPDATE controls SET implementation_status='Partially implemented', assessment_status='Partially satisfied' WHERE program_id='PRG-1041' AND code='SI-2'", [])?;
     tx.execute("UPDATE controls SET implementation_status='Implemented', assessment_status='Satisfied' WHERE program_id IN ('PRG-2102','PRG-2201') AND code IN ('AC-2','AC-3','AU-2','CM-2','IA-2')", [])?;
-    tx.execute("UPDATE controls SET implementation_status='Partially Implemented', assessment_status='Other than satisfied' WHERE program_id='PRG-0994' AND code IN ('RA-5','SI-2','CM-2')", [])?;
+    tx.execute("UPDATE controls SET implementation_status='Partially implemented', assessment_status='Other than satisfied' WHERE program_id='PRG-0994' AND code IN ('RA-5','SI-2','CM-2')", [])?;
     tx.execute("UPDATE controls SET implementation_status='Implemented', assessment_status='Satisfied' WHERE program_id='PRG-0994' AND code IN ('AC-2','AC-3','AU-2')", [])?;
     // Advance earlier gates for Authorized/Active programs so timeline spreads cleanly across 2026-2027
     tx.execute("UPDATE lifecycle_gates SET status='Approved', decided_by='R. Calloway', decided_at='2026-09-18', decision_type='Approved' WHERE program_id IN ('PRG-1041','PRG-1013','PRG-1028') AND seq <= 7", [])?;
@@ -540,49 +555,50 @@ pub fn seed_all(tx: &Transaction<'_>) -> AppResult<()> {
         ("AC-2(7)", "Privileged User Accounts", "Access Control", "Implemented", "Satisfied", "System-specific", "Joel Barrantes", "Privileged roles are bound to mission-specific RBAC groups enforced by Platform Management Controller (LRU-013).", "Quarterly review"),
         ("AC-3", "Access Enforcement", "Access Control", "Implemented", "Satisfied", "System-specific", "Ingrid Solberg", "Mandatory role-based access enforcement rejects unauthorized bus or maintenance commands and logs every denial.", "RBAC + Kernel SELinux enforcing"),
         ("AC-6", "Least Privilege", "Access Control", "Implemented", "Satisfied", "System-specific", "Ingrid Solberg", "Service and operator roles isolate cryptographic, flight software, and diagnostic privileges.", ""),
-        ("AC-11", "Device Lock", "Access Control", "Partially Implemented", "Partially satisfied", "System-specific", "Priya Raghavan", "Maintenance terminals lock after inactivity; ODP[02] timeout on LRU-014 pending update from 30m to 15m.", "AC-11_ODP[02]=15 minutes"),
+        ("AC-11", "Device Lock", "Access Control", "Partially implemented", "Partially satisfied", "System-specific", "Priya Raghavan", "Maintenance terminals lock after inactivity; ODP[02] timeout on LRU-014 pending update from 30m to 15m.", "AC-11_ODP[02]=15 minutes"),
         ("AC-17", "Remote Access", "Access Control", "Implemented", "Satisfied", "System-specific", "Joel Barrantes", "Remote maintenance passes exclusively via Maintenance Access Gateway (LRU-014) with hardware token MFA.", ""),
         ("AT-2", "Literacy Training and Awareness", "Awareness & Training", "Implemented", "Satisfied", "Inherited", "Joel Barrantes", "Enterprise Cyber Awareness completion tracked prior to CAC/network provisioning.", "Annual"),
         ("AU-2", "Event Logging", "Audit & Accountability", "Implemented", "Satisfied", "System-specific", "Victor Amsel", "Security-relevant events across all 20 LRUs stream to Security Log Collector (LRU-018).", ""),
-        ("AU-6", "Audit Record Review, Analysis, and Reporting", "Audit & Accountability", "Partially Implemented", "Partially satisfied", "System-specific", "Joel Barrantes", "Weekly automated correlation plus quarterly manual review; egress denial record metadata (FND-019) under update.", "Weekly"),
+        ("AU-6", "Audit Record Review, Analysis, and Reporting", "Audit & Accountability", "Partially implemented", "Partially satisfied", "System-specific", "Joel Barrantes", "Weekly automated correlation plus quarterly manual review; egress denial record metadata (FND-019) under update.", "Weekly"),
         ("AU-9", "Protection of Audit Information", "Audit & Accountability", "Implemented", "Satisfied", "System-specific", "Victor Amsel", "Audit store enforces append-only WORM storage keys held by independent ISSM hardware tokens.", ""),
         ("CA-2", "Control Assessments", "Assessment & Authorization", "Implemented", "Satisfied", "System-specific", "D. Okafor", "Independent NAVWAR SCA assessment completed Increment 1 (ASM-2026-001); Increment 2 active.", ""),
         ("CA-5", "Plan of Action and Milestones", "Assessment & Authorization", "Implemented", "Satisfied", "System-specific", "Ray Colston", "Open operational issues and assessment deficiencies tracked in POA&M with 30-day ISSM reviews.", "Monthly review"),
         ("CM-2", "Baseline Configuration", "Configuration Management", "Implemented", "Satisfied", "System-specific", "Ingrid Solberg", "Block 1 & Block 1.1 signed CycloneDX SBOM and hardware manifests maintained across 20 LRUs.", ""),
-        ("CM-6", "Configuration Settings", "Configuration Management", "Partially Implemented", "Other than satisfied", "System-specific", "Ingrid Solberg", "DISA RHEL 9 STIG hardening applied; CAT II exceptions tracked for tactical telemetry.", "STIG V2R1"),
+        ("CM-6", "Configuration Settings", "Configuration Management", "Partially implemented", "Other than satisfied", "System-specific", "Ingrid Solberg", "DISA RHEL 9 STIG hardening applied; CAT II exceptions tracked for tactical telemetry.", "STIG V2R1"),
         ("CM-7", "Least Functionality", "Configuration Management", "Implemented", "Satisfied", "System-specific", "Ingrid Solberg", "Unused ports, protocols, and compilers stripped from mission flight images.", ""),
-        ("CP-4", "Contingency Plan Testing", "Contingency Planning", "Partially Implemented", "Not assessed", "System-specific", "Amara Bell", "Whole-article failover drill queued ahead of Milestone C.", ""),
+        ("CP-4", "Contingency Plan Testing", "Contingency Planning", "Partially implemented", "Not assessed", "System-specific", "Amara Bell", "Whole-article failover drill queued ahead of Milestone C.", ""),
         ("IA-2", "Identification and Authentication (Organizational Users)", "Identification & Authentication", "Implemented", "Satisfied", "Inherited", "Priya Raghavan", "Phishing-resistant PIV/CAC hardware authentication inherited from PRG-1013 idp-core (IDP-CAP-MFA).", ""),
-        ("IA-2(2)", "Multifactor Authentication to Non-Privileged Accounts", "Identification & Authentication", "Partially Implemented", "Other than satisfied", "System-specific", "Priya Raghavan", "Flightline Maintenance Laptop (LRU-019) password-only logon flagged as FND-031.", ""),
+        ("IA-2(2)", "Multifactor Authentication to Non-Privileged Accounts", "Identification & Authentication", "Partially implemented", "Other than satisfied", "System-specific", "Priya Raghavan", "Flightline Maintenance Laptop (LRU-019) password-only logon flagged as FND-031.", ""),
         ("IA-5", "Authenticator Management", "Identification & Authentication", "Implemented", "Satisfied", "Inherited", "Victor Amsel", "Service X.509 device certificates issued via PRG-1013 IDP-CAP-PKI with 180-day automated rotation.", ""),
-        ("RA-5", "Vulnerability Monitoring and Scanning", "Risk Assessment", "Partially Implemented", "Other than satisfied", "System-specific", "Joel Barrantes", "Monthly ACAS scans execute; CVE-2024-6387 OpenSSH 9.6p1 open on LRU-001 pending CMP-X800-MC v2 adoption.", "Monthly scan; High <= 30 days"),
+        ("RA-5", "Vulnerability Monitoring and Scanning", "Risk Assessment", "Partially implemented", "Other than satisfied", "System-specific", "Joel Barrantes", "Monthly ACAS scans execute; CVE-2024-6387 OpenSSH 9.6p1 open on LRU-001 pending CMP-X800-MC v2 adoption.", "Monthly scan; High <= 30 days"),
         ("SA-10", "Developer Configuration Management", "System & Services Acquisition", "Implemented", "Satisfied", "System-specific", "Wes Duarte", "Signed Git commits and reproducible CI attestation enforced across all builds.", ""),
         ("SC-7", "Boundary Protection", "System & Communications Protection", "Implemented", "Satisfied", "System-specific", "Joel Barrantes", "Protected Network Gateway (LRU-007) enforces default-deny egress across domains.", ""),
         ("SC-12", "Cryptographic Key Establishment and Management", "System & Communications Protection", "Implemented", "Satisfied", "System-specific", "Wes Duarte", "NSA Type 1 / FIPS 140-3 Level 3 key management enforced across mission bus.", ""),
-        ("SI-2", "Flaw Remediation", "System & Information Integrity", "Partially Implemented", "Not assessed", "System-specific", "Ingrid Solberg", "Security patches vetted within 14 days on test rig; OpenSSH 9.8p1 patch for CVE-2024-6387 staged on Mission Computer.", "SI-02_ODP=30 days (High)"),
+        ("SI-2", "Flaw Remediation", "System & Information Integrity", "Partially implemented", "Not assessed", "System-specific", "Ingrid Solberg", "Security patches vetted within 14 days on test rig; OpenSSH 9.8p1 patch for CVE-2024-6387 staged on Mission Computer.", "SI-02_ODP=30 days (High)"),
         // 14 WS-X90 Cyber Resiliency Controls (OVL-WSX90-RESILIENCY)
         ("SA-24", "Design for Cyber Resiliency", "System & Services Acquisition", "Implemented", "Satisfied", "System-specific", "Ingrid Solberg", "WS-X90 architecture implements SP 800-160 v2r1 segmentation, heterogeneity, and verified failover goals.", "OVL-WSX90-RESILIENCY"),
         ("AC-4(21)", "Physical / Logical Separation of Information Flows", "Access Control", "Implemented", "Satisfied", "System-specific", "Wes Duarte", "Dedicated bus lanes isolate flight safety interlocks from payload telemetry.", ""),
         ("CP-11", "Alternate Communications Protocols", "Contingency Planning", "Implemented", "Satisfied", "System-specific", "Wes Duarte", "Tactical Data Radio (TDR-FW 8.3.0) falls back to anti-jam waveform under RF contested conditions.", ""),
-        ("CP-12", "Safe Mode", "Contingency Planning", "Partially Implemented", "Partially satisfied", "System-specific", "Ingrid Solberg", "Three firmware domains require safe-mode interlock verification under Block 1.1.", ""),
+        ("CP-12", "Safe Mode", "Contingency Planning", "Partially implemented", "Partially satisfied", "System-specific", "Ingrid Solberg", "Three firmware domains require safe-mode interlock verification under Block 1.1.", ""),
         ("CP-13", "Alternative Security Mechanisms", "Contingency Planning", "Implemented", "Satisfied", "System-specific", "Amara Bell", "Secondary offline key cache maintains command authentication during WAN disconnect.", ""),
         ("SC-7(22)", "Separate Subnets for Connecting to Different Security Domains", "System & Communications Protection", "Implemented", "Satisfied", "System-specific", "Wes Duarte", "Protected Network Gateway (PNG-FW 6.1.1) enforces VLAN/subnet isolation per domain.", ""),
         ("SC-29", "Heterogeneity", "System & Communications Protection", "Implemented", "Satisfied", "System-specific", "Ingrid Solberg", "Mission Computer (LRU-001) and Payload Controller (LRU-010) use distinct RTOS/kernel builds.", ""),
         ("SC-29(1)", "Virtualization Techniques", "System & Communications Protection", "Implemented", "Satisfied", "System-specific", "Ingrid Solberg", "Type-1 separation kernel isolates flight-critical partitions on MC-FW 4.3.0.", ""),
         ("SC-34", "Non-Modifiable Executable Programs", "System & Communications Protection", "Implemented", "Satisfied", "System-specific", "Ingrid Solberg", "Secure Boot Controller (SBC-FW 2.1.0) executes measured ROM boot of every partition.", ""),
         ("SC-36", "Distributed Processing and Storage", "System & Communications Protection", "Implemented", "Satisfied", "System-specific", "Priya Raghavan", "Secure Storage Module (SSM-FW 1.5.0) replicates state across dual canisters.", ""),
-        ("SC-36(1)", "Polling Techniques", "System & Communications Protection", "Partially Implemented", "Not assessed", "System-specific", "Amara Bell", "Cross-partition health polling cadence under Block 1.1 verification.", ""),
-        ("SI-4(13)", "Analyze Traffic and Event Patterns", "System & Information Integrity", "Partially Implemented", "Partially satisfied", "System-specific", "Joel Barrantes", "Security Log Collector (SLC 4.3.0 rule set 3.6) baselines outbound traffic per mission phase; REQ-262 objectives a[01]/c[01] satisfied, b[01] partial.", ""),
-        ("SI-14", "Non-Persistence", "System & Information Integrity", "Partially Implemented", "Other than satisfied", "System-specific", "Joel Barrantes", "Maintenance Laptop (LRU-019) non-persistent image 2026.10 staged pending Milestone C flightline rollout.", ""),
+        ("SC-36(1)", "Polling Techniques", "System & Communications Protection", "Partially implemented", "Not assessed", "System-specific", "Amara Bell", "Cross-partition health polling cadence under Block 1.1 verification.", ""),
+        ("SI-4(13)", "Analyze Traffic and Event Patterns", "System & Information Integrity", "Partially implemented", "Partially satisfied", "System-specific", "Joel Barrantes", "Security Log Collector (SLC 4.3.0 rule set 3.6) baselines outbound traffic per mission phase; REQ-262 objectives a[01]/c[01] satisfied, b[01] partial.", ""),
+        ("SI-14", "Non-Persistence", "System & Information Integrity", "Partially implemented", "Other than satisfied", "System-specific", "Joel Barrantes", "Maintenance Laptop (LRU-019) non-persistent image 2026.10 staged pending Milestone C flightline rollout.", ""),
         ("SI-14(1)", "Refresh from Trusted Sources", "System & Information Integrity", "Implemented", "Satisfied", "System-specific", "Ingrid Solberg", "Configuration Repository (CFG-REPO 2.9.0) signs and refreshes golden flightline images on reboot.", ""),
         // Key Findings-Linked Controls
-        ("AU-3", "Content of Audit Records", "Audit & Accountability", "Partially Implemented", "Partially satisfied", "System-specific", "Victor Amsel", "Egress denial records missing destination port & rule ID fields (FND-019).", ""),
-        ("AU-10", "Non-Repudiation", "Audit & Accountability", "Partially Implemented", "Other than satisfied", "System-specific", "Victor Amsel", "Payload arm/release signing key rotation chain verification gap flagged in FND-025.", ""),
-        ("SC-7(14)", "Protect Against Unauthorized Physical Connections", "System & Communications Protection", "Partially Implemented", "Other than satisfied", "System-specific", "Joel Barrantes", "Maintenance Access Gateway (LRU-014) service connector tamper seal fix open (FND-020).", ""),
-        ("SC-24", "Fail in Known State", "System & Communications Protection", "Partially Implemented", "Other than satisfied", "System-specific", "Ingrid Solberg", "In-partition integrity failures must force known safe state (FND-022).", ""),
+        ("AU-3", "Content of Audit Records", "Audit & Accountability", "Partially implemented", "Partially satisfied", "System-specific", "Victor Amsel", "Egress denial records missing destination port & rule ID fields (FND-019).", ""),
+        ("AU-10", "Non-Repudiation", "Audit & Accountability", "Partially implemented", "Other than satisfied", "System-specific", "Victor Amsel", "Payload arm/release signing key rotation chain verification gap flagged in FND-025.", ""),
+        ("SC-7(14)", "Protect Against Unauthorized Physical Connections", "System & Communications Protection", "Partially implemented", "Other than satisfied", "System-specific", "Joel Barrantes", "Maintenance Access Gateway (LRU-014) service connector tamper seal fix open (FND-020).", ""),
+        ("SC-24", "Fail in Known State", "System & Communications Protection", "Partially implemented", "Other than satisfied", "System-specific", "Ingrid Solberg", "In-partition integrity failures must force known safe state (FND-022).", ""),
     ];
-    for (idx, (code, title, fam, imp, asmt, resp, owner, narr, param)) in controls.iter().enumerate() {
+    for (idx, (code, title, _fam, imp, asmt, resp, owner, narr, param)) in controls.iter().enumerate() {
         let id = format!("PRG-1090-ctl-{:02}", idx + 1);
+        let fam = canonical_control_family(code);
         tx.execute(
             "INSERT INTO controls (id, program_id, code, title, family, baseline_status, implementation_status, assessment_status, responsibility, owner, narrative, parameter_values, updated_at)
              VALUES (?1, 'PRG-1090', ?2, ?3, ?4, 'In baseline', ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
@@ -679,7 +695,7 @@ pub fn seed_all(tx: &Transaction<'_>) -> AppResult<()> {
         )?;
     }
 
-    // 9. DISA RHEL 9 STIG Rules (keeping stig-3 & V-258042 + real DISA rules from Supabase original-poc)
+    // 9. DISA RHEL 9 STIG Rules (keeping stig-3 & V-258042 + baseline DISA rules)
     let stig = [
         ("stig-1", "SV-257824r958390_rule", "V-257824", "CAT I", "RHEL 9 must implement NIST FIPS 140-3 validated cryptography", "SC-12", "Not a Finding", "fips-mode-setup --check returns FIPS mode enabled across LRU-001.", "Verified on MC-FW 4.2.1."),
         ("stig-2", "SV-257984r991589_rule", "V-257984", "CAT II", "RHEL 9 must not permit SSH GSSAPI authentication without explicit mission requirement", "AC-17", "Not a Finding", "GSSAPIAuthentication no confirmed in /etc/ssh/sshd_config.", ""),
@@ -698,7 +714,7 @@ pub fn seed_all(tx: &Transaction<'_>) -> AppResult<()> {
         )?;
     }
 
-    // 10. POA&M Items & Risks (grounded in Supabase showcase + shared scenario)
+    // 10. POA&M Items & Risks (aligned with portfolio scenario)
     let poams = [
         ("poam-1", "PRG-1090", "POAM-001", "Adopt Mission Computer v2 (OpenSSH 9.8p1) to close CVE-2024-6387", "SI-2", Some("fnd-1"), "High", "In progress", "Ingrid Solberg", "2026-12-10", "1. Set LoginGraceTime 0 interim config (Done)\n2. Adopt CMP-X800-MC v2.0 OpenSSH 9.8p1 (Pending)\n3. Re-scan LRU-001 via ACAS (Due Dec 10)", "40 hrs SSE / Rig #2"),
         ("poam-2", "PRG-1090", "POAM-002", "Enforce hardware token MFA across flightline Maintenance Laptop (LRU-019)", "IA-2(2)", Some("fnd-2"), "Critical", "Open", "Priya Raghavan", "2026-12-10", "1. Stage MLT non-persistent 2026.10 image\n2. Enable PIV smartcard PAM stack", "ISSO + Ground Support"),
@@ -766,10 +782,10 @@ pub fn seed_all(tx: &Transaction<'_>) -> AppResult<()> {
     let ssp_secs = [
         ("s1", "1 · System Identification & Mission Purpose", "WS-X90 Sentinel Mission System (PRG-1090) spans 6 subsystems and 20 LRUs from Mission Computing (SUB-01) through Ground Support (SUB-06). System Owner: Ray Colston; ISSM: Joel Barrantes; ISSO: Priya Raghavan.", "Reviewed"),
         ("s2", "2 · Security Categorization (FIPS 199 / CNSSI 1253)", "System Impact: Confidentiality HIGH · Integrity HIGH · Availability MODERATE.\n\nTailored with CNSSI 1253 Allocation, Mission Assurance, Deployed Platform, and WS-X90 Cyber Resiliency (560 controls).", "Approved"),
-        ("s3", "3 · Authorization Boundary & Architecture", "Encompasses Mission Computer (LRU-001), Secure Boot (LRU-002), Protected Network Gateway (LRU-007), Maintenance Access Gateway (LRU-014), and Security Log Collector (LRU-018), inheriting 15 controls from PRG-1013 idp-core.", "Reviewed"),
-        ("s4", "4 · Access Control & Identification", "Hardware PIV/CAC MFA enforced via Enterprise Identity Provider (IDP-CAP-MFA) across ground support and maintenance interfaces.", "In progress"),
-        ("s5", "5 · Continuous Monitoring & Flaw Remediation", "Monthly ACAS and STIG scans plus 14 scheduled ConMon activities govern Block 1.1 ongoing authorization.", "In progress"),
-        ("s6", "6 · Contingency & Cyber Resiliency Engineering", "Aligned with NIST SP 800-160 Vol. 2 Rev. 1 goals: separation kernel (SC-29(1)), measured boot (SC-34), and traffic baselining (SI-4(13)).", "Draft"),
+        ("s5", "5 · Authorization Boundary & Architecture", "Encompasses Mission Computer (LRU-001), Secure Boot (LRU-002), Protected Network Gateway (LRU-007), Maintenance Access Gateway (LRU-014), and Security Log Collector (LRU-018), inheriting 15 controls from PRG-1013 idp-core.", "Reviewed"),
+        ("s8", "8 · Common Control Inheritance & Providers", "Hardware PIV/CAC MFA enforced via Enterprise Identity Provider (PRG-1013 idp-core / IDP-CAP-MFA) across ground support and maintenance interfaces.", "In progress"),
+        ("s9", "9 · Continuous Monitoring (ConMon) Strategy", "Monthly ACAS and STIG scans plus 14 scheduled ConMon activities govern Block 1.1 ongoing authorization.", "In progress"),
+        ("s11", "11 · Control Implementation Statements (All Baseline Controls)", "Aligned with NIST SP 800-160 Vol. 2 Rev. 1 goals: separation kernel (SC-29(1)), measured boot (SC-34), and traffic baselining (SI-4(13)).", "Draft"),
     ];
     for (skey, title, content, st) in ssp_secs {
         let id = format!("PRG-1090-ssp-{skey}");

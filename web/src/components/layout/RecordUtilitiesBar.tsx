@@ -1,11 +1,11 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
   ArrowUpRight,
-  Check,
   CheckCircle2,
   ChevronsLeft,
   Clock,
   Flag,
+  Globe,
   History,
   Lock,
   MessageSquare,
@@ -14,11 +14,26 @@ import {
   Ticket,
   Trash2,
 } from "lucide-react";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
+import { cn } from "cn";
 import { api } from "../../api/client";
 import { useApp } from "../../context/AppContext";
 import { registerEscapeHandler } from "../../lib/escape-stack";
 import { matchActiveRecordRoute, type RecordRouteKind } from "../../lib/routes";
-import { FINDING_SEVERITIES, toSelectOptions } from "../../lib/vocabulary";
+import {
+  COMMENT_VISIBILITIES,
+  FINDING_SEVERITIES,
+  TASK_PRIORITIES,
+  toSelectOptions,
+} from "../../lib/vocabulary";
 import type { AuditEvent, Comment, Finding, PoamItem, RecordDetailBundle, Task } from "../../types";
 import { DatePicker } from "../primitives/DatePicker";
 import { Select } from "../primitives/Select";
@@ -27,6 +42,8 @@ import { StatusBadge } from "../primitives/StatusBadge";
 export type UtilityPaneKey = "comments" | "issues" | "tasks" | "activity";
 
 const VALID_PANES: readonly UtilityPaneKey[] = ["comments", "issues", "tasks", "activity"];
+
+type CommentVisibility = (typeof COMMENT_VISIBILITIES)[number];
 
 function isUtilityPane(val: string | null): val is UtilityPaneKey {
   return Boolean(val && (VALID_PANES as readonly string[]).includes(val));
@@ -53,7 +70,7 @@ function initialsOf(name: string): string {
       .filter(Boolean)
       .slice(0, 2)
       .map((p) => p[0]?.toUpperCase() ?? "")
-      .join("") || "PA"
+      .join("") || "PD"
   );
 }
 
@@ -211,7 +228,7 @@ export function RecordUtilitiesBar() {
 
   // ---------- Pane 1: Notes & Comments state ----------
   const [noteBody, setNoteBody] = useState("");
-  const [noteVisibility, setNoteVisibility] = useState<"Internal" | "Assessor">("Internal");
+  const [noteVisibility, setNoteVisibility] = useState<CommentVisibility>("Internal");
   const [savingNote, setSavingNote] = useState(false);
 
   // ---------- Pane 2: Issues & POA&M state ----------
@@ -298,7 +315,13 @@ export function RecordUtilitiesBar() {
         body: trimmed,
       });
       setNoteBody("");
-      toast(noteVisibility === "Assessor" ? "Assessor-visible note saved" : "Internal note saved");
+      toast(
+        noteVisibility === "Assessor"
+          ? "Assessor-visible note saved"
+          : noteVisibility === "External"
+            ? "External note saved"
+            : "Internal note saved",
+      );
       bump();
     } catch (err) {
       toast(err instanceof Error ? err.message : "Failed to save note", "error");
@@ -466,7 +489,9 @@ export function RecordUtilitiesBar() {
   const renderPaneContent = () => {
     if (!bundle && loadingFallback) {
       return (
-        <div className="p-5 text-[13px] text-[#6e7380]">Loading {routeMatch.noun} context…</div>
+        <div className="p-5 text-[13px] text-muted-foreground">
+          Loading {routeMatch.noun} context…
+        </div>
       );
     }
 
@@ -475,54 +500,55 @@ export function RecordUtilitiesBar() {
         <div className="space-y-5">
           <div>
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-[16px] font-semibold tracking-[-0.01em] text-[#1f2128]">
+              <h2 className="text-base font-semibold tracking-[-0.01em] text-foreground">
                 Internal notes
               </h2>
               {identity.code && (
-                <span className="shrink-0 rounded-md bg-[#eef4ff] px-2 py-0.5 font-mono text-[11.5px] font-semibold text-[#0b5cff]">
+                <Badge
+                  variant="secondary"
+                  className="shrink-0 rounded-md bg-primary-soft px-2 py-0.5 font-mono text-[11.5px] font-semibold text-primary"
+                >
                   {identity.code}
-                </span>
+                </Badge>
               )}
             </div>
-            <p className="mt-1.5 text-[12.5px] leading-relaxed text-[#5e6370]">
+            <p className="mt-1.5 text-[12.5px] leading-relaxed text-muted-foreground">
               Add any feedback or questions you want to track for this {routeMatch.noun}.{" "}
               {noteVisibility === "Internal"
                 ? "Internal notes stay with your workspace team and are not shared with external assessors."
-                : "Assessor-visible notes are shared with reviewers during assessment."}
+                : noteVisibility === "Assessor"
+                  ? "Assessor-visible notes are shared with reviewers during assessment."
+                  : "External notes are visible to external partners and stakeholders."}
             </p>
           </div>
 
           <form onSubmit={handleSaveNote} className="space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <label
+              <Label
                 htmlFor="record-utility-note-input"
-                className="text-[13px] font-semibold text-[#1f2128]"
+                className="text-[13px] font-semibold text-foreground"
               >
                 Note
-              </label>
-              <div
-                role="group"
-                aria-label="Note visibility"
-                className="inline-flex rounded-lg border border-[#e3e5e9] bg-[#f6f7f9] p-0.5 text-[11px]"
+              </Label>
+              <Tabs
+                value={noteVisibility}
+                onValueChange={(v) => setNoteVisibility(v as CommentVisibility)}
               >
-                {(["Internal", "Assessor"] as const).map((vis) => (
-                  <button
-                    key={vis}
-                    type="button"
-                    onClick={() => setNoteVisibility(vis)}
-                    className={`rounded-md px-2 py-0.5 font-medium transition cursor-pointer ${
-                      noteVisibility === vis
-                        ? "bg-white text-[#1f2128] shadow-xs"
-                        : "text-[#6e7380] hover:text-[#1f2128]"
-                    }`}
-                  >
-                    {vis === "Assessor" ? "Assessor visible" : "Internal"}
-                  </button>
-                ))}
-              </div>
+                <TabsList className="h-7 rounded-lg bg-muted p-0.5">
+                  {COMMENT_VISIBILITIES.map((vis) => (
+                    <TabsTrigger
+                      key={vis}
+                      value={vis}
+                      className="h-6 rounded-md px-2 text-[11px] font-medium"
+                    >
+                      {vis}
+                    </TabsTrigger>
+                  ))}
+                </TabsList>
+              </Tabs>
             </div>
 
-            <textarea
+            <Textarea
               id="record-utility-note-input"
               rows={4}
               maxLength={NOTE_MAX_CHARS}
@@ -534,63 +560,78 @@ export function RecordUtilitiesBar() {
                 }
               }}
               placeholder={`Add a note as ${actor}…`}
-              className="w-full resize-y rounded-[8px] border border-[#cfd4dc] bg-white px-3 py-2.5 text-[13px] leading-relaxed text-[#1f2128] placeholder:text-[#8c92a0] focus:border-[#0b5cff] focus:outline-none focus:ring-2 focus:ring-[#0b5cff]/15"
+              className="resize-y rounded-lg border-input bg-background px-3 py-2.5 text-[13px] leading-relaxed text-foreground md:text-[13px]"
             />
 
             <div className="flex items-center justify-between gap-2">
-              <span className="num text-[12px] text-[#5e6370]">
+              <span className="num text-xs text-muted-foreground">
                 {noteBody.length}/{NOTE_MAX_CHARS}
               </span>
-              <span className="text-[11px] text-[#8c92a0]">⌘+Enter to save</span>
+              <span className="text-[11px] text-muted-foreground">⌘+Enter to save</span>
             </div>
 
             <div>
-              <button
+              <Button
                 type="submit"
+                size="sm"
                 disabled={!noteBody.trim() || savingNote}
-                className="inline-flex h-9 items-center justify-center rounded-[7px] bg-[#0b5cff] px-4 text-[13px] font-semibold text-white transition hover:bg-[#094ed6] disabled:opacity-50 cursor-pointer"
+                className="h-9 rounded-lg px-4 text-[13px] font-semibold"
               >
                 {savingNote ? "Saving…" : "Save"}
-              </button>
+              </Button>
             </div>
           </form>
 
           {comments.length === 0 ? (
-            <div className="rounded-[10px] border border-[#e3e5e9] bg-white p-5">
-              <div className="text-[14.5px] font-semibold text-[#1f2128]">No notes yet</div>
-              <p className="mt-1.5 text-[12.5px] leading-relaxed text-[#5e6370]">
+            <div className="rounded-[10px] border border-border bg-card p-5">
+              <div className="text-[14.5px] font-semibold text-foreground">No notes yet</div>
+              <p className="mt-1.5 text-[12.5px] leading-relaxed text-muted-foreground">
                 Add notes to track feedback, questions, or important details for this{" "}
                 {routeMatch.noun}.
               </p>
             </div>
           ) : (
             <div className="space-y-2.5 pt-1">
-              <div className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-[#6e7380]">
+              <div className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-muted-foreground">
                 Saved notes ({comments.length})
               </div>
               {comments.map((c) => (
                 <div
                   key={c.id}
-                  className="group rounded-[10px] border border-[#e3e5e9] bg-[#fafbfc] p-3.5 transition hover:border-[#cfd4dc] hover:bg-white"
+                  className="group rounded-[10px] border border-border bg-muted/40 p-3.5 transition hover:border-input hover:bg-card"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2">
-                      <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#e8efff] text-[10.5px] font-bold text-[#0b5cff]">
-                        {initialsOf(c.author)}
-                      </span>
+                      <Avatar size="sm" className="h-6 w-6">
+                        <AvatarFallback className="bg-primary-soft text-[10.5px] font-bold text-primary">
+                          {initialsOf(c.author)}
+                        </AvatarFallback>
+                      </Avatar>
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="truncate text-[12.5px] font-semibold text-[#1f2128]">
+                          <span className="truncate text-[12.5px] font-semibold text-foreground">
                             {c.author}
                           </span>
-                          {c.visibility === "Assessor" || c.visibility === "External" ? (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-[#ebf5ff] px-2 py-0.5 text-[10px] font-semibold text-[#0b5cff]">
+                          {c.visibility === "Assessor" && (
+                            <Badge
+                              variant="secondary"
+                              className="inline-flex items-center gap-1 bg-info-soft px-2 py-0.5 text-[10px] font-semibold text-info"
+                            >
                               <Lock className="h-2.5 w-2.5" />
                               Assessor
-                            </span>
-                          ) : null}
+                            </Badge>
+                          )}
+                          {c.visibility === "External" && (
+                            <Badge
+                              variant="secondary"
+                              className="inline-flex items-center gap-1 bg-warning-soft px-2 py-0.5 text-[10px] font-semibold text-warning"
+                            >
+                              <Globe className="h-2.5 w-2.5" />
+                              External
+                            </Badge>
+                          )}
                         </div>
-                        <div className="flex items-center gap-1.5 text-[11px] text-[#6e7380]">
+                        <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
                           {c.author_role && <span className="truncate">{c.author_role}</span>}
                           {c.author_role && <span>·</span>}
                           <span className="num shrink-0">{formatTimestamp(c.created_at)}</span>
@@ -599,18 +640,20 @@ export function RecordUtilitiesBar() {
                     </div>
 
                     {c.author === actor && (
-                      <button
+                      <Button
                         type="button"
+                        variant="ghost"
+                        size="icon-xs"
                         onClick={() => void handleDeleteNote(c.id)}
                         aria-label="Delete note"
                         title="Delete note"
-                        className="rounded-md p-1 text-[#8c92a0] opacity-0 transition group-hover:opacity-100 hover:bg-[#fee2e2] hover:text-[#dc2626] focus:opacity-100 cursor-pointer"
+                        className="rounded-md text-muted-foreground opacity-0 transition group-hover:opacity-100 hover:bg-danger-soft hover:text-danger focus:opacity-100"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
-                      </button>
+                      </Button>
                     )}
                   </div>
-                  <p className="mt-2 whitespace-pre-wrap text-[13px] leading-relaxed text-[#252830]">
+                  <p className="mt-2 whitespace-pre-wrap text-[13px] leading-relaxed text-foreground">
                     {c.body}
                   </p>
                 </div>
@@ -627,16 +670,19 @@ export function RecordUtilitiesBar() {
         <div className="space-y-4">
           <div>
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-[16px] font-semibold tracking-[-0.01em] text-[#1f2128]">
+              <h2 className="text-base font-semibold tracking-[-0.01em] text-foreground">
                 Issues &amp; POA&amp;M
               </h2>
               {identity.code && (
-                <span className="shrink-0 rounded-md bg-[#eef4ff] px-2 py-0.5 font-mono text-[11.5px] font-semibold text-[#0b5cff]">
+                <Badge
+                  variant="secondary"
+                  className="shrink-0 rounded-md bg-primary-soft px-2 py-0.5 font-mono text-[11.5px] font-semibold text-primary"
+                >
                   {identity.code}
-                </span>
+                </Badge>
               )}
             </div>
-            <p className="mt-1 text-[12.5px] text-[#5e6370]">
+            <p className="mt-1 text-[12.5px] text-muted-foreground">
               {openIssuesCount === 0
                 ? `There are 0 open issues associated with this ${routeMatch.noun}.`
                 : `${openFindings.length} open finding${openFindings.length === 1 ? "" : "s"} and ${openPoams.length} active POA&M item${openPoams.length === 1 ? "" : "s"}.`}
@@ -645,50 +691,56 @@ export function RecordUtilitiesBar() {
 
           {canCreateInProgram && !issueFormKind && (
             <div className="flex flex-wrap items-center gap-2">
-              <button
+              <Button
                 type="button"
+                variant="outline"
+                size="sm"
                 onClick={() => {
                   setIssueSeverity("High");
                   setIssueFormKind("finding");
                 }}
-                className="inline-flex h-8 items-center gap-1.5 rounded-[7px] border border-[#0b5cff] bg-white px-3 text-[12px] font-semibold text-[#0b5cff] transition hover:bg-[#eef4ff] cursor-pointer"
+                className="h-8 rounded-lg border-primary text-xs font-semibold text-primary hover:bg-primary-soft hover:text-primary"
               >
                 <Plus className="h-3.5 w-3.5" />
                 Log finding
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
+                variant="outline"
+                size="sm"
                 onClick={() => {
                   setIssueSeverity("Moderate");
                   setIssueFormKind("poam");
                 }}
-                className="inline-flex h-8 items-center gap-1.5 rounded-[7px] border border-[#d6dae2] bg-white px-3 text-[12px] font-medium text-[#1f2128] transition hover:bg-[#f6f7f8] cursor-pointer"
+                className="h-8 rounded-lg border-input text-xs font-medium"
               >
-                <Plus className="h-3.5 w-3.5 text-[#5e6370]" />
+                <Plus className="h-3.5 w-3.5 text-muted-foreground" />
                 Create POA&amp;M
-              </button>
+              </Button>
             </div>
           )}
 
           {issueFormKind && (
             <form
               onSubmit={handleCreateIssue}
-              className="pa-utility-pane-enter space-y-3 rounded-[10px] border border-[#cfd4dc] bg-[#fafbfc] p-3.5"
+              className="pa-utility-pane-enter space-y-3 rounded-[10px] border border-border bg-muted/40 p-3.5"
             >
               <div className="flex items-center justify-between">
-                <span className="text-[12.5px] font-semibold text-[#1f2128]">
+                <span className="text-[12.5px] font-semibold text-foreground">
                   {issueFormKind === "finding" ? "Log finding in context" : "New POA&M item"}
                 </span>
                 {identity.controlCode && (
-                  <span className="font-mono text-[11px] font-semibold text-[#0b5cff]">
+                  <span className="font-mono text-[11px] font-semibold text-primary">
                     {identity.controlCode}
                   </span>
                 )}
               </div>
 
               <div>
-                <label className="mb-1 block text-[11.5px] font-medium text-[#4a4f5c]">Title</label>
-                <input
+                <Label className="mb-1 block text-[11.5px] font-medium text-muted-foreground">
+                  Title
+                </Label>
+                <Input
                   required
                   value={issueTitle}
                   onChange={(e) => setIssueTitle(e.target.value)}
@@ -697,14 +749,14 @@ export function RecordUtilitiesBar() {
                       ? "Describe deficiency or test failure…"
                       : "Remediation action title…"
                   }
-                  className="w-full rounded-[8px] border border-[#d6dae2] bg-white px-2.5 py-1.5 text-[12.5px] text-[#1f2128] focus:border-[#0b5cff] focus:outline-none"
+                  className="h-8 rounded-lg border-input bg-background px-2.5 text-[12.5px] md:text-[12.5px]"
                 />
               </div>
 
               <div>
-                <label className="mb-1 block text-[11.5px] font-medium text-[#4a4f5c]">
+                <Label className="mb-1 block text-[11.5px] font-medium text-muted-foreground">
                   Severity
-                </label>
+                </Label>
                 <Select
                   variant="compact"
                   className="w-full"
@@ -715,68 +767,73 @@ export function RecordUtilitiesBar() {
               </div>
 
               <div>
-                <label className="mb-1 block text-[11.5px] font-medium text-[#4a4f5c]">
+                <Label className="mb-1 block text-[11.5px] font-medium text-muted-foreground">
                   {issueFormKind === "finding" ? "Technical details" : "Milestones"}
-                </label>
-                <textarea
+                </Label>
+                <Textarea
                   rows={2}
                   value={issueDetail}
                   onChange={(e) => setIssueDetail(e.target.value)}
                   placeholder="Optional context…"
-                  className="w-full rounded-[8px] border border-[#d6dae2] bg-white px-2.5 py-1.5 text-[12.5px] text-[#1f2128] focus:border-[#0b5cff] focus:outline-none"
+                  className="rounded-lg border-input bg-background px-2.5 py-1.5 text-[12.5px] md:text-[12.5px]"
                 />
               </div>
 
               <div className="flex items-center justify-end gap-2 pt-1">
-                <button
+                <Button
                   type="button"
+                  variant="outline"
+                  size="sm"
                   onClick={() => setIssueFormKind(null)}
-                  className="h-8 rounded-[7px] border border-[#d6dae2] bg-white px-3 text-[12px] font-medium text-[#4a4f5c] hover:bg-[#f2f3f5] cursor-pointer"
+                  className="h-8 rounded-lg text-xs"
                 >
                   Cancel
-                </button>
-                <button
+                </Button>
+                <Button
                   type="submit"
+                  size="sm"
                   disabled={!issueTitle.trim() || savingIssue}
-                  className="h-8 rounded-[7px] bg-[#0b5cff] px-3.5 text-[12px] font-semibold text-white hover:bg-[#094ed6] disabled:opacity-50 cursor-pointer"
+                  className="h-8 rounded-lg text-xs font-semibold"
                 >
                   {savingIssue
                     ? "Saving…"
                     : issueFormKind === "finding"
                       ? "Log finding"
                       : "Create POA&M"}
-                </button>
+                </Button>
               </div>
             </form>
           )}
 
           {findings.length === 0 && poamItems.length === 0 ? (
-            <div className="rounded-[10px] border border-[#e3e5e9] bg-white p-5">
-              <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[#eef4ff] text-[#0b5cff]">
+            <div className="rounded-[10px] border border-border bg-card p-5">
+              <div className="flex h-11 w-11 items-center justify-center rounded-full bg-primary-soft text-primary">
                 <Ticket className="h-5 w-5" />
               </div>
-              <div className="mt-3 text-[14.5px] font-semibold text-[#1f2128]">
+              <div className="mt-3 text-[14.5px] font-semibold text-foreground">
                 Coordinate remediation across teams
               </div>
-              <p className="mt-1 text-[12.5px] leading-relaxed text-[#5e6370]">
+              <p className="mt-1 text-[12.5px] leading-relaxed text-muted-foreground">
                 Log assessment findings or create POA&amp;M items directly from this{" "}
                 {routeMatch.noun} without losing your place.
               </p>
               {canCreateInProgram && !issueFormKind && (
-                <button
+                <Button
                   type="button"
+                  variant="outline"
+                  size="sm"
                   onClick={() => setIssueFormKind("finding")}
-                  className="mt-3.5 inline-flex h-8 items-center gap-1.5 rounded-[7px] border border-[#0b5cff] bg-white px-3 text-[12px] font-semibold text-[#0b5cff] hover:bg-[#eef4ff] cursor-pointer"
+                  className="mt-3.5 h-8 rounded-lg border-primary text-xs font-semibold text-primary hover:bg-primary-soft hover:text-primary"
                 >
                   Log finding
-                </button>
+                </Button>
               )}
             </div>
           ) : (
             <div className="space-y-4">
               {findings.length > 0 && (
                 <div className="space-y-2">
-                  <div className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-[#6e7380]">
+                  <div className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-muted-foreground">
                     Findings ({findings.length})
                   </div>
                   {findings.map((f) => (
@@ -784,24 +841,27 @@ export function RecordUtilitiesBar() {
                       key={f.id}
                       type="button"
                       onClick={() => navigate(`/findings/${encodeURIComponent(f.id)}`)}
-                      className="group flex w-full flex-col gap-1.5 rounded-[10px] border border-[#e3e5e9] bg-white p-3 text-left transition hover:border-[#b9d0ff] hover:bg-[#fafcff] cursor-pointer"
+                      className="group flex w-full flex-col gap-1.5 rounded-[10px] border border-border bg-card p-3 text-left transition hover:border-info-border hover:bg-primary-soft/30 cursor-pointer"
                     >
                       <div className="flex items-start justify-between gap-2">
-                        <span className="text-[13px] font-semibold text-[#1f2128] group-hover:text-[#0b5cff]">
+                        <span className="text-[13px] font-semibold text-foreground group-hover:text-primary">
                           {f.title}
                         </span>
-                        <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-[#8c92a0] group-hover:text-[#0b5cff]" />
+                        <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground group-hover:text-primary" />
                       </div>
                       <div className="flex flex-wrap items-center gap-1.5">
                         <StatusBadge label={f.severity} />
                         <StatusBadge label={f.status} />
                         {f.control_code && (
-                          <span className="rounded bg-[#f2f3f5] px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-[#4a4f5c]">
+                          <Badge
+                            variant="secondary"
+                            className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-muted-foreground"
+                          >
                             {f.control_code}
-                          </span>
+                          </Badge>
                         )}
                       </div>
-                      <div className="flex items-center justify-between text-[11.5px] text-[#6e7380]">
+                      <div className="flex items-center justify-between text-[11.5px] text-muted-foreground">
                         <span>{f.owner || "Unassigned"}</span>
                         {f.due_date && <span className="num">Due {f.due_date}</span>}
                       </div>
@@ -812,7 +872,7 @@ export function RecordUtilitiesBar() {
 
               {poamItems.length > 0 && (
                 <div className="space-y-2">
-                  <div className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-[#6e7380]">
+                  <div className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-muted-foreground">
                     POA&amp;M items ({poamItems.length})
                   </div>
                   {poamItems.map((p) => (
@@ -820,18 +880,18 @@ export function RecordUtilitiesBar() {
                       key={p.id}
                       type="button"
                       onClick={() => navigate(`/poam/${encodeURIComponent(p.id)}`)}
-                      className="group flex w-full flex-col gap-1.5 rounded-[10px] border border-[#e3e5e9] bg-white p-3 text-left transition hover:border-[#b9d0ff] hover:bg-[#fafcff] cursor-pointer"
+                      className="group flex w-full flex-col gap-1.5 rounded-[10px] border border-border bg-card p-3 text-left transition hover:border-info-border hover:bg-primary-soft/30 cursor-pointer"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-[11px] font-semibold text-[#0b5cff]">
+                        <span className="font-mono text-[11px] font-semibold text-primary">
                           {p.code}
                         </span>
                         <StatusBadge label={p.status} />
                       </div>
-                      <div className="text-[13px] font-semibold text-[#1f2128] group-hover:text-[#0b5cff]">
+                      <div className="text-[13px] font-semibold text-foreground group-hover:text-primary">
                         {p.title}
                       </div>
-                      <div className="flex items-center justify-between text-[11.5px] text-[#6e7380]">
+                      <div className="flex items-center justify-between text-[11.5px] text-muted-foreground">
                         <span>{p.owner || "Unassigned"}</span>
                         {p.due_date && <span className="num">Due {p.due_date}</span>}
                       </div>
@@ -850,59 +910,60 @@ export function RecordUtilitiesBar() {
         <div className="space-y-4">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <h2 className="text-[16px] font-semibold tracking-[-0.01em] text-[#1f2128]">Tasks</h2>
-              <p className="mt-1 text-[12.5px] text-[#5e6370]">
+              <h2 className="text-base font-semibold tracking-[-0.01em] text-foreground">Tasks</h2>
+              <p className="mt-1 text-[12.5px] text-muted-foreground">
                 {openTasks.length === 0
                   ? `No open tasks associated with this ${routeMatch.noun}.`
                   : `${openTasks.length} open task${openTasks.length === 1 ? "" : "s"} in context.`}
               </p>
             </div>
             {!taskFormOpen && (
-              <button
+              <Button
                 type="button"
+                size="sm"
                 onClick={openNewTaskForm}
-                className="inline-flex h-8 shrink-0 items-center gap-1 rounded-[7px] bg-[#0b5cff] px-3 text-[12px] font-semibold text-white hover:bg-[#094ed6] cursor-pointer"
+                className="h-8 shrink-0 rounded-lg text-xs font-semibold"
               >
                 <Plus className="h-3.5 w-3.5" />
                 New task
-              </button>
+              </Button>
             )}
           </div>
 
           {taskFormOpen && (
             <form
               onSubmit={handleCreateTask}
-              className="pa-utility-pane-enter space-y-3 rounded-[10px] border border-[#cfd4dc] bg-[#fafbfc] p-3.5"
+              className="pa-utility-pane-enter space-y-3 rounded-[10px] border border-border bg-muted/40 p-3.5"
             >
               <div className="flex items-center justify-between">
-                <span className="text-[12.5px] font-semibold text-[#1f2128]">
+                <span className="text-[12.5px] font-semibold text-foreground">
                   Assign task in context
                 </span>
                 {identity.code && (
-                  <span className="font-mono text-[11px] font-semibold text-[#0b5cff]">
+                  <span className="font-mono text-[11px] font-semibold text-primary">
                     {identity.code}
                   </span>
                 )}
               </div>
 
               <div>
-                <label className="mb-1 block text-[11.5px] font-medium text-[#4a4f5c]">
+                <Label className="mb-1 block text-[11.5px] font-medium text-muted-foreground">
                   Task title
-                </label>
-                <input
+                </Label>
+                <Input
                   required
                   value={taskTitle}
                   onChange={(e) => setTaskTitle(e.target.value)}
                   placeholder="e.g. Verify staging configuration export…"
-                  className="w-full rounded-[8px] border border-[#d6dae2] bg-white px-2.5 py-1.5 text-[12.5px] text-[#1f2128] focus:border-[#0b5cff] focus:outline-none"
+                  className="h-8 rounded-lg border-input bg-background px-2.5 text-[12.5px] md:text-[12.5px]"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label className="mb-1 block text-[11.5px] font-medium text-[#4a4f5c]">
+                  <Label className="mb-1 block text-[11.5px] font-medium text-muted-foreground">
                     Assignee
-                  </label>
+                  </Label>
                   <Select
                     variant="compact"
                     className="w-full"
@@ -912,27 +973,24 @@ export function RecordUtilitiesBar() {
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-[11.5px] font-medium text-[#4a4f5c]">
+                  <Label className="mb-1 block text-[11.5px] font-medium text-muted-foreground">
                     Priority
-                  </label>
+                  </Label>
                   <Select
                     variant="compact"
                     className="w-full"
                     value={taskPriority}
                     onChange={setTaskPriority}
-                    options={["Critical", "High", "Medium", "Low"].map((v) => ({
-                      value: v,
-                      label: v,
-                    }))}
+                    options={toSelectOptions(TASK_PRIORITIES)}
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label className="mb-1 block text-[11.5px] font-medium text-[#4a4f5c]">
+                  <Label className="mb-1 block text-[11.5px] font-medium text-muted-foreground">
                     Kind
-                  </label>
+                  </Label>
                   <Select
                     variant="compact"
                     className="w-full"
@@ -950,89 +1008,84 @@ export function RecordUtilitiesBar() {
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-[11.5px] font-medium text-[#4a4f5c]">
+                  <Label className="mb-1 block text-[11.5px] font-medium text-muted-foreground">
                     Due date
-                  </label>
+                  </Label>
                   <DatePicker value={taskDue} onChange={setTaskDue} ariaLabel="Task due date" />
                 </div>
               </div>
 
               <div>
-                <label className="mb-1 block text-[11.5px] font-medium text-[#4a4f5c]">
+                <Label className="mb-1 block text-[11.5px] font-medium text-muted-foreground">
                   Notes (optional)
-                </label>
-                <textarea
+                </Label>
+                <Textarea
                   rows={2}
                   value={taskNotes}
                   onChange={(e) => setTaskNotes(e.target.value)}
                   placeholder="Instructions or acceptance criteria…"
-                  className="w-full rounded-[8px] border border-[#d6dae2] bg-white px-2.5 py-1.5 text-[12.5px] text-[#1f2128] focus:border-[#0b5cff] focus:outline-none"
+                  className="rounded-lg border-input bg-background px-2.5 py-1.5 text-[12.5px] md:text-[12.5px]"
                 />
               </div>
 
               <div className="flex items-center justify-end gap-2 pt-1">
-                <button
+                <Button
                   type="button"
+                  variant="outline"
+                  size="sm"
                   onClick={() => setTaskFormOpen(false)}
-                  className="h-8 rounded-[7px] border border-[#d6dae2] bg-white px-3 text-[12px] font-medium text-[#4a4f5c] hover:bg-[#f2f3f5] cursor-pointer"
+                  className="h-8 rounded-lg text-xs"
                 >
                   Cancel
-                </button>
-                <button
+                </Button>
+                <Button
                   type="submit"
+                  size="sm"
                   disabled={!taskTitle.trim() || savingTask}
-                  className="h-8 rounded-[7px] bg-[#0b5cff] px-3.5 text-[12px] font-semibold text-white hover:bg-[#094ed6] disabled:opacity-50 cursor-pointer"
+                  className="h-8 rounded-lg text-xs font-semibold"
                 >
                   {savingTask ? "Saving…" : "Create task"}
-                </button>
+                </Button>
               </div>
             </form>
           )}
 
           {tasks.length > 0 && tasks.length !== openTasks.length && (
-            <div className="inline-flex rounded-lg border border-[#e3e5e9] bg-[#f6f7f9] p-0.5 text-[11.5px]">
-              <button
-                type="button"
-                onClick={() => setTaskFilter("open")}
-                className={`rounded-md px-2.5 py-1 font-medium cursor-pointer ${
-                  taskFilter === "open" ? "bg-white text-[#1f2128] shadow-xs" : "text-[#6e7380]"
-                }`}
-              >
-                Open ({openTasks.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => setTaskFilter("all")}
-                className={`rounded-md px-2.5 py-1 font-medium cursor-pointer ${
-                  taskFilter === "all" ? "bg-white text-[#1f2128] shadow-xs" : "text-[#6e7380]"
-                }`}
-              >
-                All ({tasks.length})
-              </button>
-            </div>
+            <Tabs value={taskFilter} onValueChange={(v) => setTaskFilter(v as "open" | "all")}>
+              <TabsList className="h-8 rounded-lg bg-muted p-0.5">
+                <TabsTrigger value="open" className="h-7 rounded-md px-2.5 text-[11.5px]">
+                  Open ({openTasks.length})
+                </TabsTrigger>
+                <TabsTrigger value="all" className="h-7 rounded-md px-2.5 text-[11.5px]">
+                  All ({tasks.length})
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
           )}
 
           {filteredTasks.length === 0 ? (
-            <div className="rounded-[10px] border border-[#e3e5e9] bg-white p-5">
-              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#eef4ff] text-[#0b5cff]">
+            <div className="rounded-[10px] border border-border bg-card p-5">
+              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary-soft text-primary">
                 <Flag className="h-4 w-4" />
               </div>
-              <div className="mt-3 text-[14.5px] font-semibold text-[#1f2128]">
+              <div className="mt-3 text-[14.5px] font-semibold text-foreground">
                 {tasks.length > 0 ? "All tasks completed" : "No tasks yet"}
               </div>
-              <p className="mt-1 text-[12.5px] leading-relaxed text-[#5e6370]">
+              <p className="mt-1 text-[12.5px] leading-relaxed text-muted-foreground">
                 {tasks.length > 0
                   ? "Switch to All to review completed items, or assign a new follow-up task."
                   : `Assign action items, owners, and due dates directly from this ${routeMatch.noun}.`}
               </p>
               {!taskFormOpen && (
-                <button
+                <Button
                   type="button"
+                  variant="outline"
+                  size="sm"
                   onClick={openNewTaskForm}
-                  className="mt-3.5 inline-flex h-8 items-center gap-1.5 rounded-[7px] border border-[#0b5cff] bg-white px-3 text-[12px] font-semibold text-[#0b5cff] hover:bg-[#eef4ff] cursor-pointer"
+                  className="mt-3.5 h-8 rounded-lg border-primary text-xs font-semibold text-primary hover:bg-primary-soft hover:text-primary"
                 >
                   Create task
-                </button>
+                </Button>
               )}
             </div>
           ) : (
@@ -1046,36 +1099,30 @@ export function RecordUtilitiesBar() {
                 return (
                   <div
                     key={t.id}
-                    className={`rounded-[10px] border p-3 transition ${
+                    className={cn(
+                      "rounded-[10px] border p-3 transition",
                       isDone
-                        ? "border-[#ebedf0] bg-[#fafbfc] opacity-75"
-                        : "border-[#e3e5e9] bg-white hover:border-[#cfd4dc]"
-                    }`}
+                        ? "border-border bg-muted/40 opacity-75"
+                        : "border-border bg-card hover:border-input",
+                    )}
                   >
                     <div className="flex items-start gap-2.5">
-                      <button
-                        type="button"
-                        role="checkbox"
-                        aria-checked={isDone}
+                      <Checkbox
+                        checked={isDone}
                         aria-label={`Mark "${t.title}" ${isDone ? "open" : "completed"}`}
-                        onClick={() => void handleToggleTaskDone(t)}
-                        className={`mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded border transition cursor-pointer ${
-                          isDone
-                            ? "border-[#0b5cff] bg-[#0b5cff] text-white"
-                            : "border-[#b8bfcc] bg-white hover:border-[#0b5cff]"
-                        }`}
-                      >
-                        {isDone && <Check className="h-3 w-3 stroke-[2.5]" />}
-                      </button>
+                        onCheckedChange={() => void handleToggleTaskDone(t)}
+                        className="mt-0.5"
+                      />
 
                       <div className="min-w-0 flex-1 space-y-1.5">
                         <div className="flex items-start justify-between gap-2">
                           <button
                             type="button"
                             onClick={() => navigate(`/tasks/${encodeURIComponent(t.id)}`)}
-                            className={`text-left text-[13px] font-semibold transition hover:text-[#0b5cff] cursor-pointer ${
-                              isDone ? "line-through text-[#6e7380]" : "text-[#1f2128]"
-                            }`}
+                            className={cn(
+                              "text-left text-[13px] font-semibold transition hover:text-primary cursor-pointer",
+                              isDone ? "line-through text-muted-foreground" : "text-foreground",
+                            )}
                           >
                             {t.title}
                           </button>
@@ -1085,19 +1132,23 @@ export function RecordUtilitiesBar() {
                           <StatusBadge label={t.status} />
                           <StatusBadge label={t.priority} />
                           {isInheritedSource && t.source_id && (
-                            <span className="rounded bg-[#f2f3f5] px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-[#4a4f5c]">
+                            <Badge
+                              variant="secondary"
+                              className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-muted-foreground"
+                            >
                               via {t.source_id.toUpperCase()}
-                            </span>
+                            </Badge>
                           )}
                         </div>
 
-                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[#6e7380]">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-muted-foreground">
                           <span className="truncate">{t.owner || "Unassigned"}</span>
                           {t.due_date && (
                             <span
-                              className={`num inline-flex items-center gap-1 font-medium ${
-                                overdue ? "text-[#c92a2a]" : "text-[#6e7380]"
-                              }`}
+                              className={cn(
+                                "num inline-flex items-center gap-1 font-medium",
+                                overdue ? "text-danger" : "text-muted-foreground",
+                              )}
                             >
                               <Clock className="h-3 w-3" />
                               {overdue ? `Overdue · ${t.due_date}` : `Due ${t.due_date}`}
@@ -1120,53 +1171,56 @@ export function RecordUtilitiesBar() {
       <div className="space-y-4">
         <div>
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-[16px] font-semibold tracking-[-0.01em] text-[#1f2128]">
+            <h2 className="text-base font-semibold tracking-[-0.01em] text-foreground">
               Activity history
             </h2>
-            <span className="num rounded-full bg-[#f2f3f5] px-2 py-0.5 text-[11px] font-semibold text-[#4a4f5c]">
+            <Badge
+              variant="secondary"
+              className="num bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground"
+            >
               {auditEvents.length} {auditEvents.length === 1 ? "event" : "events"}
-            </span>
+            </Badge>
           </div>
-          <p className="mt-1 text-[12.5px] text-[#5e6370]">
+          <p className="mt-1 text-[12.5px] text-muted-foreground">
             Chronological audit trail of status transitions, field edits, notes, and task updates.
           </p>
         </div>
 
-        <div className="inline-flex flex-wrap rounded-lg border border-[#e3e5e9] bg-[#f6f7f9] p-0.5 text-[11px]">
-          {(
-            [
-              { key: "all", label: "All" },
-              { key: "updates", label: "Changes" },
-              { key: "notes", label: "Notes" },
-              { key: "tasks", label: "Tasks" },
-            ] as const
-          ).map((f) => (
-            <button
-              key={f.key}
-              type="button"
-              onClick={() => setActivityFilter(f.key)}
-              className={`rounded-md px-2.5 py-1 font-medium transition cursor-pointer ${
-                activityFilter === f.key
-                  ? "bg-white text-[#1f2128] shadow-xs"
-                  : "text-[#6e7380] hover:text-[#1f2128]"
-              }`}
-            >
-              {f.label}
-            </button>
-          ))}
-        </div>
+        <Tabs
+          value={activityFilter}
+          onValueChange={(v) => setActivityFilter(v as "all" | "updates" | "notes" | "tasks")}
+        >
+          <TabsList className="h-8 rounded-lg bg-muted p-0.5">
+            {(
+              [
+                { key: "all", label: "All" },
+                { key: "updates", label: "Changes" },
+                { key: "notes", label: "Notes" },
+                { key: "tasks", label: "Tasks" },
+              ] as const
+            ).map((f) => (
+              <TabsTrigger
+                key={f.key}
+                value={f.key}
+                className="h-7 rounded-md px-2.5 text-[11px] font-medium"
+              >
+                {f.label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
 
         {filteredEvents.length === 0 ? (
-          <div className="rounded-[10px] border border-[#e3e5e9] bg-white p-5">
-            <div className="text-[14px] font-semibold text-[#1f2128]">No activity recorded</div>
-            <p className="mt-1 text-[12.5px] leading-relaxed text-[#5e6370]">
+          <div className="rounded-[10px] border border-border bg-card p-5">
+            <div className="text-sm font-semibold text-foreground">No activity recorded</div>
+            <p className="mt-1 text-[12.5px] leading-relaxed text-muted-foreground">
               {activityFilter === "all"
                 ? `Updates, reviews, notes, and tasks for this ${routeMatch.noun} will appear here.`
                 : "No events match the selected filter."}
             </p>
           </div>
         ) : (
-          <ol className="relative ml-2.5 space-y-4 border-l border-[#e3e5e9] pl-4">
+          <ol className="relative ml-2.5 space-y-4 border-l border-border pl-4">
             {filteredEvents.map((ev) => {
               const isNote = ev.action.startsWith("comment.");
               const isTask = ev.action.startsWith("task.");
@@ -1177,17 +1231,20 @@ export function RecordUtilitiesBar() {
                 ev.action.includes("publish");
 
               const dotTone = isApproval
-                ? "bg-[#e6f7ef] text-[#0b9163] ring-white"
+                ? "bg-success-soft text-success ring-background"
                 : isNote
-                  ? "bg-[#eef4ff] text-[#0b5cff] ring-white"
+                  ? "bg-primary-soft text-primary ring-background"
                   : isTask
-                    ? "bg-[#fff4e5] text-[#c87600] ring-white"
-                    : "bg-[#f2f3f5] text-[#4a4f5c] ring-white";
+                    ? "bg-warning-soft text-warning ring-background"
+                    : "bg-muted text-muted-foreground ring-background";
 
               return (
                 <li key={ev.id} className="relative">
                   <span
-                    className={`absolute -left-[25px] top-0.5 flex h-5 w-5 items-center justify-center rounded-full ring-4 ${dotTone}`}
+                    className={cn(
+                      "absolute -left-[25px] top-0.5 flex h-5 w-5 items-center justify-center rounded-full ring-4",
+                      dotTone,
+                    )}
                   >
                     {isApproval ? (
                       <CheckCircle2 className="h-3 w-3" />
@@ -1201,17 +1258,19 @@ export function RecordUtilitiesBar() {
                   </span>
 
                   <div className="space-y-1">
-                    <p className="text-[12.5px] font-medium leading-snug text-[#1f2128]">
+                    <p className="text-[12.5px] font-medium leading-snug text-foreground">
                       {ev.summary}
                     </p>
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[#6e7380]">
-                      <span className="font-semibold text-[#373b47]">{ev.actor}</span>
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground">
+                      <span className="font-semibold text-foreground">{ev.actor}</span>
                       <span>·</span>
-                      <span className="rounded bg-[#f2f3f5] px-1.5 py-0.2 font-mono text-[10px] text-[#4a4f5c]">
+                      <span className="rounded bg-muted px-1.5 py-0.2 font-mono text-[10px] text-muted-foreground">
                         {ev.action}
                       </span>
                       <span>·</span>
-                      <span className="num text-[#8c92a0]">{formatTimestamp(ev.created_at)}</span>
+                      <span className="num text-muted-foreground">
+                        {formatTimestamp(ev.created_at)}
+                      </span>
                     </div>
                   </div>
                 </li>
@@ -1231,9 +1290,10 @@ export function RecordUtilitiesBar() {
         onMouseDown={() => {
           if (isOpen) setPane(null);
         }}
-        className={`fixed inset-0 top-[60px] right-[48px] z-20 bg-[#1f2128]/20 backdrop-blur-[1px] transition-opacity duration-240 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none md:hidden ${
-          isOpen ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0"
-        }`}
+        className={cn(
+          "fixed inset-0 top-[60px] right-[48px] z-20 bg-foreground/20 backdrop-blur-[1px] transition-opacity duration-240 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none md:hidden",
+          isOpen ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0",
+        )}
       />
 
       {/* Docked utility pane: animated width on >= md, GPU slide-over underneath rail on < md */}
@@ -1242,44 +1302,49 @@ export function RecordUtilitiesBar() {
         aria-hidden={!isOpen}
         inert={!isOpen}
         data-record-utility-pane={activePane ?? "closed"}
-        className={`fixed top-[60px] bottom-0 right-[48px] z-30 flex w-[min(380px,calc(100vw-48px))] flex-col bg-white shadow-xl transition-[width,transform,opacity,border-color] duration-240 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none md:static md:z-10 md:h-full md:shrink-0 md:translate-x-0 md:overflow-hidden md:opacity-100 md:shadow-none ${
+        className={cn(
+          "fixed top-[60px] bottom-0 right-[48px] z-30 flex w-[min(380px,calc(100vw-48px))] flex-col bg-background shadow-xl transition-[width,transform,opacity,border-color] duration-240 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none md:static md:z-10 md:h-full md:shrink-0 md:translate-x-0 md:overflow-hidden md:opacity-100 md:shadow-none",
           isOpen
-            ? "pointer-events-auto translate-x-0 border-l border-[#e3e5e9] opacity-100 md:w-[360px] xl:w-[384px]"
-            : "pointer-events-none translate-x-full border-l border-[#e3e5e9] opacity-0 md:w-0 md:border-l-0 md:border-transparent xl:w-0"
-        }`}
+            ? "pointer-events-auto translate-x-0 border-l border-border opacity-100 md:w-[360px] xl:w-[384px]"
+            : "pointer-events-none translate-x-full border-l border-border opacity-0 md:w-0 md:border-l-0 md:border-transparent xl:w-0",
+        )}
       >
-        <div
-          className={`flex h-full w-full min-h-0 shrink-0 flex-col overflow-y-auto px-5 py-5 transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none md:w-[360px] xl:w-[384px] ${
-            isOpen ? "translate-x-0 opacity-100" : "md:translate-x-3 md:opacity-0"
-          }`}
+        <ScrollArea
+          className={cn(
+            "h-full w-full min-h-0 shrink-0 transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none md:w-[360px] xl:w-[384px]",
+            isOpen ? "translate-x-0 opacity-100" : "md:translate-x-3 md:opacity-0",
+          )}
         >
-          <div key={renderedPane} className="pa-utility-pane-enter">
+          <div key={renderedPane} className="pa-utility-pane-enter px-5 py-5">
             {renderPaneContent()}
           </div>
-        </div>
+        </ScrollArea>
       </aside>
 
-      {/* Persistent right-hand Drata icon rail */}
+      {/* Persistent right-hand utility icon rail */}
       <aside
         aria-label="Record utilities bar"
         data-record-utilities-rail="true"
-        className="pa-utility-rail-enter z-40 flex w-[48px] shrink-0 select-none flex-col items-center border-l border-[#e3e5e9] bg-white py-2.5"
+        className="pa-utility-rail-enter z-40 flex w-[48px] shrink-0 select-none flex-col items-center border-l border-border bg-background py-2.5"
       >
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="icon-sm"
           onClick={() => setPane(isOpen ? null : lastPane)}
           aria-label={isOpen ? "Collapse utilities panel" : "Expand utilities panel"}
           title={isOpen ? "Collapse utilities panel" : "Open record utilities"}
-          className="flex h-[32px] w-[32px] items-center justify-center rounded-[8px] transition-colors duration-150 hover:bg-[#eef4ff] active:scale-95 cursor-pointer"
+          className="h-8 w-8 rounded-lg hover:bg-primary-soft active:scale-95"
         >
           <ChevronsLeft
-            className={`h-[17px] w-[17px] transition-[transform,color] duration-240 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
-              isOpen ? "rotate-180 text-[#0b5cff]" : "rotate-0 text-[#4a4f5c] hover:text-[#0b5cff]"
-            }`}
+            className={cn(
+              "h-[17px] w-[17px] transition-[transform,color] duration-240 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
+              isOpen ? "rotate-180 text-primary" : "rotate-0 text-muted-foreground hover:text-primary",
+            )}
           />
-        </button>
+        </Button>
 
-        <div className="my-2 w-6 border-t border-[#ebedf0]" />
+        <div className="my-2 w-6 border-t border-border" />
 
         <div
           role="tablist"
@@ -1287,14 +1352,14 @@ export function RecordUtilitiesBar() {
           aria-label="Record tools"
           className="relative flex w-full flex-col items-center gap-[4px]"
         >
-          {/* Sliding 3px left-edge blue indicator (exact 44px = 40px slot + 4px gap stride) */}
+          {/* Sliding 3px left-edge primary indicator (exact 44px = 40px slot + 4px gap stride) */}
           <span
             aria-hidden="true"
             style={{
               transform: `translateY(${indicatorIdx * 44}px) scaleY(${isOpen ? 1 : 0.35})`,
               opacity: isOpen ? 1 : 0,
             }}
-            className="pointer-events-none absolute left-0 top-[4px] h-[32px] w-[3px] origin-center rounded-r-full bg-[#0b5cff] transition-[transform,opacity] duration-220 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+            className="pointer-events-none absolute top-[4px] left-0 h-[32px] w-[3px] origin-center rounded-r-full bg-primary transition-[transform,opacity] duration-220 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
           />
 
           {railItems.map((item) => {
@@ -1312,20 +1377,22 @@ export function RecordUtilitiesBar() {
                   aria-label={item.label}
                   title={item.badge !== undefined ? `${item.label} (${item.badge})` : item.label}
                   onClick={() => setPane(isSelected ? null : item.key)}
-                  className={`relative flex h-[36px] w-[36px] items-center justify-center rounded-[8px] transition-all duration-150 active:scale-95 cursor-pointer ${
+                  className={cn(
+                    "relative flex h-[36px] w-[36px] items-center justify-center rounded-lg transition-all duration-150 active:scale-95 cursor-pointer",
                     isSelected
-                      ? "bg-[#eef4ff] text-[#0b5cff] ring-1 ring-[#c6daff]"
-                      : "text-[#4a4f5c] hover:bg-[#f2f3f5] hover:text-[#1f2128]"
-                  }`}
+                      ? "bg-primary-soft text-primary ring-1 ring-info-border"
+                      : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                  )}
                 >
                   <Icon className="h-[17px] w-[17px]" strokeWidth={1.85} />
                   {item.badge !== undefined && item.badge > 0 && (
                     <span
-                      className={`num pointer-events-none absolute -right-1 -top-1 inline-flex min-w-[16px] items-center justify-center rounded-full px-1 text-[9.5px] font-bold leading-[15px] ring-2 ring-white transition-transform duration-150 ${
+                      className={cn(
+                        "num pointer-events-none absolute -top-1 -right-1 inline-flex min-w-[16px] items-center justify-center rounded-full px-1 text-[9.5px] font-bold leading-[15px] ring-2 ring-background transition-transform duration-150",
                         item.badgeTone === "warning"
-                          ? "bg-[#fff3df] text-[#b86200]"
-                          : "bg-[#e8efff] text-[#0b5cff]"
-                      }`}
+                          ? "bg-warning-soft text-warning"
+                          : "bg-primary-soft text-primary",
+                      )}
                     >
                       {item.badge > 99 ? "99+" : item.badge}
                     </span>

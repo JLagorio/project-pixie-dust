@@ -11,6 +11,14 @@ import { LineTabs } from "../components/primitives/LineTabs";
 import { PreviewTarget, RecordPreviewDrawer } from "../components/primitives/RecordPreviewDrawer";
 import { Select } from "../components/primitives/Select";
 import { StatusBadge } from "../components/primitives/StatusBadge";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
+import { toSelectOptions } from "../lib/vocabulary";
 
 type DocTab = "ssp" | "plans" | "policies" | "agreements";
 
@@ -19,6 +27,8 @@ export function DocumentsHubPage({ initialTab = "ssp" }: { initialTab?: DocTab }
   const [tab, setTab] = useState<DocTab>(initialTab);
   const [docs, setDocs] = useState<DocumentsBundle>({ plans: [], policies: [] });
   const [sysHub, setSysHub] = useState<SystemHubBundle | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [previewTarget, setPreviewTarget] = useState<PreviewTarget | null>(null);
 
   const [planOpen, setPlanOpen] = useState(false);
@@ -42,12 +52,26 @@ export function DocumentsHubPage({ initialTab = "ssp" }: { initialTab?: DocTab }
   }, [initialTab]);
 
   useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setLoadError(null);
     void Promise.all([api.getDocuments(activeProgramId), api.getSystemHub(activeProgramId)])
       .then(([d, sh]) => {
+        if (cancelled) return;
         setDocs(d);
         setSysHub(sh);
       })
-      .catch(() => {});
+      .catch((err) => {
+        if (!cancelled) {
+          setLoadError(err instanceof Error ? err.message : "Failed to load documents");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [activeProgramId, revision]);
 
   const switchTab = (next: DocTab) => {
@@ -55,16 +79,27 @@ export function DocumentsHubPage({ initialTab = "ssp" }: { initialTab?: DocTab }
     if (next === "ssp") navigate("/ssp");
     else if (next === "plans") navigate("/plans");
     else if (next === "policies") navigate("/policies");
+    else if (next === "agreements") navigate("/agreements");
   };
 
   const today = new Date().toISOString().slice(0, 10);
   const attentionItems = [
     ...docs.plans
       .filter((p) => p.status === "Draft" || (p.review_due && p.review_due < today))
-      .map((p) => ({ kind: "plan" as const, id: p.id, label: `${p.code} ${p.title}`, reason: p.status === "Draft" ? "Draft plan" : `Review overdue (${p.review_due})` })),
+      .map((p) => ({
+        kind: "plan" as const,
+        id: p.id,
+        label: `${p.code} ${p.title}`,
+        reason: p.status === "Draft" ? "Draft plan" : `Review overdue (${p.review_due})`,
+      })),
     ...docs.policies
       .filter((p) => p.status === "Draft" || (p.next_review && p.next_review < today))
-      .map((p) => ({ kind: "policy" as const, id: p.id, label: `${p.code} ${p.title}`, reason: p.status === "Draft" ? "Draft policy" : `Review overdue (${p.next_review})` })),
+      .map((p) => ({
+        kind: "policy" as const,
+        id: p.id,
+        label: `${p.code} ${p.title}`,
+        reason: p.status === "Draft" ? "Draft policy" : `Review overdue (${p.next_review})`,
+      })),
   ];
 
   const handleCreatePlan = async (e: React.FormEvent) => {
@@ -89,7 +124,10 @@ export function DocumentsHubPage({ initialTab = "ssp" }: { initialTab?: DocTab }
 
   const handleCreatePolicy = async () => {
     try {
-      const mapped = pCtls.split(/[\s,]+/).map((s) => s.trim().toUpperCase()).filter(Boolean);
+      const mapped = pCtls
+        .split(/[\s,]+/)
+        .map((s) => s.trim().toUpperCase())
+        .filter(Boolean);
       const created = await api.createPolicy(activeProgramId, {
         code: pCode,
         title: pTitle,
@@ -116,25 +154,40 @@ export function DocumentsHubPage({ initialTab = "ssp" }: { initialTab?: DocTab }
       key: "title",
       header: "Security Plan",
       sortValue: (p) => p.title,
-      render: (p) => <span className="font-semibold text-slate-900">{p.title}</span>,
+      render: (p) => <span className="font-semibold text-foreground">{p.title}</span>,
     },
     {
       key: "type",
       header: "Type",
       nowrap: true,
       sortValue: (p) => p.plan_type,
-      render: (p) => <span className="text-xs text-slate-600">{p.plan_type}</span>,
+      render: (p) => <span className="text-xs text-muted-foreground">{p.plan_type}</span>,
     },
     {
       key: "version",
       header: "Version",
       nowrap: true,
       sortValue: (p) => p.version,
-      render: (p) => <span className="font-mono text-xs text-slate-700">{p.version}</span>,
+      render: (p) => <span className="font-mono text-xs text-foreground">{p.version}</span>,
     },
-    { key: "owner", header: "Owner", sortValue: (p) => p.owner, render: (p) => <span>{p.owner}</span> },
-    { key: "due", header: "Review due", sortValue: (p) => p.review_due, render: (p) => <span className="text-xs text-slate-600">{p.review_due}</span> },
-    { key: "status", header: "Status", sortValue: (p) => p.status, render: (p) => <StatusBadge label={p.status} /> },
+    {
+      key: "owner",
+      header: "Owner",
+      sortValue: (p) => p.owner,
+      render: (p) => <span>{p.owner}</span>,
+    },
+    {
+      key: "due",
+      header: "Review due",
+      sortValue: (p) => p.review_due,
+      render: (p) => <span className="text-xs text-muted-foreground">{p.review_due}</span>,
+    },
+    {
+      key: "status",
+      header: "Status",
+      sortValue: (p) => p.status,
+      render: (p) => <StatusBadge label={p.status} />,
+    },
   ];
 
   const polCols: ColumnDef<PolicyRecord>[] = [
@@ -142,26 +195,36 @@ export function DocumentsHubPage({ initialTab = "ssp" }: { initialTab?: DocTab }
       key: "title",
       header: "Policy",
       sortValue: (p) => p.title,
-      render: (p) => <span className="font-semibold text-slate-900">{p.title}</span>,
+      render: (p) => <span className="font-semibold text-foreground">{p.title}</span>,
     },
     {
       key: "category",
       header: "Category",
       nowrap: true,
       sortValue: (p) => p.category,
-      render: (p) => <span className="text-xs text-slate-600">{p.category}</span>,
+      render: (p) => <span className="text-xs text-muted-foreground">{p.category}</span>,
     },
     {
       key: "ctls",
       header: "Mapped controls",
       render: (p) => (
-        <span className="font-mono text-xs text-slate-700">
+        <span className="font-mono text-xs text-foreground">
           {p.mapped_controls.join(", ") || "—"}
         </span>
       ),
     },
-    { key: "owner", header: "Owner", sortValue: (p) => p.owner, render: (p) => <span>{p.owner}</span> },
-    { key: "status", header: "Status", sortValue: (p) => p.status, render: (p) => <StatusBadge label={p.status} /> },
+    {
+      key: "owner",
+      header: "Owner",
+      sortValue: (p) => p.owner,
+      render: (p) => <span>{p.owner}</span>,
+    },
+    {
+      key: "status",
+      header: "Status",
+      sortValue: (p) => p.status,
+      render: (p) => <StatusBadge label={p.status} />,
+    },
   ];
 
   return (
@@ -169,50 +232,58 @@ export function DocumentsHubPage({ initialTab = "ssp" }: { initialTab?: DocTab }
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1>Documents &amp; SSP</h1>
         {tab === "plans" && (
-          <button
-            type="button"
-            onClick={() => setPlanOpen(true)}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#0b5cff] px-3 text-[12.5px] font-medium text-white hover:bg-[#0a4fdb] cursor-pointer"
-          >
+          <Button type="button" size="sm" onClick={() => setPlanOpen(true)}>
             <Plus className="h-3.5 w-3.5" />
             Add security plan
-          </button>
+          </Button>
         )}
         {tab === "policies" && (
-          <button
+          <Button
             type="button"
+            size="sm"
             onClick={() => {
               setPolStep(1);
               setPOwner(actor);
               setPolOpen(true);
             }}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#0b5cff] px-3 text-[12.5px] font-medium text-white hover:bg-[#0a4fdb] cursor-pointer"
           >
             <Plus className="h-3.5 w-3.5" />
             New policy
-          </button>
+          </Button>
         )}
       </div>
 
+      {loadError && (
+        <Alert variant="destructive">
+          <AlertCircle className="h-4 w-4" />
+          <AlertTitle>Unable to load documents</AlertTitle>
+          <AlertDescription>{loadError}</AlertDescription>
+        </Alert>
+      )}
+
       {attentionItems.length > 0 && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50/60 px-4 py-3 text-xs space-y-1.5">
-          <div className="flex items-center gap-1.5 font-semibold text-amber-900">
-            <AlertCircle className="h-3.5 w-3.5 text-amber-700" />
-            <span>Needs review ({attentionItems.length})</span>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {attentionItems.map((it) => (
-              <button
-                key={`${it.kind}-${it.id}`}
-                type="button"
-                onClick={() => navigate(it.kind === "plan" ? `/plans/${it.id}` : `/policies/${it.id}`)}
-                className="rounded-md border border-amber-300 bg-white px-2.5 py-1 text-[11.5px] font-medium text-amber-900 hover:bg-amber-100 cursor-pointer"
-              >
-                {it.label} · {it.reason}
-              </button>
-            ))}
-          </div>
-        </div>
+        <Card className="border-warning/30 bg-warning-soft/50 py-3">
+          <CardContent className="space-y-1.5 px-4 text-xs">
+            <div className="flex items-center gap-1.5 font-semibold text-warning">
+              <AlertCircle className="h-3.5 w-3.5" />
+              <span>Needs review ({attentionItems.length})</span>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {attentionItems.map((it) => (
+                <Button
+                  key={`${it.kind}-${it.id}`}
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  onClick={() => navigate(it.kind === "plan" ? `/plans/${it.id}` : `/policies/${it.id}`)}
+                  className="border-warning/40 bg-card text-warning hover:bg-warning-soft"
+                >
+                  {it.label} · {it.reason}
+                </Button>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
       )}
 
       <LineTabs
@@ -235,6 +306,7 @@ export function DocumentsHubPage({ initialTab = "ssp" }: { initialTab?: DocTab }
 
       {tab === "plans" && (
         <DataTable
+          loading={loading}
           rows={docs.plans}
           columns={planCols}
           rowKey={(p) => p.id}
@@ -248,6 +320,7 @@ export function DocumentsHubPage({ initialTab = "ssp" }: { initialTab?: DocTab }
 
       {tab === "policies" && (
         <DataTable
+          loading={loading}
           rows={docs.policies}
           columns={polCols}
           rowKey={(p) => p.id}
@@ -260,56 +333,83 @@ export function DocumentsHubPage({ initialTab = "ssp" }: { initialTab?: DocTab }
       )}
 
       {tab === "agreements" && (
-        <div className="space-y-4">
+        loading && !sysHub ? (
           <div className="grid gap-4 md:grid-cols-2">
-            <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-3">
-              <div className="flex items-center justify-between">
-                <h2 className="text-sm font-semibold text-slate-900">
-                  Interconnection Security Agreements (ISAs)
-                </h2>
-                <button
-                  type="button"
-                  onClick={() => navigate("/interconnections")}
-                  className="text-xs font-semibold text-[#0b5cff] hover:underline cursor-pointer"
-                >
-                  Manage connections →
-                </button>
-              </div>
-              <div className="space-y-2">
-                {(sysHub?.interconnections || []).map((ic) => (
-                  <div key={ic.id} className="rounded-lg border border-slate-100 bg-slate-50 p-3 text-xs space-y-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-slate-900">
-                        {ic.code} · {ic.partner_system}
-                      </span>
-                      <StatusBadge label={ic.status} />
-                    </div>
-                    <div className="text-slate-600">
-                      {ic.agreement_type} · {ic.direction} · {ic.classification}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-3">
-              <h2 className="text-sm font-semibold text-slate-900">
-                ITCSC &amp; Accreditation Artifacts ({sysHub?.itcsc.length || 0})
-              </h2>
-              <div className="space-y-2">
-                {(sysHub?.itcsc || []).map((f) => (
-                  <div key={f.id} className="flex items-center justify-between rounded-lg border border-slate-100 bg-slate-50 p-3 text-xs">
-                    <div>
-                      <div className="font-semibold text-slate-900">{f.label}</div>
-                      <div className="text-slate-600">{f.value}</div>
-                    </div>
-                    <StatusBadge label={f.status} />
-                  </div>
-                ))}
-              </div>
-            </div>
+            <Skeleton className="h-48 w-full rounded-xl" />
+            <Skeleton className="h-48 w-full rounded-xl" />
           </div>
-        </div>
+        ) : (
+          <div className="grid gap-4 md:grid-cols-2">
+            <Card className="py-5">
+              <CardHeader className="px-5 pb-3">
+                <div className="flex items-center justify-between gap-2">
+                  <CardTitle className="text-sm">
+                    Interconnection Security Agreements (ISAs)
+                  </CardTitle>
+                  <button
+                    type="button"
+                    onClick={() => navigate("/interconnections")}
+                    className="text-xs font-semibold text-primary hover:underline cursor-pointer"
+                  >
+                    Manage connections →
+                  </button>
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-2 px-5">
+                {(sysHub?.interconnections || []).length === 0 ? (
+                  <div className="rounded-lg border border-dashed border-border bg-muted/40 p-4 text-center text-xs text-muted-foreground">
+                    No external interconnections registered.
+                  </div>
+                ) : (
+                  (sysHub?.interconnections || []).map((ic) => (
+                    <div
+                      key={ic.id}
+                      className="rounded-lg border border-border bg-muted/40 p-3 text-xs space-y-1"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-foreground">
+                          {ic.code} · {ic.partner_system}
+                        </span>
+                        <StatusBadge label={ic.status} />
+                      </div>
+                      <div className="text-muted-foreground">
+                        {ic.agreement_type} · {ic.direction} · {ic.classification}
+                      </div>
+                    </div>
+                  ))
+                )}
+              </CardContent>
+            </Card>
+
+            <Card className="py-5">
+              <CardHeader className="px-5 pb-3">
+                <CardTitle className="text-sm">
+                  ITCSC &amp; Accreditation Artifacts ({sysHub?.itcsc.length || 0})
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2 px-5">
+                {(sysHub?.itcsc || []).length === 0 ? (
+                  <div className="rounded-lg border border-dashed border-border bg-muted/40 p-4 text-center text-xs text-muted-foreground">
+                    No ITCSC fields recorded.
+                  </div>
+                ) : (
+                  (sysHub?.itcsc || []).map((f) => (
+                    <div
+                      key={f.id}
+                      className="flex items-center justify-between gap-2 rounded-lg border border-border bg-muted/40 p-3 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-semibold text-foreground">{f.label}</div>
+                        <div className="text-muted-foreground">{f.value}</div>
+                      </div>
+                      <StatusBadge label={f.status} />
+                    </div>
+                  ))
+                )}
+              </CardContent>
+            </Card>
+          </div>
+        )
       )}
 
       <RecordPreviewDrawer
@@ -348,28 +448,60 @@ export function DocumentsHubPage({ initialTab = "ssp" }: { initialTab?: DocTab }
         title="Create security plan"
         footer={
           <>
-            <button type="button" onClick={() => setPlanOpen(false)} className="rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-medium text-slate-700 cursor-pointer">Cancel</button>
-            <button type="submit" form="add-plan-form" className="rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-blue-700 cursor-pointer">Create plan</button>
+            <Button type="button" variant="outline" size="sm" onClick={() => setPlanOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" form="add-plan-form" size="sm">
+              Create plan
+            </Button>
           </>
         }
       >
         <form id="add-plan-form" onSubmit={handleCreatePlan} className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Code</label>
-              <input type="text" required value={nCode} onChange={(e) => setNCode(e.target.value)} placeholder="DRP-1090" className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+            <div className="space-y-1.5">
+              <Label htmlFor="plan-code" className="text-xs">
+                Code
+              </Label>
+              <Input
+                id="plan-code"
+                type="text"
+                required
+                value={nCode}
+                onChange={(e) => setNCode(e.target.value)}
+                placeholder="DRP-1090"
+              />
             </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Plan type</label>
-              <Select value={nType} onChange={setNType} options={["Contingency Plan", "Incident Response Plan", "Configuration Management Plan", "ConMon Plan", "Disaster Recovery Plan"].map((v) => ({ value: v, label: v }))} />
+            <div className="space-y-1.5">
+              <Label className="text-xs">Plan type</Label>
+              <Select
+                value={nType}
+                onChange={setNType}
+                options={toSelectOptions([
+                  "Contingency Plan",
+                  "Incident Response Plan",
+                  "Configuration Management Plan",
+                  "ConMon Plan",
+                  "Disaster Recovery Plan",
+                ])}
+              />
             </div>
           </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">Title</label>
-            <input type="text" required value={nTitle} onChange={(e) => setNTitle(e.target.value)} placeholder="Flightline Failover Recovery Plan" className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+          <div className="space-y-1.5">
+            <Label htmlFor="plan-title" className="text-xs">
+              Title
+            </Label>
+            <Input
+              id="plan-title"
+              type="text"
+              required
+              value={nTitle}
+              onChange={(e) => setNTitle(e.target.value)}
+              placeholder="Flightline Failover Recovery Plan"
+            />
           </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">Next review due</label>
+          <div className="space-y-1.5">
+            <Label className="text-xs">Next review due</Label>
             <DatePicker value={nDue} onChange={setNDue} ariaLabel="Plan review due date" />
           </div>
         </form>
@@ -381,30 +513,36 @@ export function DocumentsHubPage({ initialTab = "ssp" }: { initialTab?: DocTab }
         title={`Policy Builder Wizard · Step ${polStep} of 5`}
         footer={
           <div className="flex w-full items-center justify-between">
-            <button
+            <Button
               type="button"
-              onClick={() => (polStep > 1 ? setPolStep((s) => (s - 1) as 1 | 2 | 3 | 4 | 5) : setPolOpen(false))}
-              className="rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-medium text-slate-700 cursor-pointer"
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                polStep > 1
+                  ? setPolStep((s) => (s - 1) as 1 | 2 | 3 | 4 | 5)
+                  : setPolOpen(false)
+              }
             >
               {polStep > 1 ? "Back" : "Cancel"}
-            </button>
+            </Button>
             {polStep < 5 ? (
-              <button
+              <Button
                 type="button"
+                size="sm"
                 onClick={() => setPolStep((s) => (s + 1) as 1 | 2 | 3 | 4 | 5)}
-                className="rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-blue-700 cursor-pointer"
               >
                 Next step
-              </button>
+              </Button>
             ) : (
-              <button
+              <Button
                 type="button"
+                size="sm"
                 disabled={!pCode.trim() || !pTitle.trim()}
                 onClick={handleCreatePolicy}
-                className="rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-emerald-700 cursor-pointer disabled:opacity-50"
+                className="bg-success text-success-foreground hover:bg-success/90"
               >
                 Publish policy
-              </button>
+              </Button>
             )}
           </div>
         }
@@ -415,7 +553,7 @@ export function DocumentsHubPage({ initialTab = "ssp" }: { initialTab?: DocTab }
               <div
                 key={st}
                 className={`h-1.5 flex-1 rounded-full ${
-                  st <= polStep ? "bg-blue-600" : "bg-slate-200"
+                  st <= polStep ? "bg-primary" : "bg-muted"
                 }`}
               />
             ))}
@@ -423,56 +561,117 @@ export function DocumentsHubPage({ initialTab = "ssp" }: { initialTab?: DocTab }
 
           {polStep === 1 && (
             <div className="space-y-3">
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-700">Policy code</label>
-                <input type="text" required value={pCode} onChange={(e) => setPCode(e.target.value)} placeholder="POL-CRYPTO-04" className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+              <div className="space-y-1.5">
+                <Label htmlFor="pol-code" className="text-xs">
+                  Policy code
+                </Label>
+                <Input
+                  id="pol-code"
+                  type="text"
+                  required
+                  value={pCode}
+                  onChange={(e) => setPCode(e.target.value)}
+                  placeholder="POL-CRYPTO-04"
+                />
               </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-700">Title</label>
-                <input type="text" required value={pTitle} onChange={(e) => setPTitle(e.target.value)} placeholder="FIPS 140-3 Key Zeroize SOP" className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+              <div className="space-y-1.5">
+                <Label htmlFor="pol-title" className="text-xs">
+                  Title
+                </Label>
+                <Input
+                  id="pol-title"
+                  type="text"
+                  required
+                  value={pTitle}
+                  onChange={(e) => setPTitle(e.target.value)}
+                  placeholder="FIPS 140-3 Key Zeroize SOP"
+                />
               </div>
             </div>
           )}
 
           {polStep === 2 && (
             <div className="space-y-3">
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-700">Domain category</label>
-                <Select value={pCat} onChange={setPCat} options={["Access Control", "Flaw Remediation", "Supply Chain", "Cryptography", "Configuration Management"].map((v) => ({ value: v, label: v }))} />
+              <div className="space-y-1.5">
+                <Label className="text-xs">Domain category</Label>
+                <Select
+                  value={pCat}
+                  onChange={setPCat}
+                  options={toSelectOptions([
+                    "Access Control",
+                    "Flaw Remediation",
+                    "Supply Chain",
+                    "Cryptography",
+                    "Configuration Management",
+                  ])}
+                />
               </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-700">Mapped NIST controls</label>
-                <input type="text" value={pCtls} onChange={(e) => setPCtls(e.target.value)} placeholder="AC-2, AC-3, IA-2" className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono" />
+              <div className="space-y-1.5">
+                <Label htmlFor="pol-ctls" className="text-xs">
+                  Mapped NIST controls
+                </Label>
+                <Input
+                  id="pol-ctls"
+                  type="text"
+                  value={pCtls}
+                  onChange={(e) => setPCtls(e.target.value)}
+                  placeholder="AC-2, AC-3, IA-2"
+                  className="font-mono"
+                />
               </div>
             </div>
           )}
 
           {polStep === 3 && (
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Policy directive &amp; scope</label>
-              <textarea rows={4} value={pSum} onChange={(e) => setPSum(e.target.value)} placeholder="State mandatory enforcement rules, exceptions process, and evidence requirements…" className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+            <div className="space-y-1.5">
+              <Label htmlFor="pol-sum" className="text-xs">
+                Policy directive &amp; scope
+              </Label>
+              <Textarea
+                id="pol-sum"
+                rows={4}
+                value={pSum}
+                onChange={(e) => setPSum(e.target.value)}
+                placeholder="State mandatory enforcement rules, exceptions process, and evidence requirements…"
+              />
             </div>
           )}
 
           {polStep === 4 && (
             <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-700">Policy owner</label>
-                <Select value={pOwner} onChange={setPOwner} options={users.map((u) => ({ value: u.name, label: u.name }))} />
+              <div className="space-y-1.5">
+                <Label className="text-xs">Policy owner</Label>
+                <Select
+                  value={pOwner}
+                  onChange={setPOwner}
+                  options={users.map((u) => ({ value: u.name, label: u.name }))}
+                />
               </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-700">Next annual review</label>
-                <DatePicker value={pReview} onChange={setPReview} ariaLabel="Policy next review" />
+              <div className="space-y-1.5">
+                <Label className="text-xs">Next annual review</Label>
+                <DatePicker
+                  value={pReview}
+                  onChange={setPReview}
+                  ariaLabel="Policy next review"
+                />
               </div>
             </div>
           )}
 
           {polStep === 5 && (
-            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3.5 text-xs space-y-1.5">
-              <div><strong>Code / Title:</strong> {pCode || "—"} · {pTitle || "—"}</div>
-              <div><strong>Category:</strong> {pCat} · <strong>Controls:</strong> {pCtls}</div>
-              <div><strong>Owner:</strong> {pOwner} · <strong>Review:</strong> {pReview}</div>
-              <div className="text-slate-600 pt-1">{pSum || "No summary entered yet."}</div>
+            <div className="rounded-lg border border-border bg-muted/40 p-3.5 text-xs space-y-1.5">
+              <div>
+                <strong>Code / Title:</strong> {pCode || "—"} · {pTitle || "—"}
+              </div>
+              <div>
+                <strong>Category:</strong> {pCat} · <strong>Controls:</strong> {pCtls}
+              </div>
+              <div>
+                <strong>Owner:</strong> {pOwner} · <strong>Review:</strong> {pReview}
+              </div>
+              <div className="text-muted-foreground pt-1">
+                {pSum || "No summary entered yet."}
+              </div>
             </div>
           )}
         </div>

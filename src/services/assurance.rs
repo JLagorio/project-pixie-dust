@@ -4,10 +4,64 @@ use serde_json::Value;
 use crate::error::AppResult;
 use crate::models::{
     AuditEvent, Control, ControlPosture, Evidence, Finding, LifecycleGate, PoamItem, Program,
-    ProgramOverview, Requirement, Risk, SearchResult, SspRevision, SspSection, StigRule,
-    SystemRecord, TraceChain,
+    ProgramOverview, ProgramSummaryRow, Requirement, Risk, SearchResult, SspRevision, SspSection,
+    StigRule, SystemRecord, TraceChain,
 };
 use crate::state::now_iso;
+
+pub fn canonical_control_family(code_or_family: &str) -> &'static str {
+    let s = code_or_family.trim().to_uppercase();
+    let prefix = s.split(['-', '(', ' ']).next().unwrap_or("");
+    match prefix {
+        "AC" => return "Access Control",
+        "AT" => return "Awareness and Training",
+        "AU" => return "Audit and Accountability",
+        "CA" => return "Assessment, Authorization, and Monitoring",
+        "CM" => return "Configuration Management",
+        "CP" => return "Contingency Planning",
+        "IA" => return "Identification and Authentication",
+        "IR" => return "Incident Response",
+        "MA" => return "Maintenance",
+        "MP" => return "Media Protection",
+        "PE" => return "Physical and Environmental Protection",
+        "PL" => return "Planning",
+        "PM" => return "Program Management",
+        "PS" => return "Personnel Security",
+        "PT" => return "PII Processing and Transparency",
+        "RA" => return "Risk Assessment",
+        "SA" => return "System and Services Acquisition",
+        "SC" => return "System and Communications Protection",
+        "SI" => return "System and Information Integrity",
+        "SR" => return "Supply Chain Risk Management",
+        _ => {}
+    }
+    let norm = s.replace('&', "AND");
+    match norm.as_str() {
+        "ACCESS CONTROL" => "Access Control",
+        "AWARENESS AND TRAINING" => "Awareness and Training",
+        "AUDIT AND ACCOUNTABILITY" => "Audit and Accountability",
+        "ASSESSMENT, AUTHORIZATION, AND MONITORING"
+        | "ASSESSMENT AND AUTHORIZATION"
+        | "SECURITY ASSESSMENT AND AUTHORIZATION" => "Assessment, Authorization, and Monitoring",
+        "CONFIGURATION MANAGEMENT" => "Configuration Management",
+        "CONTINGENCY PLANNING" => "Contingency Planning",
+        "IDENTIFICATION AND AUTHENTICATION" => "Identification and Authentication",
+        "INCIDENT RESPONSE" => "Incident Response",
+        "MAINTENANCE" => "Maintenance",
+        "MEDIA PROTECTION" => "Media Protection",
+        "PHYSICAL AND ENVIRONMENTAL PROTECTION" => "Physical and Environmental Protection",
+        "PLANNING" => "Planning",
+        "PROGRAM MANAGEMENT" => "Program Management",
+        "PERSONNEL SECURITY" => "Personnel Security",
+        "PII PROCESSING AND TRANSPARENCY" => "PII Processing and Transparency",
+        "RISK ASSESSMENT" => "Risk Assessment",
+        "SYSTEM AND SERVICES ACQUISITION" => "System and Services Acquisition",
+        "SYSTEM AND COMMUNICATIONS PROTECTION" => "System and Communications Protection",
+        "SYSTEM AND INFORMATION INTEGRITY" => "System and Information Integrity",
+        "SUPPLY CHAIN RISK MANAGEMENT" | "SUPPLY CHAIN" => "Supply Chain Risk Management",
+        _ => "Program Control",
+    }
+}
 
 pub fn sla_days_for_severity(severity: &str) -> i64 {
     match severity.to_lowercase().as_str() {
@@ -16,6 +70,33 @@ pub fn sla_days_for_severity(severity: &str) -> i64 {
         "moderate" | "medium" | "cat ii" => 90,
         _ => 180,
     }
+}
+
+pub fn sla_days_from_db(conn: &Connection, severity: &str) -> i64 {
+    let raw: Option<String> = conn
+        .query_row(
+            "SELECT value_json FROM workspace_prefs
+             WHERE key IN ('deadlines', 'deadlines_config')
+             ORDER BY CASE key WHEN 'deadlines' THEN 0 ELSE 1 END
+             LIMIT 1",
+            [],
+            |r| r.get(0),
+        )
+        .ok();
+    if let Some(val) = raw.and_then(|s| serde_json::from_str::<Value>(&s).ok()) {
+        let key = match severity.trim().to_lowercase().as_str() {
+            "critical" | "cat i" => "critical_days",
+            "high" => "high_days",
+            "moderate" | "medium" | "cat ii" => "moderate_days",
+            _ => "low_days",
+        };
+        if let Some(days) = val.get(key).and_then(|v| v.as_i64())
+            && days > 0
+        {
+            return days;
+        }
+    }
+    sla_days_for_severity(severity)
 }
 
 /// Produce a zero-padded natural sort key for NIST SP 800-53 control codes (e.g. `AC-2` < `AC-2(2)` < `AC-2(10)` < `AC-10`).
@@ -61,13 +142,38 @@ pub fn recalculate_program_control_statuses(conn: &Connection, program_id: &str)
             }
         }
     }
+    let mut req_map_stmt = conn.prepare(
+        "SELECT DISTINCT UPPER(control_code) FROM requirement_control_mappings
+         WHERE program_id = ?1 AND TRIM(control_code) != ''",
+    )?;
+    for row in req_map_stmt.query_map([program_id], |r| r.get::<_, String>(0))? {
+        let norm = row?.trim().to_string();
+        if !norm.is_empty() {
+            mapped_codes.insert(norm);
+        }
+    }
 
     let mut ev_stmt = conn.prepare(
-        "SELECT DISTINCT UPPER(control_code) FROM evidence WHERE program_id = ?1 AND TRIM(control_code) != ''",
+        "SELECT control_code FROM evidence WHERE program_id = ?1 AND TRIM(control_code) != ''",
     )?;
     let mut ev_codes = std::collections::HashSet::<String>::new();
     for row in ev_stmt.query_map([program_id], |r| r.get::<_, String>(0))? {
-        ev_codes.insert(row?);
+        for part in row?.split([',', ';']) {
+            let norm = part.trim().to_uppercase();
+            if !norm.is_empty() {
+                ev_codes.insert(norm);
+            }
+        }
+    }
+    let mut cit_stmt = conn.prepare(
+        "SELECT DISTINCT UPPER(control_code) FROM evidence_citations
+         WHERE program_id = ?1 AND TRIM(control_code) != ''",
+    )?;
+    for row in cit_stmt.query_map([program_id], |r| r.get::<_, String>(0))? {
+        let norm = row?.trim().to_string();
+        if !norm.is_empty() {
+            ev_codes.insert(norm);
+        }
     }
 
     let mut ctl_stmt = conn.prepare(
@@ -126,6 +232,10 @@ pub fn map_program(r: &rusqlite::Row<'_>) -> rusqlite::Result<Program> {
         archived: r.get::<_, i64>(12)? != 0,
         created_at: r.get(13)?,
         updated_at: r.get(14)?,
+        business_line: r.get(15).unwrap_or_default(),
+        sponsor: r.get(16).unwrap_or_default(),
+        start_date: r.get(17).unwrap_or_default(),
+        target_date: r.get(18).unwrap_or_default(),
     })
 }
 
@@ -141,6 +251,7 @@ pub fn map_system(r: &rusqlite::Row<'_>) -> rusqlite::Result<SystemRecord> {
         status: r.get(7)?,
         description: r.get(8)?,
         created_at: r.get(9)?,
+        boundary_status: r.get(10).unwrap_or_else(|_| "In Boundary".into()),
     })
 }
 
@@ -176,6 +287,7 @@ pub fn map_requirement(r: &rusqlite::Row<'_>) -> rusqlite::Result<Requirement> {
         owner: r.get(7)?,
         status: r.get(8)?,
         created_at: r.get(9)?,
+        origin: r.get(10).unwrap_or_else(|_| "Customer-specific".into()),
     })
 }
 
@@ -224,6 +336,8 @@ pub fn map_finding(r: &rusqlite::Row<'_>) -> rusqlite::Result<Finding> {
         due_date: r.get(10)?,
         description: r.get(11)?,
         created_at: r.get(12)?,
+        deactivated_reason: r.get(13).unwrap_or_default(),
+        reactivate_on: r.get(14).unwrap_or_default(),
     })
 }
 
@@ -261,6 +375,8 @@ pub fn map_risk(r: &rusqlite::Row<'_>) -> rusqlite::Result<Risk> {
         ao_decision: r.get(12)?,
         rationale: r.get(13)?,
         created_at: r.get(14)?,
+        response: r.get(15).unwrap_or_else(|_| "Mitigate".into()),
+        accepted_until: r.get(16).unwrap_or_default(),
     })
 }
 
@@ -350,9 +466,66 @@ pub fn compute_posture(conn: &Connection, program_id: &str) -> AppResult<Control
     Ok(posture)
 }
 
+pub fn load_program_summaries(conn: &Connection, include_archived: bool) -> AppResult<Vec<ProgramSummaryRow>> {
+    let sql = if include_archived {
+        "SELECT id, code, name, host, acq_phase, rmf_step, confidentiality, integrity, availability, owner, status, description, archived, created_at, updated_at, business_line, sponsor, start_date, target_date
+         FROM programs ORDER BY CASE WHEN id='PRG-1090' THEN 0 ELSE 1 END, created_at DESC"
+    } else {
+        "SELECT id, code, name, host, acq_phase, rmf_step, confidentiality, integrity, availability, owner, status, description, archived, created_at, updated_at, business_line, sponsor, start_date, target_date
+         FROM programs WHERE archived = 0 ORDER BY CASE WHEN id='PRG-1090' THEN 0 ELSE 1 END, created_at DESC"
+    };
+    let mut stmt = conn.prepare(sql)?;
+    let programs = stmt
+        .query_map([], map_program)?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+
+    let mut out = Vec::with_capacity(programs.len());
+    for p in programs {
+        let posture = compute_posture(conn, &p.id)?;
+        let open_findings: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM findings WHERE program_id = ?1 AND status != 'Closed'",
+            [&p.id],
+            |r| r.get(0),
+        )?;
+        let open_poam: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM poam_items WHERE program_id = ?1 AND status != 'Completed'",
+            [&p.id],
+            |r| r.get(0),
+        )?;
+        let open_risks: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM risks WHERE program_id = ?1 AND status NOT IN ('Closed', 'Accepted')",
+            [&p.id],
+            |r| r.get(0),
+        )?;
+        let systems_count: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM systems WHERE program_id = ?1",
+            [&p.id],
+            |r| r.get(0),
+        )?;
+        let next_gate = conn
+            .query_row(
+                "SELECT id, program_id, seq, code, name, phase, status, owner, due_date, decided_by, decided_at, decision_type, conditions, criteria_json
+                 FROM lifecycle_gates WHERE program_id = ?1 AND status != 'Approved' ORDER BY seq ASC LIMIT 1",
+                [&p.id],
+                map_gate,
+            )
+            .ok();
+        out.push(ProgramSummaryRow {
+            program: p,
+            posture,
+            open_findings,
+            open_poam,
+            open_risks,
+            systems_count,
+            next_gate,
+        });
+    }
+    Ok(out)
+}
+
 pub fn build_program_overview(conn: &Connection, program_id: &str) -> AppResult<ProgramOverview> {
     let program = conn.query_row(
-        "SELECT id, code, name, host, acq_phase, rmf_step, confidentiality, integrity, availability, owner, status, description, archived, created_at, updated_at
+        "SELECT id, code, name, host, acq_phase, rmf_step, confidentiality, integrity, availability, owner, status, description, archived, created_at, updated_at, business_line, sponsor, start_date, target_date
          FROM programs WHERE id = ?1 OR code = ?1",
         [program_id],
         map_program,
@@ -361,7 +534,7 @@ pub fn build_program_overview(conn: &Connection, program_id: &str) -> AppResult<
     let posture = compute_posture(conn, &pid)?;
 
     let mut sys_stmt = conn.prepare(
-        "SELECT id, program_id, code, name, kind, baseline_name, owner, status, description, created_at
+        "SELECT id, program_id, code, name, kind, baseline_name, owner, status, description, created_at, boundary_status
          FROM systems WHERE program_id = ?1 ORDER BY created_at ASC",
     )?;
     let systems = sys_stmt
@@ -439,8 +612,15 @@ pub fn build_trace_chain(conn: &Connection, program_id: &str, code: &str) -> App
         map_control,
     )?;
 
+    let mut req_map_stmt = conn.prepare(
+        "SELECT requirement_id FROM requirement_control_mappings WHERE program_id = ?1 AND UPPER(control_code) = UPPER(?2)",
+    )?;
+    let mapped_req_ids: std::collections::HashSet<String> = req_map_stmt
+        .query_map(params![program_id, &control.code], |r| r.get::<_, String>(0))?
+        .collect::<rusqlite::Result<std::collections::HashSet<_>>>()?;
+
     let mut req_stmt = conn.prepare(
-        "SELECT id, program_id, code, title, statement, allocated_to, control_codes, owner, status, created_at
+        "SELECT id, program_id, code, title, statement, allocated_to, control_codes, owner, status, created_at, origin
          FROM requirements WHERE program_id = ?1 ORDER BY code ASC",
     )?;
     let all_reqs = req_stmt
@@ -448,19 +628,42 @@ pub fn build_trace_chain(conn: &Connection, program_id: &str, code: &str) -> App
         .collect::<rusqlite::Result<Vec<_>>>()?;
     let requirements: Vec<Requirement> = all_reqs
         .into_iter()
-        .filter(|rq| rq.control_codes.iter().any(|c| c.eq_ignore_ascii_case(&control.code)))
+        .filter(|rq| {
+            mapped_req_ids.contains(&rq.id)
+                || rq
+                    .control_codes
+                    .iter()
+                    .any(|c| c.trim().eq_ignore_ascii_case(&control.code))
+        })
         .collect();
 
-    let mut ev_stmt = conn.prepare(
-        "SELECT id, program_id, code, title, kind, requirement_code, control_code, owner, status, file_id, file_name, collected_at, renew_by, review_note, reviewed_by, reviewed_at
-         FROM evidence WHERE program_id = ?1 AND UPPER(control_code) = UPPER(?2) ORDER BY code ASC",
+    let mut cit_stmt = conn.prepare(
+        "SELECT evidence_id FROM evidence_citations WHERE program_id = ?1 AND UPPER(control_code) = UPPER(?2)",
     )?;
-    let evidence = ev_stmt
-        .query_map(params![program_id, &control.code], map_evidence)?
+    let cited_ev_ids: std::collections::HashSet<String> = cit_stmt
+        .query_map(params![program_id, &control.code], |r| r.get::<_, String>(0))?
+        .collect::<rusqlite::Result<std::collections::HashSet<_>>>()?;
+
+    let mut ev_stmt = conn.prepare(
+        "SELECT id, program_id, code, title, kind, requirement_code, control_code, owner, status, file_id, file_name, collected_at, renew_by, review_note, reviewed_by, reviewed_at, source_system, external_id, external_url, content_preview, diagram_spec_json
+         FROM evidence WHERE program_id = ?1 ORDER BY code ASC",
+    )?;
+    let all_ev = ev_stmt
+        .query_map([program_id], map_evidence)?
         .collect::<rusqlite::Result<Vec<_>>>()?;
+    let evidence: Vec<Evidence> = all_ev
+        .into_iter()
+        .filter(|ev| {
+            cited_ev_ids.contains(&ev.id)
+                || ev
+                    .control_code
+                    .split([',', ';'])
+                    .any(|c| c.trim().eq_ignore_ascii_case(&control.code))
+        })
+        .collect();
 
     let mut fn_stmt = conn.prepare(
-        "SELECT id, program_id, assessment_id, title, kind, severity, control_code, asset, status, owner, due_date, description, created_at
+        "SELECT id, program_id, assessment_id, title, kind, severity, control_code, asset, status, owner, due_date, description, created_at, deactivated_reason, reactivate_on
          FROM findings WHERE program_id = ?1 AND UPPER(control_code) = UPPER(?2) ORDER BY created_at DESC",
     )?;
     let findings = fn_stmt
@@ -476,7 +679,7 @@ pub fn build_trace_chain(conn: &Connection, program_id: &str, code: &str) -> App
         .collect::<rusqlite::Result<Vec<_>>>()?;
 
     let mut r_stmt = conn.prepare(
-        "SELECT id, program_id, title, severity, likelihood, impact, status, owner, control_code, finding_id, poam_id, due_date, ao_decision, rationale, created_at
+        "SELECT id, program_id, title, severity, likelihood, impact, status, owner, control_code, finding_id, poam_id, due_date, ao_decision, rationale, created_at, response, accepted_until
          FROM risks WHERE program_id = ?1 AND UPPER(control_code) = UPPER(?2) ORDER BY created_at DESC",
     )?;
     let risks = r_stmt
@@ -887,7 +1090,7 @@ pub fn build_oscal_ssp_json(conn: &Connection, program_id: &str) -> AppResult<Va
                 })).collect::<Vec<_>>()
             },
             "control-implementation": {
-                "description": "Implemented NIST SP 800-53 Rev 5 control narratives from Program Assurance SQLite store.",
+                "description": "Implemented NIST SP 800-53 Rev 5 control narratives from Project Pixie Dust SQLite store.",
                 "implemented-requirements": controls.iter().map(|c| serde_json::json!({
                     "uuid": c.id,
                     "control-id": c.code.to_lowercase(),

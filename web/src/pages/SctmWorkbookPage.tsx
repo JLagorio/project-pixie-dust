@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  AlertCircle,
   Check,
   Download,
   Eye,
@@ -13,12 +14,23 @@ import {
   Undo2,
   X,
 } from "lucide-react";
-import { cellAddress, parseDelimited, serializeDelimited } from "@ledger/spreadsheet-core";
+import {
+  cellAddress,
+  parseDelimited,
+  serializeDelimited,
+} from "@project-pixie-dust/spreadsheet-core";
 import { api } from "../api/client";
 import { useApp } from "../context/AppContext";
 import { Dialog } from "../components/primitives/Dialog";
+import { LineTabs } from "../components/primitives/LineTabs";
 import { PreviewTarget, RecordPreviewDrawer } from "../components/primitives/RecordPreviewDrawer";
 import { StatusBadge } from "../components/primitives/StatusBadge";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 import { evaluateFormula, type WorkbookMatrices } from "../lib/sctm-formulas";
 import {
   computeRiskSeverity,
@@ -66,13 +78,25 @@ interface GridRow {
   cells: string[];
 }
 
+interface StagedEntry extends SctmCellEdit {
+  origSheet: SheetName;
+  rowLabel: string;
+  colLabel: string;
+}
+
 const SHEET_COLUMNS: Record<SheetName, SheetColDef[]> = {
   SCTM: [
     { key: "code", label: "Control", width: 100, mono: true },
     { key: "title", label: "Title", width: 220 },
     { key: "family", label: "Fam", width: 64, mono: true },
     { key: "baseline_status", label: "Baseline", width: 120, editable: true, enumKey: "baseline" },
-    { key: "implementation_status", label: "Implementation", width: 160, editable: true, enumKey: "impl" },
+    {
+      key: "implementation_status",
+      label: "Implementation",
+      width: 160,
+      editable: true,
+      enumKey: "impl",
+    },
     { key: "assessment_status", label: "Assessment", width: 155, editable: true, enumKey: "asmt" },
     { key: "responsibility", label: "Responsibility", width: 130, editable: true, enumKey: "resp" },
     { key: "owner", label: "Owner", width: 145, editable: true, enumKey: "users" },
@@ -89,7 +113,13 @@ const SHEET_COLUMNS: Record<SheetName, SheetColDef[]> = {
     { key: "title", label: "Title", width: 220 },
     { key: "family", label: "Fam", width: 64, mono: true },
     { key: "baseline_status", label: "Baseline", width: 120, editable: true, enumKey: "baseline" },
-    { key: "implementation_status", label: "Implementation", width: 165, editable: true, enumKey: "impl" },
+    {
+      key: "implementation_status",
+      label: "Implementation",
+      width: 165,
+      editable: true,
+      enumKey: "impl",
+    },
     { key: "assessment_status", label: "Assessment", width: 155, editable: true, enumKey: "asmt" },
     { key: "responsibility", label: "Responsibility", width: 130, editable: true, enumKey: "resp" },
     { key: "owner", label: "Owner", width: 145, editable: true, enumKey: "users" },
@@ -145,17 +175,29 @@ const SHEET_COLUMNS: Record<SheetName, SheetColDef[]> = {
 const ANALYSIS_TEMPLATE: Array<[string, string, string]> = [
   ["Total Baseline Controls", "=COUNTA(Controls!A2:A500)", "Live count from Controls!A2:A500"],
   ["Implemented Controls", '=COUNTIF(Controls!E2:E500,"Implemented")', "Controls!E = Implemented"],
-  ["Partially Implemented", '=COUNTIF(Controls!E2:E500,"Partially implemented")', "Controls!E = Partially implemented"],
+  [
+    "Partially Implemented",
+    '=COUNTIF(Controls!E2:E500,"Partially implemented")',
+    "Controls!E = Partially implemented",
+  ],
   ["Planned Controls", '=COUNTIF(Controls!E2:E500,"Planned")', "Controls!E = Planned"],
   ["Satisfied Controls", '=COUNTIF(Controls!F2:F500,"Satisfied")', "Controls!F = Satisfied"],
-  ["Other Than Satisfied", '=COUNTIF(Controls!F2:F500,"Other than satisfied")', "Controls!F = Other than satisfied"],
+  [
+    "Other Than Satisfied",
+    '=COUNTIF(Controls!F2:F500,"Other than satisfied")',
+    "Controls!F = Other than satisfied",
+  ],
   ["Implementation Rate (%)", "=ROUND(B3/B2*100,0)", "=ROUND(B3/B2*100,0)"],
   ["Total Requirements", "=COUNTA(Requirements!A2:A500)", "Requirements!A2:A500"],
   ["Approved Requirements", '=COUNTIF(Requirements!F2:F500,"Approved")', "Requirements!F = Approved"],
   ["Evidence Artifacts", "=COUNTA(Evidence!A2:A500)", "Evidence!A2:A500"],
   ["Accepted Evidence", '=COUNTIF(Evidence!G2:G500,"Accepted")', "Evidence!G = Accepted"],
   ["Open Findings", '=COUNTIF(Findings!C2:C500,"Open")', "Findings!C = Open"],
-  ["Critical / High Findings", '=SUM(COUNTIF(Findings!B2:B500,"Critical"),COUNTIF(Findings!B2:B500,"High"))', "Critical + High severity"],
+  [
+    "Critical / High Findings",
+    '=SUM(COUNTIF(Findings!B2:B500,"Critical"),COUNTIF(Findings!B2:B500,"High"))',
+    "Critical + High severity",
+  ],
   ["Open STIG Checks (Total)", "=SUM(SCTM!N2:N500)", "Sum across SCTM!N"],
   ["Accepted / Mitigating Risks", '=COUNTIF(Risks!E2:E500,"Accepted")', "Risks!E = Accepted"],
 ];
@@ -172,13 +214,14 @@ export function SctmWorkbookPage() {
   const { activeProgramId, activeProgram, users, toast, bump, revision, navigate } = useApp();
   const [data, setData] = useState<SctmWorkbookResp | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [sheet, setSheet] = useState<SheetName>("SCTM");
 
   // Staged edits: keyed by canonical sheet::rowId::colKey
-  const [staged, setStaged] = useState<Record<string, SctmCellEdit & { rowLabel: string; colLabel: string }>>({});
+  const [staged, setStaged] = useState<Record<string, StagedEntry>>({});
   const [analysisOverrides, setAnalysisOverrides] = useState<Record<string, string>>({});
-  const [undoStack, setUndoStack] = useState<Array<typeof staged>>([]);
-  const [redoStack, setRedoStack] = useState<Array<typeof staged>>([]);
+  const [undoStack, setUndoStack] = useState<Array<Record<string, StagedEntry>>>([]);
+  const [redoStack, setRedoStack] = useState<Array<Record<string, StagedEntry>>>([]);
 
   // Grid interaction state
   const [cursor, setCursor] = useState<{ row: number; col: number }>({ row: 0, col: 0 });
@@ -201,6 +244,7 @@ export function SctmWorkbookPage() {
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
+    setLoadError(null);
     void api
       .getSctmWorkbook(activeProgramId)
       .then((res) => {
@@ -209,6 +253,11 @@ export function SctmWorkbookPage() {
           setStaged({});
           setUndoStack([]);
           setRedoStack([]);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setLoadError(err instanceof Error ? err.message : "Failed to load SCTM workbook");
         }
       })
       .finally(() => {
@@ -272,7 +321,7 @@ export function SctmWorkbookPage() {
     [staged],
   );
 
-  // Build raw GridRows for every sheet (including header in matrix[0] for A1 addressing!)
+  // Build raw GridRows for every sheet (including header in matrix[0] for A1 addressing)
   const allSheetRows = useMemo((): Record<SheetName, GridRow[]> => {
     if (!data) {
       return {
@@ -423,13 +472,15 @@ export function SctmWorkbookPage() {
   const rawRows = allSheetRows[sheet];
 
   const displayCell = useCallback(
-    (s: SheetName, raw: string) => (raw.startsWith("=") ? evaluateFormula(raw, s, workbookMatrices) : raw),
+    (s: SheetName, raw: string) =>
+      raw.startsWith("=") ? evaluateFormula(raw, s, workbookMatrices) : raw,
     [workbookMatrices],
   );
 
-  // Filtered rows for active sheet
   const activeRows = useMemo(() => {
-    const filterKeys = Object.entries(colFilters).filter(([k, set]) => k.startsWith(`${sheet}:`) && set.size > 0);
+    const filterKeys = Object.entries(colFilters).filter(
+      ([k, set]) => k.startsWith(`${sheet}:`) && set.size > 0,
+    );
     if (filterKeys.length === 0) return rawRows;
     return rawRows.filter((row) =>
       filterKeys.every(([fk, allowed]) => {
@@ -441,7 +492,6 @@ export function SctmWorkbookPage() {
     );
   }, [rawRows, colFilters, sheet, cols, displayCell]);
 
-  // Keep formula bar synced with cursor
   useEffect(() => {
     const row = activeRows[cursor.row];
     const raw = row?.cells[cursor.col] ?? "";
@@ -449,7 +499,16 @@ export function SctmWorkbookPage() {
   }, [cursor.row, cursor.col, sheet, activeRows]);
 
   const applyEdits = useCallback(
-    (edits: Array<{ rowId: string; colKey: string; rowLabel: string; colLabel: string; oldVal: string; newVal: string }>) => {
+    (
+      edits: Array<{
+        rowId: string;
+        colKey: string;
+        rowLabel: string;
+        colLabel: string;
+        oldVal: string;
+        newVal: string;
+      }>,
+    ) => {
       if (sheet === "Analysis") {
         setAnalysisOverrides((prev) => {
           const next = { ...prev };
@@ -470,6 +529,7 @@ export function SctmWorkbookPage() {
           } else {
             next[k] = {
               sheet: sheet === "SCTM" ? "Controls" : sheet,
+              origSheet: sheet,
               row_id: e.rowId,
               column: e.colKey,
               old_value: original,
@@ -483,6 +543,19 @@ export function SctmWorkbookPage() {
       });
     },
     [sheet, staged],
+  );
+
+  const handleRevertEntry = useCallback(
+    (key: string) => {
+      setUndoStack((u) => [...u.slice(-59), staged]);
+      setRedoStack([]);
+      setStaged((prev) => {
+        const next = { ...prev };
+        delete next[key];
+        return next;
+      });
+    },
+    [staged],
   );
 
   const handleUndo = useCallback(() => {
@@ -501,15 +574,15 @@ export function SctmWorkbookPage() {
     setRedoStack((r) => r.slice(0, -1));
   }, [redoStack, staged]);
 
-  const stagedList = useMemo(() => Object.values(staged), [staged]);
+  const stagedEntries = useMemo(() => Object.entries(staged), [staged]);
 
   const handleCommitAll = async () => {
-    if (stagedList.length === 0) return;
+    if (stagedEntries.length === 0) return;
     setCommitting(true);
     try {
       const res = await api.commitSctmChanges(
         activeProgramId,
-        stagedList.map(({ sheet: sh, row_id, column, old_value, new_value }) => ({
+        stagedEntries.map(([, { sheet: sh, row_id, column, old_value, new_value }]) => ({
           sheet: sh,
           row_id,
           column,
@@ -527,7 +600,6 @@ export function SctmWorkbookPage() {
     }
   };
 
-  // Search matches
   const findMatches = useMemo(() => {
     const q = findQuery.trim().toLowerCase();
     if (!q) return [];
@@ -553,7 +625,6 @@ export function SctmWorkbookPage() {
     }
   };
 
-  // Keyboard shortcuts & clipboard
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey;
@@ -574,7 +645,10 @@ export function SctmWorkbookPage() {
         return;
       }
       if (editing) return;
-      if (document.activeElement && ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) {
+      if (
+        document.activeElement &&
+        ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)
+      ) {
         return;
       }
 
@@ -633,7 +707,14 @@ export function SctmWorkbookPage() {
     e.preventDefault();
     try {
       const matrix = parseDelimited(text, "\t");
-      const batch: Array<{ rowId: string; colKey: string; rowLabel: string; colLabel: string; oldVal: string; newVal: string }> = [];
+      const batch: Array<{
+        rowId: string;
+        colKey: string;
+        rowLabel: string;
+        colLabel: string;
+        oldVal: string;
+        newVal: string;
+      }> = [];
       for (let dr = 0; dr < matrix.length; dr++) {
         const targetRow = activeRows[cursor.row + dr];
         if (!targetRow) continue;
@@ -680,498 +761,550 @@ export function SctmWorkbookPage() {
   const endIndex = Math.min(activeRows.length, startIndex + visibleCount);
   const activeAddress = `${sheet}!${cellAddress({ row: cursor.row + 1, column: cursor.col })}`;
 
-  if (loading && !data) {
-    return (
-      <div className="rounded-xl border border-[#e3e5e9] bg-white p-8 text-sm text-slate-500">
-        Loading 7-sheet SCTM workbook…
-      </div>
-    );
-  }
-
   return (
-    <div
-      className="flex h-[calc(100vh-112px)] min-h-[560px] flex-col overflow-hidden rounded-xl border border-[#e3e5e9] bg-white shadow-xs"
-      onPaste={handlePaste}
-    >
-      {/* Workbook Header Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#ebedf0] bg-[#fafbfc] px-3.5 py-2.5">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="inline-flex rounded-lg border border-[#e3e5e9] bg-white p-0.5">
-            <button
-              type="button"
-              onClick={() => navigate("/controls")}
-              className="inline-flex items-center gap-1 rounded-lg px-3 py-1 text-xs font-medium text-[#5e6370] hover:text-[#1f2128] cursor-pointer"
-            >
-              <List className="h-3.5 w-3.5" />
-              List
-            </button>
-            <button
-              type="button"
-              className="inline-flex items-center gap-1 rounded-full bg-[#e8efff] px-3 py-1 text-xs font-semibold text-[#0b5cff]"
-            >
-              <Table2 className="h-3.5 w-3.5" />
-              Workbook
-            </button>
-          </div>
-          <div className="hidden sm:block text-xs font-semibold text-[#1f2128]">
-            {data?.program_code} · Master SCTM Workbook
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            onClick={handleUndo}
-            disabled={undoStack.length === 0}
-            title="Undo (Ctrl+Z)"
-            className="inline-flex h-8 items-center gap-1 rounded-md border border-[#e3e5e9] bg-white px-2.5 text-xs text-[#353a46] hover:bg-[#f2f3f5] disabled:opacity-40 cursor-pointer"
-          >
-            <Undo2 className="h-3.5 w-3.5" />
-            Undo
-          </button>
-          <button
-            type="button"
-            onClick={handleRedo}
-            disabled={redoStack.length === 0}
-            title="Redo (Ctrl+Y)"
-            className="inline-flex h-8 items-center gap-1 rounded-md border border-[#e3e5e9] bg-white px-2.5 text-xs text-[#353a46] hover:bg-[#f2f3f5] disabled:opacity-40 cursor-pointer"
-          >
-            <Redo2 className="h-3.5 w-3.5" />
-            Redo
-          </button>
-          <button
-            type="button"
-            onClick={handleCopy}
-            className="inline-flex h-8 items-center gap-1 rounded-md border border-[#e3e5e9] bg-white px-2.5 text-xs text-[#353a46] hover:bg-[#f2f3f5] cursor-pointer"
-          >
-            Copy TSV
-          </button>
-          <button
-            type="button"
-            onClick={() => setFindOpen((v) => !v)}
-            className="inline-flex h-8 items-center gap-1 rounded-md border border-[#e3e5e9] bg-white px-2.5 text-xs text-[#353a46] hover:bg-[#f2f3f5] cursor-pointer"
-          >
-            <Search className="h-3.5 w-3.5" />
-            Find
-          </button>
-          <button
-            type="button"
-            onClick={handleExportSheet}
-            className="inline-flex h-8 items-center gap-1 rounded-md border border-[#e3e5e9] bg-white px-2.5 text-xs text-[#353a46] hover:bg-[#f2f3f5] cursor-pointer"
-          >
-            <Download className="h-3.5 w-3.5" />
-            Export CSV
-          </button>
-          <button
-            type="button"
-            disabled={stagedList.length === 0}
-            onClick={() => setReviewOpen(true)}
-            className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold transition cursor-pointer ${
-              stagedList.length > 0
-                ? "bg-[#0b5cff] text-white hover:bg-[#094ed6]"
-                : "border border-[#e3e5e9] bg-white text-[#8c919e] cursor-default"
-            }`}
-          >
-            <Check className="h-3.5 w-3.5" />
-            Review changes ({stagedList.length})
-          </button>
-        </div>
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1>Controls</h1>
       </div>
 
-      {/* Formula Bar & Optional Find Bar */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-[#ebedf0] bg-white px-3.5 py-1.5">
-        <div className="min-w-[110px] rounded border border-[#e3e5e9] bg-[#f8f9fb] px-2 py-1 font-mono text-[11.5px] font-semibold text-[#353a46]">
-          {activeAddress}
-        </div>
-        <span className="font-mono text-xs text-[#8c919e]">fx</span>
-        <input
-          aria-label="Formula bar"
-          value={formulaDraft}
-          disabled={!cols[cursor.col]?.editable}
-          onChange={(e) => setFormulaDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              const row = activeRows[cursor.row];
-              const colDef = cols[cursor.col];
-              if (row && colDef?.editable) {
-                applyEdits([
-                  {
-                    rowId: row.rowId,
-                    colKey: colDef.key,
-                    rowLabel: row.cells[0] || row.rowId,
-                    colLabel: colDef.label,
-                    oldVal: row.cells[cursor.col] ?? "",
-                    newVal: formulaDraft,
-                  },
-                ]);
-              }
-            }
-          }}
-          placeholder={cols[cursor.col]?.editable ? "Edit cell value or =FORMULA…" : "Read-only / computed column"}
-          className="min-w-0 flex-1 rounded border border-[#e3e5e9] px-2.5 py-1 font-mono text-xs text-[#1f2128] focus:border-[#0b5cff] focus:outline-none disabled:bg-[#f8f9fb] disabled:text-[#6e7380]"
-        />
-        {findOpen && (
-          <div className="flex items-center gap-1 rounded-md border border-[#e3e5e9] bg-[#f8f9fb] px-2 py-0.5">
-            <Search className="h-3 w-3 text-[#6e7380]" />
-            <input
-              autoFocus
-              value={findQuery}
-              onChange={(e) => {
-                setFindQuery(e.target.value);
-                setFindCursor(0);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") jumpFind(e.shiftKey ? -1 : 1);
-                if (e.key === "Escape") setFindOpen(false);
-              }}
-              placeholder="Find in sheet…"
-              className="w-36 bg-transparent text-xs focus:outline-none"
-            />
-            <span className="num text-[11px] text-[#6e7380]">
-              {findMatches.length > 0 ? `${findCursor + 1}/${findMatches.length}` : "0"}
-            </span>
-            <button type="button" onClick={() => jumpFind(1)} className="text-[11px] font-medium text-[#0b5cff] px-1 cursor-pointer">
-              Next
-            </button>
-            <button type="button" onClick={() => setFindOpen(false)} className="text-[#6e7380] cursor-pointer">
-              <X className="h-3 w-3" />
-            </button>
-          </div>
-        )}
-      </div>
+      <LineTabs
+        ariaLabel="Controls views"
+        tabs={[
+          { id: "register", label: "Register", count: data?.controls.length },
+          { id: "sctm", label: "SCTM workbook" },
+          { id: "matrix", label: "Coverage matrix" },
+          { id: "resiliency", label: "Cyber resiliency" },
+        ]}
+        active="sctm"
+        onChange={(next) => {
+          if (next === "register") navigate("/controls");
+          else if (next === "matrix") navigate("/controls?tab=matrix");
+          else if (next === "resiliency") navigate("/controls?tab=resiliency");
+        }}
+      />
 
-      {/* Virtualized Sheet Viewport */}
-      <div
-        ref={gridRef}
-        onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
-        className="relative flex-1 overflow-auto bg-[#fafbfc]"
-      >
-        <div style={{ minWidth: cols.reduce((a, b) => a + b.width, 84) }}>
-          {/* Sticky Column Header */}
-          <div className="sticky top-0 z-20 flex border-b border-[#e3e5e9] bg-[#f4f5f7] text-[11.5px] font-semibold text-[#4a4f5c]">
-            <div className="w-[46px] shrink-0 border-r border-[#e3e5e9] px-2 py-2 text-center">#</div>
-            <div className="w-[38px] shrink-0 border-r border-[#e3e5e9]" />
-            {cols.map((col, ci) => {
-              const fKey = `${sheet}:${col.key}`;
-              const hasFilter = (colFilters[fKey]?.size || 0) > 0;
-              return (
-                <div
-                  key={col.key}
-                  style={{ width: col.width }}
-                  className="relative shrink-0 border-r border-[#e3e5e9] px-2.5 py-2 flex items-center justify-between gap-1 select-none"
+      {loadError && (
+        <Alert variant="destructive">
+          <AlertCircle className="h-4 w-4" />
+          <AlertTitle>Unable to load SCTM workbook</AlertTitle>
+          <AlertDescription>{loadError}</AlertDescription>
+        </Alert>
+      )}
+
+      {loading && !data ? (
+        <div className="space-y-2 rounded-xl border border-border bg-card p-4">
+          <Skeleton className="h-9 w-full" />
+          <Skeleton className="h-[460px] w-full" />
+        </div>
+      ) : (
+        <div
+          className="flex h-[calc(100vh-208px)] min-h-[520px] flex-col overflow-hidden rounded-xl border border-border bg-card shadow-xs"
+          onPaste={handlePaste}
+        >
+          {/* Workbook Header Toolbar */}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/40 px-3.5 py-2.5">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div className="inline-flex rounded-lg border border-border bg-card p-0.5">
+                <button
+                  type="button"
+                  onClick={() => navigate("/controls")}
+                  className="inline-flex items-center gap-1 rounded-lg px-3 py-1 text-xs font-medium text-muted-foreground hover:text-foreground cursor-pointer"
                 >
-                  <span className="truncate">
-                    {col.label}
-                    {col.editable && <span className="ml-1 text-[#0b5cff]">•</span>}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setFilterPopupCol(filterPopupCol === col.key ? null : col.key)}
-                    title={`Filter ${col.label}`}
-                    className={`rounded p-0.5 hover:bg-white cursor-pointer ${
-                      hasFilter ? "text-[#0b5cff]" : "text-[#8c919e]"
-                    }`}
-                  >
-                    <Filter className="h-3 w-3" />
-                  </button>
+                  <List className="h-3.5 w-3.5" />
+                  List
+                </button>
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-1 rounded-md bg-info-soft px-3 py-1 text-xs font-semibold text-primary"
+                >
+                  <Table2 className="h-3.5 w-3.5" />
+                  Workbook
+                </button>
+              </div>
+              <div className="hidden sm:block text-xs font-semibold text-foreground">
+                {data?.program_code} · Master SCTM Workbook
+              </div>
+            </div>
 
-                  {filterPopupCol === col.key && (
-                    <ColumnFilterPopover
-                      colLabel={col.label}
-                      values={Array.from(
-                        new Set(rawRows.map((r) => displayCell(sheet, r.cells[ci] ?? ""))),
-                      ).sort()}
-                      selected={colFilters[fKey] || new Set()}
-                      onApply={(nextSet) => {
-                        setColFilters((prev) => ({ ...prev, [fKey]: nextSet }));
-                        setFilterPopupCol(null);
-                      }}
-                      onClose={() => setFilterPopupCol(null)}
-                    />
-                  )}
-                </div>
-              );
-            })}
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                onClick={handleUndo}
+                disabled={undoStack.length === 0}
+                title="Undo (Ctrl+Z)"
+                className="h-8 px-2.5"
+              >
+                <Undo2 className="h-3.5 w-3.5" />
+                Undo
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                onClick={handleRedo}
+                disabled={redoStack.length === 0}
+                title="Redo (Ctrl+Y)"
+                className="h-8 px-2.5"
+              >
+                <Redo2 className="h-3.5 w-3.5" />
+                Redo
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                onClick={handleCopy}
+                className="h-8 px-2.5"
+              >
+                Copy TSV
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                onClick={() => setFindOpen((v) => !v)}
+                className="h-8 px-2.5"
+              >
+                <Search className="h-3.5 w-3.5" />
+                Find
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                onClick={handleExportSheet}
+                className="h-8 px-2.5"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Export CSV
+              </Button>
+              <Button
+                type="button"
+                variant={stagedEntries.length > 0 ? "default" : "outline"}
+                size="sm"
+                disabled={stagedEntries.length === 0}
+                onClick={() => setReviewOpen(true)}
+                className="h-8"
+              >
+                <Check className="h-3.5 w-3.5" />
+                Review changes ({stagedEntries.length})
+              </Button>
+            </div>
           </div>
 
-          {/* Virtual Spacer */}
-          <div style={{ height: totalHeight, position: "relative" }}>
-            <div style={{ transform: `translateY(${startIndex * ROW_HEIGHT}px)` }}>
-              {activeRows.slice(startIndex, endIndex).map((row, localIdx) => {
-                const ri = startIndex + localIdx;
-                return (
-                  <div
-                    key={row.rowId}
-                    style={{ height: ROW_HEIGHT }}
-                    className="flex border-b border-[#ebedf0] bg-white hover:bg-[#f7f9ff]"
-                  >
-                    <div className="w-[46px] shrink-0 border-r border-[#ebedf0] bg-[#fafbfc] px-2 flex items-center justify-center font-mono text-[11px] text-[#6e7380]">
-                      {ri + 2}
-                    </div>
-                    <div className="w-[38px] shrink-0 border-r border-[#ebedf0] flex items-center justify-center">
-                      {row.previewKind && row.previewId ? (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setPreviewTarget({ kind: row.previewKind!, id: row.previewId! })
-                          }
-                          title="Inspect record"
-                          className="inline-grid h-6 w-6 place-items-center rounded text-[#6e7380] hover:bg-[#e8efff] hover:text-[#0b5cff] cursor-pointer"
-                        >
-                          <Eye className="h-3.5 w-3.5" />
-                        </button>
-                      ) : null}
-                    </div>
+          {/* Formula Bar & Optional Find Bar */}
+          <div className="flex flex-wrap items-center gap-2 border-b border-border bg-card px-3.5 py-1.5">
+            <div className="min-w-[110px] rounded border border-border bg-muted/50 px-2 py-1 font-mono text-[11.5px] font-semibold text-foreground">
+              {activeAddress}
+            </div>
+            <span className="font-mono text-xs text-muted-foreground">fx</span>
+            <Input
+              aria-label="Formula bar"
+              value={formulaDraft}
+              disabled={!cols[cursor.col]?.editable}
+              onChange={(e) => setFormulaDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  const row = activeRows[cursor.row];
+                  const colDef = cols[cursor.col];
+                  if (row && colDef?.editable) {
+                    applyEdits([
+                      {
+                        rowId: row.rowId,
+                        colKey: colDef.key,
+                        rowLabel: row.cells[0] || row.rowId,
+                        colLabel: colDef.label,
+                        oldVal: row.cells[cursor.col] ?? "",
+                        newVal: formulaDraft,
+                      },
+                    ]);
+                  }
+                }
+              }}
+              placeholder={
+                cols[cursor.col]?.editable
+                  ? "Edit cell value or =FORMULA…"
+                  : "Read-only / computed column"
+              }
+              className="h-7 min-w-0 flex-1 font-mono text-xs"
+            />
+            {findOpen && (
+              <div className="flex items-center gap-1 rounded-md border border-border bg-muted/50 px-2 py-0.5">
+                <Search className="h-3 w-3 text-muted-foreground" />
+                <input
+                  autoFocus
+                  value={findQuery}
+                  onChange={(e) => {
+                    setFindQuery(e.target.value);
+                    setFindCursor(0);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") jumpFind(e.shiftKey ? -1 : 1);
+                    if (e.key === "Escape") setFindOpen(false);
+                  }}
+                  placeholder="Find in sheet…"
+                  className="w-36 bg-transparent text-xs text-foreground focus:outline-none"
+                />
+                <span className="num text-[11px] text-muted-foreground">
+                  {findMatches.length > 0 ? `${findCursor + 1}/${findMatches.length}` : "0"}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => jumpFind(1)}
+                  className="text-[11px] font-medium text-primary px-1 cursor-pointer"
+                >
+                  Next
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFindOpen(false)}
+                  className="text-muted-foreground cursor-pointer"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </div>
+            )}
+          </div>
 
-                    {cols.map((col, ci) => {
-                      const raw = row.cells[ci] ?? "";
-                      const val = displayCell(sheet, raw);
-                      const isCursor = cursor.row === ri && cursor.col === ci;
-                      const isEditing = editing?.row === ri && editing?.col === ci;
-                      const isStaged = Boolean(staged[diffKey(sheet, row.rowId, col.key)]);
-                      const enumOpts = enumOptionsFor(col.enumKey);
-                      const inRange =
-                        anchor &&
-                        ri >= Math.min(anchor.row, cursor.row) &&
-                        ri <= Math.max(anchor.row, cursor.row) &&
-                        ci >= Math.min(anchor.col, cursor.col) &&
-                        ci <= Math.max(anchor.col, cursor.col);
+          {/* Virtualized Sheet Viewport */}
+          <div
+            ref={gridRef}
+            onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
+            className="relative flex-1 overflow-auto bg-muted/30"
+          >
+            <div style={{ minWidth: cols.reduce((a, b) => a + b.width, 84) }}>
+              {/* Sticky Column Header */}
+              <div className="sticky top-0 z-20 flex border-b border-border bg-muted text-[11.5px] font-semibold text-muted-foreground">
+                <div className="w-[46px] shrink-0 border-r border-border px-2 py-2 text-center">
+                  #
+                </div>
+                <div className="w-[38px] shrink-0 border-r border-border" />
+                {cols.map((col, ci) => {
+                  const fKey = `${sheet}:${col.key}`;
+                  const hasFilter = (colFilters[fKey]?.size || 0) > 0;
+                  return (
+                    <div
+                      key={col.key}
+                      style={{ width: col.width }}
+                      className="relative shrink-0 border-r border-border px-2.5 py-2 flex items-center justify-between gap-1 select-none"
+                    >
+                      <span className="truncate">
+                        {col.label}
+                        {col.editable && <span className="ml-1 text-primary">•</span>}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setFilterPopupCol(filterPopupCol === col.key ? null : col.key)
+                        }
+                        title={`Filter ${col.label}`}
+                        className={`rounded p-0.5 hover:bg-background cursor-pointer ${
+                          hasFilter ? "text-primary" : "text-muted-foreground"
+                        }`}
+                      >
+                        <Filter className="h-3 w-3" />
+                      </button>
 
-                      return (
-                        <div
-                          key={col.key}
-                          style={{ width: col.width }}
-                          onClick={(e) => {
-                            if (e.shiftKey) {
-                              setAnchor(cursor);
-                            } else {
-                              setAnchor(null);
-                            }
-                            setCursor({ row: ri, col: ci });
+                      {filterPopupCol === col.key && (
+                        <ColumnFilterPopover
+                          colLabel={col.label}
+                          values={Array.from(
+                            new Set(rawRows.map((r) => displayCell(sheet, r.cells[ci] ?? ""))),
+                          ).sort()}
+                          selected={colFilters[fKey] || new Set()}
+                          onApply={(nextSet) => {
+                            setColFilters((prev) => ({ ...prev, [fKey]: nextSet }));
+                            setFilterPopupCol(null);
                           }}
-                          onDoubleClick={() => {
-                            if (col.editable) {
-                              setEditing({ row: ri, col: ci, val: raw });
-                            }
-                          }}
-                          className={`relative shrink-0 border-r border-[#ebedf0] px-2 flex items-center text-[12px] overflow-hidden ${
-                            isCursor
-                              ? "ring-2 ring-inset ring-[#0b5cff] bg-[#f4f8ff]"
-                              : inRange
-                                ? "bg-[#eef4ff]"
-                                : isStaged
-                                  ? "bg-amber-50/70"
-                                  : ""
-                          } ${col.mono ? "font-mono text-[11.5px]" : ""}`}
-                        >
-                          {isEditing && enumOpts ? (
-                            <select
-                              autoFocus
-                              value={editing.val}
-                              onChange={(e) => {
-                                const next = e.target.value;
-                                applyEdits([
-                                  {
-                                    rowId: row.rowId,
-                                    colKey: col.key,
-                                    rowLabel: row.cells[0] || row.rowId,
-                                    colLabel: col.label,
-                                    oldVal: raw,
-                                    newVal: next,
-                                  },
-                                ]);
-                                setEditing(null);
-                              }}
-                              onBlur={() => setEditing(null)}
-                              className="h-7 w-full rounded border border-[#0b5cff] bg-white px-1 text-xs focus:outline-none"
+                          onClose={() => setFilterPopupCol(null)}
+                        />
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Virtual Spacer */}
+              <div style={{ height: totalHeight, position: "relative" }}>
+                <div style={{ transform: `translateY(${startIndex * ROW_HEIGHT}px)` }}>
+                  {activeRows.slice(startIndex, endIndex).map((row, localIdx) => {
+                    const ri = startIndex + localIdx;
+                    return (
+                      <div
+                        key={row.rowId}
+                        style={{ height: ROW_HEIGHT }}
+                        className="flex border-b border-border bg-card hover:bg-info-soft/30"
+                      >
+                        <div className="w-[46px] shrink-0 border-r border-border bg-muted/40 px-2 flex items-center justify-center font-mono text-[11px] text-muted-foreground">
+                          {ri + 2}
+                        </div>
+                        <div className="w-[38px] shrink-0 border-r border-border flex items-center justify-center">
+                          {row.previewKind && row.previewId ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPreviewTarget({ kind: row.previewKind!, id: row.previewId! })
+                              }
+                              title="Inspect record"
+                              className="inline-grid h-6 w-6 place-items-center rounded text-muted-foreground hover:bg-info-soft hover:text-primary cursor-pointer"
                             >
-                              {enumOpts.map((opt) => (
-                                <option key={opt} value={opt}>
-                                  {opt}
-                                </option>
-                              ))}
-                            </select>
-                          ) : isEditing ? (
-                            <input
-                              autoFocus
-                              value={editing.val}
-                              onChange={(e) => setEditing({ ...editing, val: e.target.value })}
-                              onKeyDown={(e) => {
-                                if (e.key === "Enter") {
-                                  applyEdits([
-                                    {
-                                      rowId: row.rowId,
-                                      colKey: col.key,
-                                      rowLabel: row.cells[0] || row.rowId,
-                                      colLabel: col.label,
-                                      oldVal: raw,
-                                      newVal: editing.val,
-                                    },
-                                  ]);
-                                  setEditing(null);
-                                } else if (e.key === "Escape") {
-                                  setEditing(null);
+                              <Eye className="h-3.5 w-3.5" />
+                            </button>
+                          ) : null}
+                        </div>
+
+                        {cols.map((col, ci) => {
+                          const raw = row.cells[ci] ?? "";
+                          const val = displayCell(sheet, raw);
+                          const isCursor = cursor.row === ri && cursor.col === ci;
+                          const isEditing = editing?.row === ri && editing?.col === ci;
+                          const cellKey = diffKey(sheet, row.rowId, col.key);
+                          const isStaged = Boolean(staged[cellKey]);
+                          const enumOpts = enumOptionsFor(col.enumKey);
+                          const inRange =
+                            anchor &&
+                            ri >= Math.min(anchor.row, cursor.row) &&
+                            ri <= Math.max(anchor.row, cursor.row) &&
+                            ci >= Math.min(anchor.col, cursor.col) &&
+                            ci <= Math.max(anchor.col, cursor.col);
+
+                          return (
+                            <div
+                              key={col.key}
+                              style={{ width: col.width }}
+                              onClick={(e) => {
+                                if (e.shiftKey) {
+                                  setAnchor(cursor);
+                                } else {
+                                  setAnchor(null);
+                                }
+                                setCursor({ row: ri, col: ci });
+                              }}
+                              onDoubleClick={() => {
+                                if (col.editable) {
+                                  setEditing({ row: ri, col: ci, val: raw });
                                 }
                               }}
-                              onBlur={() => {
-                                applyEdits([
-                                  {
-                                    rowId: row.rowId,
-                                    colKey: col.key,
-                                    rowLabel: row.cells[0] || row.rowId,
-                                    colLabel: col.label,
-                                    oldVal: raw,
-                                    newVal: editing.val,
-                                  },
-                                ]);
-                                setEditing(null);
-                              }}
-                              className="h-7 w-full rounded border border-[#0b5cff] bg-white px-1.5 text-xs focus:outline-none"
-                            />
-                          ) : col.enumKey &&
-                            ["impl", "asmt", "baseline", "reqStatus", "evStatus", "fndSev", "fndStatus", "riskStatus"].includes(
-                              col.enumKey,
-                            ) ? (
-                            <StatusBadge label={val || "—"} />
-                          ) : (
-                            <span className="truncate text-[#1f2128]">{val}</span>
-                          )}
-                          {isStaged && (
-                            <span
-                              title={`Staged edit (was: ${staged[diffKey(sheet, row.rowId, col.key)]?.old_value})`}
-                              className="absolute right-0 top-0 h-2 w-2 bg-amber-500"
-                            />
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
+                              className={`relative shrink-0 border-r border-border px-2 flex items-center text-[12px] overflow-hidden ${
+                                isCursor
+                                  ? "ring-2 ring-inset ring-primary bg-info-soft/40"
+                                  : inRange
+                                    ? "bg-info-soft/60"
+                                    : isStaged
+                                      ? "bg-warning-soft/70"
+                                      : ""
+                              } ${col.mono ? "font-mono text-[11.5px]" : ""}`}
+                            >
+                              {isEditing && enumOpts ? (
+                                <select
+                                  autoFocus
+                                  value={editing.val}
+                                  onChange={(e) => {
+                                    const next = e.target.value;
+                                    applyEdits([
+                                      {
+                                        rowId: row.rowId,
+                                        colKey: col.key,
+                                        rowLabel: row.cells[0] || row.rowId,
+                                        colLabel: col.label,
+                                        oldVal: raw,
+                                        newVal: next,
+                                      },
+                                    ]);
+                                    setEditing(null);
+                                  }}
+                                  onBlur={() => setEditing(null)}
+                                  className="h-7 w-full rounded border border-primary bg-background px-1 text-xs focus:outline-none"
+                                >
+                                  {enumOpts.map((opt) => (
+                                    <option key={opt} value={opt}>
+                                      {opt}
+                                    </option>
+                                  ))}
+                                </select>
+                              ) : isEditing ? (
+                                <input
+                                  autoFocus
+                                  value={editing.val}
+                                  onChange={(e) => setEditing({ ...editing, val: e.target.value })}
+                                  onKeyDown={(e) => {
+                                    if (e.key === "Enter") {
+                                      applyEdits([
+                                        {
+                                          rowId: row.rowId,
+                                          colKey: col.key,
+                                          rowLabel: row.cells[0] || row.rowId,
+                                          colLabel: col.label,
+                                          oldVal: raw,
+                                          newVal: editing.val,
+                                        },
+                                      ]);
+                                      setEditing(null);
+                                    } else if (e.key === "Escape") {
+                                      setEditing(null);
+                                    }
+                                  }}
+                                  onBlur={() => {
+                                    applyEdits([
+                                      {
+                                        rowId: row.rowId,
+                                        colKey: col.key,
+                                        rowLabel: row.cells[0] || row.rowId,
+                                        colLabel: col.label,
+                                        oldVal: raw,
+                                        newVal: editing.val,
+                                      },
+                                    ]);
+                                    setEditing(null);
+                                  }}
+                                  className="h-7 w-full rounded border border-primary bg-background px-1.5 text-xs focus:outline-none"
+                                />
+                              ) : col.enumKey &&
+                                [
+                                  "impl",
+                                  "asmt",
+                                  "baseline",
+                                  "reqStatus",
+                                  "evStatus",
+                                  "fndSev",
+                                  "fndStatus",
+                                  "riskStatus",
+                                ].includes(col.enumKey) ? (
+                                <StatusBadge label={val || "—"} />
+                              ) : (
+                                <span className="truncate text-foreground">{val}</span>
+                              )}
+                              {isStaged && (
+                                <span
+                                  title={`Staged edit (was: ${staged[cellKey]?.old_value})`}
+                                  className="absolute right-0 top-0 h-2 w-2 bg-warning"
+                                />
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Bottom 7-Sheet Tab Strip */}
+          <div className="flex items-center justify-between border-t border-border bg-muted px-3 py-1.5">
+            <div className="flex flex-wrap items-center gap-1">
+              {SHEETS.map((sh) => {
+                const active = sheet === sh;
+                return (
+                  <button
+                    key={sh}
+                    type="button"
+                    onClick={() => {
+                      setSheet(sh);
+                      setCursor({ row: 0, col: 0 });
+                      setAnchor(null);
+                      setEditing(null);
+                      setScrollTop(0);
+                      if (gridRef.current) gridRef.current.scrollTop = 0;
+                    }}
+                    className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs transition cursor-pointer ${
+                      active
+                        ? "bg-card font-semibold text-primary shadow-xs"
+                        : "font-medium text-muted-foreground hover:bg-card/60"
+                    }`}
+                  >
+                    <SheetIcon className="h-3 w-3" />
+                    <span>{sh}</span>
+                    <span className="num text-[10.5px] text-muted-foreground">
+                      {allSheetRows[sh].length}
+                    </span>
+                  </button>
                 );
               })}
             </div>
+            <div className="hidden md:block text-[11px] text-muted-foreground">
+              Double-click cell or press Enter to edit · TSV Copy/Paste &amp; Formulas supported
+            </div>
           </div>
         </div>
-      </div>
-
-      {/* Bottom 7-Sheet Tab Strip */}
-      <div className="flex items-center justify-between border-t border-[#e3e5e9] bg-[#f4f5f7] px-3 py-1.5">
-        <div className="flex flex-wrap items-center gap-1">
-          {SHEETS.map((sh) => {
-            const active = sheet === sh;
-            return (
-              <button
-                key={sh}
-                type="button"
-                onClick={() => {
-                  setSheet(sh);
-                  setCursor({ row: 0, col: 0 });
-                  setAnchor(null);
-                  setEditing(null);
-                  setScrollTop(0);
-                  if (gridRef.current) gridRef.current.scrollTop = 0;
-                }}
-                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs transition cursor-pointer ${
-                  active
-                    ? "bg-white font-semibold text-[#0b5cff] shadow-xs"
-                    : "font-medium text-[#4a4f5c] hover:bg-white/60"
-                }`}
-              >
-                <SheetIcon className="h-3 w-3" />
-                <span>{sh}</span>
-                <span className="num text-[10.5px] text-[#8c919e]">
-                  {allSheetRows[sh].length}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-        <div className="hidden md:block text-[11px] text-[#6e7380]">
-          Double-click cell or press Enter to edit · TSV Copy/Paste &amp; Formulas supported
-        </div>
-      </div>
+      )}
 
       {/* Review Staged Diffs Modal */}
       <Dialog
         open={reviewOpen}
         onClose={() => setReviewOpen(false)}
-        title={`Review staged SCTM changes (${stagedList.length})`}
+        title={`Review staged SCTM changes (${stagedEntries.length})`}
         footer={
           <>
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
+              className="text-danger hover:bg-danger-soft"
               onClick={() => {
                 setStaged({});
                 setReviewOpen(false);
                 toast("Discarded staged changes");
               }}
-              className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-rose-600 cursor-pointer"
             >
               Discard all
-            </button>
-            <button
-              type="button"
-              onClick={() => setReviewOpen(false)}
-              className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 cursor-pointer"
-            >
+            </Button>
+            <Button type="button" variant="outline" size="sm" onClick={() => setReviewOpen(false)}>
               Keep editing
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
-              disabled={committing || stagedList.length === 0}
+              size="sm"
+              disabled={committing || stagedEntries.length === 0}
               onClick={handleCommitAll}
-              className="rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-medium text-white cursor-pointer disabled:opacity-50"
             >
               {committing
                 ? "Committing…"
-                : `Commit ${stagedList.length} ${stagedList.length === 1 ? "change" : "changes"}`}
-            </button>
+                : `Commit ${stagedEntries.length} ${stagedEntries.length === 1 ? "change" : "changes"}`}
+            </Button>
           </>
         }
       >
-        <div className="max-h-80 divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200 text-xs">
-          {stagedList.map((ch) => {
-            const k = `${ch.sheet}::${ch.row_id}::${ch.column}`;
-            return (
-              <div key={k} className="flex items-start justify-between gap-3 p-3">
-                <div className="min-w-0 flex-1 space-y-1">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] text-slate-700">
-                      {ch.sheet}
-                    </span>
-                    <span className="font-semibold text-slate-900">{ch.rowLabel}</span>
-                    <span className="text-slate-500">· {ch.colLabel}</span>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2 font-mono text-[11.5px]">
-                    <span className="rounded bg-rose-50 px-1.5 py-0.5 text-rose-700 line-through">
-                      {ch.old_value || "(empty)"}
-                    </span>
-                    <span className="text-slate-400">→</span>
-                    <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-emerald-700">
-                      {ch.new_value || "(empty)"}
-                    </span>
-                  </div>
+        <div className="max-h-80 divide-y divide-border overflow-y-auto rounded-lg border border-border text-xs">
+          {stagedEntries.map(([key, ch]) => (
+            <div key={key} className="flex items-start justify-between gap-3 p-3">
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Badge variant="secondary" className="font-mono text-[11px]">
+                    {ch.origSheet}
+                  </Badge>
+                  <span className="font-semibold text-foreground">{ch.rowLabel}</span>
+                  <span className="text-muted-foreground">· {ch.colLabel}</span>
                 </div>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setStaged((prev) => {
-                      const next = { ...prev };
-                      delete next[diffKey(ch.sheet as SheetName, ch.row_id, ch.column)];
-                      return next;
-                    })
-                  }
-                  title="Revert change"
-                  className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
-                >
-                  <RotateCcw className="h-3.5 w-3.5" />
-                </button>
+                <div className="flex flex-wrap items-center gap-2 font-mono text-[11.5px]">
+                  <span className="rounded bg-danger-soft px-1.5 py-0.5 text-danger line-through">
+                    {ch.old_value || "(empty)"}
+                  </span>
+                  <span className="text-muted-foreground">→</span>
+                  <span className="rounded bg-success-soft px-1.5 py-0.5 text-success">
+                    {ch.new_value || "(empty)"}
+                  </span>
+                </div>
               </div>
-            );
-          })}
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                onClick={() => handleRevertEntry(key)}
+                title="Revert change"
+                aria-label={`Revert ${ch.rowLabel} ${ch.colLabel}`}
+                className="text-muted-foreground hover:text-foreground"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+              </Button>
+            </div>
+          ))}
         </div>
       </Dialog>
 
-      {/* Side Inspector Drawer */}
       <RecordPreviewDrawer target={previewTarget} onClose={() => setPreviewTarget(null)} />
     </div>
   );
@@ -1197,55 +1330,54 @@ function ColumnFilterPopover({
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="absolute left-0 top-full z-30 mt-1 w-60 rounded-lg border border-[#e3e5e9] bg-white p-2.5 shadow-lg text-xs"
+      className="absolute left-0 top-full z-30 mt-1 w-60 rounded-lg border border-border bg-card p-2.5 shadow-lg text-xs"
     >
-      <div className="mb-1.5 flex items-center justify-between font-semibold text-[#1f2128]">
+      <div className="mb-1.5 flex items-center justify-between font-semibold text-foreground">
         <span>Filter · {colLabel}</span>
-        <button type="button" onClick={onClose} className="text-[#6e7380] cursor-pointer">
+        <button
+          type="button"
+          onClick={onClose}
+          className="text-muted-foreground hover:text-foreground cursor-pointer"
+        >
           <X className="h-3.5 w-3.5" />
         </button>
       </div>
-      <input
+      <Input
         value={q}
         onChange={(e) => setQ(e.target.value)}
         placeholder="Search values…"
-        className="mb-2 w-full rounded border border-[#e3e5e9] px-2 py-1 text-xs focus:border-[#0b5cff] focus:outline-none"
+        className="mb-2 h-7 text-xs"
       />
       <div className="max-h-40 space-y-1 overflow-y-auto">
         {shown.slice(0, 60).map((val) => {
           const checked = draft.has(val);
           return (
             <label key={val || "__empty"} className="flex items-center gap-2 cursor-pointer">
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={checked}
-                onChange={(e) => {
+                onCheckedChange={(v) => {
                   const next = new Set(draft);
-                  if (e.target.checked) next.add(val);
+                  if (v) next.add(val);
                   else next.delete(val);
                   setDraft(next);
                 }}
               />
-              <span className="truncate text-[#353a46]">{val || "(blank)"}</span>
+              <span className="truncate text-foreground">{val || "(blank)"}</span>
             </label>
           );
         })}
       </div>
-      <div className="mt-2 flex items-center justify-between border-t border-[#f1f2f5] pt-2">
+      <div className="mt-2 flex items-center justify-between border-t border-border pt-2">
         <button
           type="button"
           onClick={() => onApply(new Set())}
-          className="text-[#6e7380] hover:text-[#1f2128] cursor-pointer"
+          className="text-muted-foreground hover:text-foreground cursor-pointer"
         >
           Clear
         </button>
-        <button
-          type="button"
-          onClick={() => onApply(draft)}
-          className="rounded bg-[#0b5cff] px-2.5 py-1 font-medium text-white cursor-pointer"
-        >
+        <Button type="button" size="xs" onClick={() => onApply(draft)}>
           Apply ({draft.size})
-        </button>
+        </Button>
       </div>
     </div>
   );

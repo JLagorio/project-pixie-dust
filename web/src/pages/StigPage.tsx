@@ -1,32 +1,33 @@
 import { useEffect, useState } from "react";
-import { Download, Upload } from "lucide-react";
+import { AlertCircle, Download, Upload } from "lucide-react";
 import { api } from "../api/client";
 import { useApp } from "../context/AppContext";
-import type { StigRule } from "../types";
+import type { StigChecklistSummary, StigRule } from "../types";
 import { DataTable, type ColumnDef } from "../components/primitives/DataTable";
 import { Dialog } from "../components/primitives/Dialog";
+import { FileDropzone } from "../components/primitives/FileDropzone";
 import { PreviewTarget, RecordPreviewDrawer } from "../components/primitives/RecordPreviewDrawer";
 import { StatusBadge } from "../components/primitives/StatusBadge";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
 import { STIG_SEVERITIES, STIG_STATUSES, toSelectOptions } from "../lib/vocabulary";
 
 export function StigPage() {
   const { activeProgramId, activeProgram, revision, toast, bump, navigate } = useApp();
   const [rules, setRules] = useState<StigRule[]>([]);
-  const [checklists, setChecklists] = useState<
-    Array<{
-      id: string;
-      asset_code: string;
-      title: string;
-      version: string;
-      imported_by: string;
-      imported_at: string;
-      total_rules: number;
-      open_count: number;
-      naf_count: number;
-    }>
-  >([]);
+  const [checklists, setChecklists] = useState<StigChecklistSummary[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [previewTarget, setPreviewTarget] = useState<PreviewTarget | null>(null);
   const [importOpen, setImportOpen] = useState(false);
+  const [impFile, setImpFile] = useState<File | null>(null);
   const [impFilename, setImpFilename] = useState("enclave-baseline.ckl");
   const [impContent, setImpContent] = useState("");
   const [impAsset, setImpAsset] = useState("LRU-001");
@@ -34,13 +35,29 @@ export function StigPage() {
   const [impBusy, setImpBusy] = useState(false);
 
   useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setLoadError(null);
     void Promise.all([
       api.listStig(activeProgramId),
-      api.listStigChecklists(activeProgramId).catch(() => []),
-    ]).then(([r, chks]) => {
-      setRules(r);
-      setChecklists(chks);
-    });
+      api.listStigChecklists(activeProgramId),
+    ])
+      .then(([r, chks]) => {
+        if (cancelled) return;
+        setRules(r);
+        setChecklists(chks);
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setLoadError(err instanceof Error ? err.message : "Failed to load STIG checklists");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [activeProgramId, revision]);
 
   const handleImport = async (e: React.FormEvent) => {
@@ -61,6 +78,7 @@ export function StigPage() {
         `Imported ${res.total_rules} STIG rule(s) (${res.open_count} Open, ${res.findings_created} finding(s) opened)`,
       );
       setImportOpen(false);
+      setImpFile(null);
       setImpContent("");
       bump();
     } catch (err) {
@@ -93,21 +111,23 @@ export function StigPage() {
       key: "title",
       header: "Requirement",
       sortValue: (r) => r.title,
-      render: (r) => <span className="font-medium text-slate-900">{r.title}</span>,
+      render: (r) => <span className="font-medium text-foreground">{r.title}</span>,
     },
     {
       key: "vuln",
       header: "Vuln ID",
       nowrap: true,
       sortValue: (r) => r.vuln_id,
-      render: (r) => <span className="font-mono text-xs font-semibold text-slate-800">{r.vuln_id}</span>,
+      render: (r) => (
+        <span className="font-mono text-xs font-semibold text-foreground">{r.vuln_id}</span>
+      ),
     },
     {
       key: "rule",
       header: "Rule ID",
       nowrap: true,
       sortValue: (r) => r.rule_id,
-      render: (r) => <span className="font-mono text-xs text-slate-500">{r.rule_id}</span>,
+      render: (r) => <span className="font-mono text-xs text-muted-foreground">{r.rule_id}</span>,
     },
     {
       key: "severity",
@@ -122,9 +142,9 @@ export function StigPage() {
       nowrap: true,
       sortValue: (r) => r.control_code,
       render: (r) => (
-        <span className="shrink-0 whitespace-nowrap rounded-full bg-[#f2f3f5] px-2 py-0.5 text-xs font-medium text-[#4a4f5c]">
+        <Badge variant="secondary" className="text-xs font-medium">
           {r.control_code}
-        </span>
+        </Badge>
       ),
     },
     {
@@ -141,77 +161,94 @@ export function StigPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1>STIG checklists</h1>
-          <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12.5px] text-[#5e6370]">
+          <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12.5px] text-muted-foreground">
             <span className="num">
-              <strong className="font-semibold text-[#c43230]">{openCount("CAT I")}</strong> CAT I open
+              <strong className="font-semibold text-danger">{openCount("CAT I")}</strong> CAT I open
             </span>
-            <span aria-hidden="true" className="text-[#c5cad4]">·</span>
-            <span className="num">
-              <strong className="font-semibold text-[#a86200]">{openCount("CAT II")}</strong> CAT II open
+            <span aria-hidden="true" className="text-border">
+              ·
             </span>
-            <span aria-hidden="true" className="text-[#c5cad4]">·</span>
             <span className="num">
-              <strong className="font-semibold text-[#1f2128]">{openCount("CAT III")}</strong> CAT III open
+              <strong className="font-semibold text-warning">{openCount("CAT II")}</strong> CAT II
+              open
+            </span>
+            <span aria-hidden="true" className="text-border">
+              ·
+            </span>
+            <span className="num">
+              <strong className="font-semibold text-foreground">{openCount("CAT III")}</strong> CAT
+              III open
             </span>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <a
-            href={`/api/programs/${encodeURIComponent(activeProgramId)}/stig/export.ckl`}
-            download
-            className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#d6dae2] bg-white px-3 text-[12.5px] font-medium text-[#1f2128] hover:border-[#bcc2cf] hover:bg-[#fafbfc]"
-          >
-            <Download className="h-3.5 w-3.5 text-[#5e6370]" />
-            Export .ckl
-          </a>
-          <button
-            type="button"
-            onClick={downloadChecklistJson}
-            className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#d6dae2] bg-white px-3 text-[12.5px] font-medium text-[#1f2128] hover:border-[#bcc2cf] hover:bg-[#fafbfc] cursor-pointer"
-          >
-            <Download className="h-3.5 w-3.5 text-[#5e6370]" />
+          <Button variant="outline" size="sm" asChild>
+            <a href={api.exportStigCklUrl(activeProgramId)} download>
+              <Download className="h-3.5 w-3.5" />
+              Export .ckl
+            </a>
+          </Button>
+          <Button type="button" variant="outline" size="sm" onClick={downloadChecklistJson}>
+            <Download className="h-3.5 w-3.5" />
             JSON
-          </button>
-          <button
-            type="button"
-            onClick={() => setImportOpen(true)}
-            className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#0b5cff] px-3 text-[12.5px] font-medium text-white hover:bg-[#0a4fdb] cursor-pointer"
-          >
+          </Button>
+          <Button type="button" size="sm" onClick={() => setImportOpen(true)}>
             <Upload className="h-3.5 w-3.5" />
             Import checklist
-          </button>
+          </Button>
         </div>
       </div>
 
-      {checklists.length > 0 && (
-        <div className="rounded-xl border border-[#e3e5e9] bg-white p-4 space-y-2.5">
-          <div className="text-xs font-semibold text-[#5e6370]">
-            Imported checklists ({checklists.length})
-          </div>
-          <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-            {checklists.map((chk) => (
-              <div
-                key={chk.id}
-                className="rounded-lg border border-[#e3e5e9] bg-[#fafbfc] px-3 py-2.5 text-xs"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-semibold text-[#1f2128] truncate">{chk.title}</span>
-                  <span className="font-mono text-[11px] font-medium text-[#0b5cff]">
-                    {chk.asset_code}
-                  </span>
-                </div>
-                <div className="mt-1 num text-[11.5px] text-[#5e6370]">
-                  {chk.total_rules} rules ·{" "}
-                  <span className="font-medium text-[#c43230]">{chk.open_count} open</span> ·{" "}
-                  <span className="text-[#0b7a53]">{chk.naf_count} NAF</span>
-                </div>
-              </div>
-            ))}
-          </div>
+      {loadError && (
+        <Alert variant="destructive">
+          <AlertCircle className="h-4 w-4" />
+          <AlertTitle>Unable to load STIG checklists</AlertTitle>
+          <AlertDescription>{loadError}</AlertDescription>
+        </Alert>
+      )}
+
+      {loading && checklists.length === 0 ? (
+        <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+          {Array.from({ length: 3 }).map((_, i) => (
+            <Skeleton key={i} className="h-16 rounded-xl" />
+          ))}
         </div>
+      ) : (
+        checklists.length > 0 && (
+          <Card className="py-4">
+            <CardHeader className="px-4 pb-2.5">
+              <CardTitle className="text-xs font-semibold text-muted-foreground">
+                Imported checklists ({checklists.length})
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="px-4">
+              <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                {checklists.map((chk) => (
+                  <div
+                    key={chk.id}
+                    className="rounded-lg border border-border bg-muted/40 px-3 py-2.5 text-xs"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-foreground truncate">{chk.title}</span>
+                      <span className="font-mono text-[11px] font-medium text-primary">
+                        {chk.asset_code}
+                      </span>
+                    </div>
+                    <div className="mt-1 num text-[11.5px] text-muted-foreground">
+                      {chk.total_rules} rules ·{" "}
+                      <span className="font-medium text-danger">{chk.open_count} open</span> ·{" "}
+                      <span className="text-success">{chk.naf_count} NAF</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        )
       )}
 
       <DataTable
+        loading={loading}
         rows={rules}
         storageKey={`stig-${activeProgramId}`}
         rowKey={(r) => r.id}
@@ -261,86 +298,84 @@ export function StigPage() {
             : undefined;
         })()}
       />
+
       <Dialog
         open={importOpen}
         onClose={() => setImportOpen(false)}
         title="Import STIG checklist (.ckl / .cklb / XCCDF)"
+        footer={
+          <>
+            <Button type="button" variant="outline" size="sm" onClick={() => setImportOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" form="stig-import-form" size="sm" disabled={impBusy}>
+              {impBusy ? "Importing…" : "Import checklist"}
+            </Button>
+          </>
+        }
       >
-        <form onSubmit={handleImport} className="space-y-3">
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">
-              Upload checklist file
-            </label>
-            <input
-              type="file"
+        <form id="stig-import-form" onSubmit={handleImport} className="space-y-3">
+          <div className="space-y-1.5">
+            <Label className="text-xs">Upload checklist file</Label>
+            <FileDropzone
+              file={impFile}
               accept=".ckl,.cklb,.xml,.json"
-              onChange={async (e) => {
-                const f = e.target.files?.[0];
+              label="Choose a .ckl, .cklb, or XCCDF file or drop here"
+              onFile={(f) => {
+                setImpFile(f);
                 if (!f) return;
                 setImpFilename(f.name);
-                setImpContent(await f.text());
+                void f.text().then(setImpContent);
               }}
-              className="block w-full text-xs text-slate-600 file:mr-3 file:rounded-full file:border file:border-[#e3e5e9] file:bg-[#f7f8fa] file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-[#1f2128]"
             />
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Checklist filename</label>
-              <input
+            <div className="space-y-1.5">
+              <Label htmlFor="stig-filename" className="text-xs">
+                Checklist filename
+              </Label>
+              <Input
+                id="stig-filename"
                 required
                 value={impFilename}
                 onChange={(e) => setImpFilename(e.target.value)}
-                className="h-9 w-full rounded-lg border border-slate-200 px-3 text-xs font-mono"
+                className="h-9 text-xs font-mono"
               />
             </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Target asset code</label>
-              <input
+            <div className="space-y-1.5">
+              <Label htmlFor="stig-asset" className="text-xs">
+                Target asset code
+              </Label>
+              <Input
+                id="stig-asset"
                 value={impAsset}
                 onChange={(e) => setImpAsset(e.target.value)}
                 placeholder="LRU-001"
-                className="h-9 w-full rounded-lg border border-slate-200 px-3 text-xs font-mono"
+                className="h-9 text-xs font-mono"
               />
             </div>
           </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">
+          <div className="space-y-1.5">
+            <Label htmlFor="stig-content" className="text-xs">
               Checklist content (XML / JSON)
-            </label>
-            <textarea
+            </Label>
+            <Textarea
+              id="stig-content"
               rows={5}
               required
               value={impContent}
               onChange={(e) => setImpContent(e.target.value)}
               placeholder="<CHECKLIST>...</CHECKLIST> or CKLB JSON..."
-              className="w-full rounded-lg border border-slate-200 p-2.5 font-mono text-[11px]"
+              className="font-mono text-[11px]"
             />
           </div>
-          <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
-            <input
-              type="checkbox"
+          <label className="flex items-center gap-2 text-xs text-foreground cursor-pointer">
+            <Checkbox
               checked={impAutoFind}
-              onChange={(e) => setImpAutoFind(e.target.checked)}
-              className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600"
+              onCheckedChange={(v) => setImpAutoFind(Boolean(v))}
             />
             Auto-open findings for Open CAT I / CAT II rules
           </label>
-          <div className="flex justify-end gap-2 pt-1">
-            <button
-              type="button"
-              onClick={() => setImportOpen(false)}
-              className="rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-medium text-slate-700 cursor-pointer"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={impBusy}
-              className="rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-60 cursor-pointer"
-            >
-              {impBusy ? "Importing…" : "Import checklist"}
-            </button>
-          </div>
         </form>
       </Dialog>
     </div>

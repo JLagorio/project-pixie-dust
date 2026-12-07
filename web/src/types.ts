@@ -25,6 +25,10 @@ export interface Program {
   archived: boolean;
   created_at: string;
   updated_at: string;
+  business_line?: string;
+  sponsor?: string;
+  start_date?: string;
+  target_date?: string;
 }
 
 export interface ProgramRole {
@@ -46,6 +50,7 @@ export interface SystemRecord {
   status: string;
   description: string;
   created_at: string;
+  boundary_status?: string;
 }
 
 export interface Control {
@@ -75,6 +80,7 @@ export interface Requirement {
   owner: string;
   status: string;
   created_at: string;
+  origin?: string;
 }
 
 export interface Evidence {
@@ -145,6 +151,18 @@ export interface Finding {
   reactivate_on?: string;
 }
 
+export interface StigChecklistSummary {
+  id: string;
+  asset_code: string;
+  title: string;
+  version: string;
+  imported_by: string;
+  imported_at: string;
+  total_rules: number;
+  open_count: number;
+  naf_count: number;
+}
+
 export interface StigRule {
   id: string;
   program_id: string;
@@ -176,6 +194,8 @@ export interface Risk {
   ao_decision: string | null;
   rationale: string;
   created_at: string;
+  response?: string;
+  accepted_until?: string;
 }
 
 export interface PoamItem {
@@ -559,6 +579,8 @@ export interface InventoryAsset {
   owner: string;
   status: string;
   updated_at: string;
+  system_id?: string;
+  sha256?: string;
 }
 
 export interface Interconnection {
@@ -588,6 +610,7 @@ export interface PpsmEntry {
   justification: string;
   status: string;
   updated_at: string;
+  cal_level?: string;
 }
 
 export interface ItcscField {
@@ -1150,6 +1173,7 @@ export interface ProductElementRecord {
   extracted_component_id: string;
   description: string;
   created_at: string;
+  boundary_status?: string;
 }
 
 export interface ProductAssessmentRecord {

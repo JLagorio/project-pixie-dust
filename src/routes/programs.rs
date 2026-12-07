@@ -14,9 +14,9 @@ use crate::models::{
     ProgramSummaryRow, SystemRecord, UpdateProgramReq, UpdateSystemReq,
 };
 use crate::services::assurance::{
-    build_program_overview, compute_posture, map_gate, map_program, map_system,
+    build_program_overview, load_program_summaries, map_gate, map_program, map_system,
 };
-use crate::state::{actor_from_headers, now_iso, record_audit, AppState};
+use crate::state::{actor_from_headers, next_code_seq, now_iso, record_audit, AppState};
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -47,60 +47,8 @@ pub(crate) async fn list_programs(
     Query(q): Query<ProgramQuery>,
 ) -> AppResult<Json<Vec<ProgramSummaryRow>>> {
     let db = state.db();
-    let sql = if q.include_archived.unwrap_or(false) {
-        "SELECT id, code, name, host, acq_phase, rmf_step, confidentiality, integrity, availability, owner, status, description, archived, created_at, updated_at
-         FROM programs ORDER BY CASE WHEN id='PRG-1090' THEN 0 ELSE 1 END, created_at DESC"
-    } else {
-        "SELECT id, code, name, host, acq_phase, rmf_step, confidentiality, integrity, availability, owner, status, description, archived, created_at, updated_at
-         FROM programs WHERE archived = 0 ORDER BY CASE WHEN id='PRG-1090' THEN 0 ELSE 1 END, created_at DESC"
-    };
-    let mut stmt = db.prepare(sql)?;
-    let programs = stmt
-        .query_map([], map_program)?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-
-    let mut out = Vec::with_capacity(programs.len());
-    for p in programs {
-        let posture = compute_posture(&db, &p.id)?;
-        let open_findings: i64 = db.query_row(
-            "SELECT COUNT(*) FROM findings WHERE program_id = ?1 AND status != 'Closed'",
-            [&p.id],
-            |r| r.get(0),
-        )?;
-        let open_poam: i64 = db.query_row(
-            "SELECT COUNT(*) FROM poam_items WHERE program_id = ?1 AND status != 'Completed'",
-            [&p.id],
-            |r| r.get(0),
-        )?;
-        let open_risks: i64 = db.query_row(
-            "SELECT COUNT(*) FROM risks WHERE program_id = ?1 AND status NOT IN ('Closed', 'Accepted')",
-            [&p.id],
-            |r| r.get(0),
-        )?;
-        let systems_count: i64 = db.query_row(
-            "SELECT COUNT(*) FROM systems WHERE program_id = ?1",
-            [&p.id],
-            |r| r.get(0),
-        )?;
-        let next_gate = db
-            .query_row(
-                "SELECT id, program_id, seq, code, name, phase, status, owner, due_date, decided_by, decided_at, decision_type, conditions, criteria_json
-                 FROM lifecycle_gates WHERE program_id = ?1 AND status != 'Approved' ORDER BY seq ASC LIMIT 1",
-                [&p.id],
-                map_gate,
-            )
-            .ok();
-        out.push(ProgramSummaryRow {
-            program: p,
-            posture,
-            open_findings,
-            open_poam,
-            open_risks,
-            systems_count,
-            next_gate,
-        });
-    }
-    Ok(Json(out))
+    let rows = load_program_summaries(&db, q.include_archived.unwrap_or(false))?;
+    Ok(Json(rows))
 }
 
 async fn get_program(
@@ -109,7 +57,7 @@ async fn get_program(
 ) -> AppResult<Json<Program>> {
     let db = state.db();
     let p = db.query_row(
-        "SELECT id, code, name, host, acq_phase, rmf_step, confidentiality, integrity, availability, owner, status, description, archived, created_at, updated_at
+        "SELECT id, code, name, host, acq_phase, rmf_step, confidentiality, integrity, availability, owner, status, description, archived, created_at, updated_at, business_line, sponsor, start_date, target_date
          FROM programs WHERE id = ?1 OR code = ?1",
         [&id],
         map_program,
@@ -176,7 +124,7 @@ pub(crate) async fn create_program(
     tx.commit()?;
 
     let created = db.query_row(
-        "SELECT id, code, name, host, acq_phase, rmf_step, confidentiality, integrity, availability, owner, status, description, archived, created_at, updated_at
+        "SELECT id, code, name, host, acq_phase, rmf_step, confidentiality, integrity, availability, owner, status, description, archived, created_at, updated_at, business_line, sponsor, start_date, target_date
          FROM programs WHERE id = ?1",
         [&id],
         map_program,
@@ -193,7 +141,7 @@ async fn update_program(
     let actor = actor_from_headers(&headers);
     let mut db = state.db();
     let existing = db.query_row(
-        "SELECT id, code, name, host, acq_phase, rmf_step, confidentiality, integrity, availability, owner, status, description, archived, created_at, updated_at
+        "SELECT id, code, name, host, acq_phase, rmf_step, confidentiality, integrity, availability, owner, status, description, archived, created_at, updated_at, business_line, sponsor, start_date, target_date
          FROM programs WHERE id = ?1 OR code = ?1",
         [&id],
         map_program,
@@ -229,7 +177,7 @@ async fn update_program(
     tx.commit()?;
 
     let updated = db.query_row(
-        "SELECT id, code, name, host, acq_phase, rmf_step, confidentiality, integrity, availability, owner, status, description, archived, created_at, updated_at
+        "SELECT id, code, name, host, acq_phase, rmf_step, confidentiality, integrity, availability, owner, status, description, archived, created_at, updated_at, business_line, sponsor, start_date, target_date
          FROM programs WHERE id = ?1",
         [&existing.id],
         map_program,
@@ -245,7 +193,7 @@ async fn delete_program(
     let actor = actor_from_headers(&headers);
     let mut db = state.db();
     let existing = db.query_row(
-        "SELECT id, code, name, host, acq_phase, rmf_step, confidentiality, integrity, availability, owner, status, description, archived, created_at, updated_at
+        "SELECT id, code, name, host, acq_phase, rmf_step, confidentiality, integrity, availability, owner, status, description, archived, created_at, updated_at, business_line, sponsor, start_date, target_date
          FROM programs WHERE id = ?1 OR code = ?1",
         [&id],
         map_program,
@@ -275,7 +223,7 @@ async fn list_systems(
 ) -> AppResult<Json<Vec<SystemRecord>>> {
     let db = state.db();
     let mut stmt = db.prepare(
-        "SELECT id, program_id, code, name, kind, baseline_name, owner, status, description, created_at
+        "SELECT id, program_id, code, name, kind, baseline_name, owner, status, description, created_at, boundary_status
          FROM systems WHERE program_id = ?1 ORDER BY created_at ASC",
     )?;
     let rows = stmt
@@ -296,18 +244,6 @@ pub(crate) async fn create_system(
     }
     let actor = actor_from_headers(&headers);
     let sys_id = state.next_id("SYS");
-    let count_n: i64 = {
-        let db = state.db();
-        db.query_row(
-            "SELECT COUNT(*) FROM systems WHERE program_id = ?1",
-            [&program_id],
-            |r| r.get(0),
-        )?
-    };
-    let code = req
-        .code
-        .filter(|s| !s.trim().is_empty())
-        .unwrap_or_else(|| format!("SYS-{:02}", count_n + 1));
     let kind = req.kind.unwrap_or_else(|| "Subsystem".into());
     let baseline = req
         .baseline_name
@@ -322,6 +258,10 @@ pub(crate) async fn create_system(
 
     let mut db = state.db();
     let tx = db.transaction()?;
+    let code = match req.code.filter(|s| !s.trim().is_empty()) {
+        Some(c) => c,
+        None => next_code_seq(&tx, "systems", Some(&program_id), "SYS", 1)?,
+    };
     tx.execute(
         "INSERT INTO systems (id, program_id, code, name, kind, baseline_name, owner, status, description, created_at)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
@@ -339,7 +279,7 @@ pub(crate) async fn create_system(
     tx.commit()?;
 
     let created = db.query_row(
-        "SELECT id, program_id, code, name, kind, baseline_name, owner, status, description, created_at FROM systems WHERE id = ?1",
+        "SELECT id, program_id, code, name, kind, baseline_name, owner, status, description, created_at, boundary_status FROM systems WHERE id = ?1",
         [&sys_id],
         map_system,
     )?;
@@ -355,7 +295,7 @@ pub(crate) async fn update_system(
     let actor = actor_from_headers(&headers);
     let mut db = state.db();
     let mut cur = db.query_row(
-        "SELECT id, program_id, code, name, kind, baseline_name, owner, status, description, created_at FROM systems WHERE id = ?1 OR UPPER(code) = UPPER(?1) LIMIT 1",
+        "SELECT id, program_id, code, name, kind, baseline_name, owner, status, description, created_at, boundary_status FROM systems WHERE id = ?1 OR UPPER(code) = UPPER(?1) LIMIT 1",
         [&id],
         map_system,
     )?;
@@ -416,7 +356,7 @@ async fn delete_system(
     let actor = actor_from_headers(&headers);
     let mut db = state.db();
     let sys = db.query_row(
-        "SELECT id, program_id, code, name, kind, baseline_name, owner, status, description, created_at FROM systems WHERE id = ?1",
+        "SELECT id, program_id, code, name, kind, baseline_name, owner, status, description, created_at, boundary_status FROM systems WHERE id = ?1",
         [&id],
         map_system,
     )?;
@@ -637,7 +577,7 @@ pub(crate) async fn sign_gate_role(
             params![dec_id, gate.program_id, id, dec_type, actor, issued, expires, comment, ts],
         )?;
         tx.execute(
-            "UPDATE authorization_packages SET decision_type=?1, decision_status='Authorized', ao_name=?2, issued_on=?3, expires_on=?4, updated_at=?5 WHERE program_id=?6",
+            "UPDATE authorization_packages SET decision_type=?1, decision_status='Authorized', ao_name=?2, issued_on=?3, expires_on=?4, readiness_pct=100, updated_at=?5 WHERE program_id=?6",
             params![dec_type, actor, issued, expires, ts, gate.program_id],
         )?;
     }

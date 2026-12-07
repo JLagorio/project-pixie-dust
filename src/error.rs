@@ -24,6 +24,15 @@ impl From<rusqlite::Error> for AppError {
     fn from(err: rusqlite::Error) -> Self {
         match err {
             rusqlite::Error::QueryReturnedNoRows => Self::NotFound("Record not found".into()),
+            rusqlite::Error::SqliteFailure(sqlite_err, msg)
+                if sqlite_err.code == rusqlite::ErrorCode::ConstraintViolation =>
+            {
+                if sqlite_err.extended_code == 2067 || sqlite_err.extended_code == 1555 {
+                    Self::Conflict(msg.unwrap_or_else(|| "Unique constraint violation".into()))
+                } else {
+                    Self::BadRequest(msg.unwrap_or_else(|| "Constraint violation".into()))
+                }
+            }
             other => Self::Internal(other.to_string()),
         }
     }

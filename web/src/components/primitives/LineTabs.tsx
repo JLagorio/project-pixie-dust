@@ -1,4 +1,6 @@
 import React from "react";
+import { Badge } from "@/components/ui/badge";
+import { cn } from "cn";
 
 export interface LineTabItem<T extends string = string> {
   id: T;
@@ -20,7 +22,7 @@ export function LineTabs<T extends string>({
   ariaLabel?: string;
 }) {
   return (
-    <div className="flex flex-wrap items-end justify-between gap-3 border-b border-[#e2e5ec]">
+    <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border">
       <div
         role="tablist"
         aria-label={ariaLabel}
@@ -35,23 +37,26 @@ export function LineTabs<T extends string>({
               type="button"
               aria-selected={isActive}
               onClick={() => onChange(t.id)}
-              className={`relative inline-flex shrink-0 items-center gap-2 whitespace-nowrap py-2.5 text-[13.5px] transition-colors cursor-pointer ${
+              className={cn(
+                "relative inline-flex shrink-0 items-center gap-2 whitespace-nowrap py-2.5 text-[13.5px] transition-colors cursor-pointer",
                 isActive
-                  ? "font-semibold text-[#18181d] after:absolute after:inset-x-0 after:bottom-0 after:h-[2px] after:rounded-t-full after:bg-[#0b5cff]"
-                  : "font-medium text-[#5e6370] hover:text-[#18181d]"
-              }`}
+                  ? "font-semibold text-foreground after:absolute after:inset-x-0 after:bottom-0 after:h-[2px] after:rounded-t-full after:bg-primary"
+                  : "font-medium text-muted-foreground hover:text-foreground",
+              )}
             >
               <span>{t.label}</span>
               {t.count !== undefined && (
-                <span
-                  className={`num inline-flex h-[18px] min-w-[20px] items-center justify-center rounded-full px-1.5 text-[11px] font-medium leading-none ring-1 ring-inset ${
+                <Badge
+                  variant="secondary"
+                  className={cn(
+                    "num h-[18px] min-w-[20px] px-1.5 text-[11px] font-medium leading-none",
                     isActive
-                      ? "bg-[#eef4ff] text-[#0b5cff] ring-[#cfe0ff]"
-                      : "bg-[#f3f4f6] text-[#555b69] ring-[#e2e5ec]"
-                  }`}
+                      ? "bg-primary-soft text-primary border-info-border"
+                      : "bg-muted text-muted-foreground border-border",
+                  )}
                 >
                   {t.count}
-                </span>
+                </Badge>
               )}
             </button>
           );

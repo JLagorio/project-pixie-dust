@@ -8,7 +8,7 @@ import React, {
   useState,
 } from "react";
 import { api, setApiActor } from "../api/client";
-import { buildProgramHref, isProgramRoute, parseAppRoute } from "../lib/routes";
+import { buildProgramHref, collectionRootOfProgramRoute, isProgramRoute, parseAppRoute } from "../lib/routes";
 import type { ProgramSummaryRow, RecordDetailBundle, User } from "../types";
 
 export interface ToastItem {
@@ -45,10 +45,6 @@ interface AppContextValue {
   setSearchOpen: (open: boolean) => void;
   switchUserOpen: boolean;
   setSwitchUserOpen: (open: boolean) => void;
-  createProgramOpen: boolean;
-  setCreateProgramOpen: (open: boolean) => void;
-  quickCreate: QuickCreateTarget;
-  setQuickCreate: (target: QuickCreateTarget) => void;
   revision: number;
   refresh: () => Promise<ProgramSummaryRow[]>;
   bump: () => void;
@@ -61,8 +57,14 @@ interface AppContextValue {
 
 const AppContext = createContext<AppContextValue | null>(null);
 
-const TAB_PROG_KEY = "pa.tab.activeProgramId";
-const TAB_ACTOR_KEY = "pa.tab.actor";
+const TAB_PROG_KEY = "ppd.tab.activeProgramId";
+const TAB_ACTOR_KEY = "ppd.tab.actor";
+const LEGACY_TAB_PROG_KEY = "pa.tab.activeProgramId";
+const LEGACY_TAB_ACTOR_KEY = "pa.tab.actor";
+
+function readTabStorage(key: string, legacyKey: string): string | null {
+  return sessionStorage.getItem(key) || sessionStorage.getItem(legacyKey);
+}
 
 function getInitialBrowserLocation(): string {
   const full = `${window.location.pathname || "/"}${window.location.search || ""}`;
@@ -73,18 +75,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [rawLocation, setRawLocation] = useState<string>(getInitialBrowserLocation);
   const [programs, setPrograms] = useState<ProgramSummaryRow[]>([]);
   const [activeProgramId, setActiveProgramIdState] = useState<string>(
-    () => sessionStorage.getItem(TAB_PROG_KEY) || "PRG-1090",
+    () => readTabStorage(TAB_PROG_KEY, LEGACY_TAB_PROG_KEY) || "PRG-1090",
   );
   const [users, setUsers] = useState<User[]>([]);
   const [actor, setActorState] = useState<string>(() => {
-    const saved = sessionStorage.getItem(TAB_ACTOR_KEY) || "Ingrid Solberg";
+    const saved = readTabStorage(TAB_ACTOR_KEY, LEGACY_TAB_ACTOR_KEY) || "Ingrid Solberg";
     setApiActor(saved);
     return saved;
   });
   const [searchOpen, setSearchOpen] = useState(false);
   const [switchUserOpen, setSwitchUserOpen] = useState(false);
-  const [createProgramOpen, setCreateProgramOpen] = useState(false);
-  const [quickCreate, setQuickCreate] = useState<QuickCreateTarget>(null);
   const [revision, setRevision] = useState(0);
   const [activeRecordBundle, setActiveRecordBundle] = useState<RecordDetailBundle<unknown> | null>(
     null,
@@ -241,13 +241,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         api.getPref<string>("actor").catch(() => ({ value: null })),
         api.getPref<string>("active_program").catch(() => ({ value: null })),
       ]);
-      if (!sessionStorage.getItem(TAB_ACTOR_KEY) && actorPref.value) {
+      if (!readTabStorage(TAB_ACTOR_KEY, LEGACY_TAB_ACTOR_KEY) && actorPref.value) {
         setActorState(actorPref.value);
         setApiActor(actorPref.value);
         sessionStorage.setItem(TAB_ACTOR_KEY, actorPref.value);
       }
       if (
-        !sessionStorage.getItem(TAB_PROG_KEY) &&
+        !readTabStorage(TAB_PROG_KEY, LEGACY_TAB_PROG_KEY) &&
         !parsed.programCode &&
         progPref.value &&
         progs.some((p) => p.program.id === progPref.value)
@@ -291,7 +291,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         (curParsed.programCode || isProgramRoute(curParsed.innerPath)) &&
         curParsed.programCode?.toLowerCase() !== nextCode.toLowerCase()
       ) {
-        const target = buildProgramHref(`${curParsed.innerPath}${curParsed.search}`, nextCode);
+        const nextInner = collectionRootOfProgramRoute(curParsed.innerPath);
+        const target = buildProgramHref(
+          nextInner === curParsed.innerPath ? `${curParsed.innerPath}${curParsed.search}` : nextInner,
+          nextCode,
+        );
         window.history.pushState({ scrollTop: 0 }, "", target);
         setRawLocation(target);
       }
@@ -329,10 +333,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setSearchOpen,
         switchUserOpen,
         setSwitchUserOpen,
-        createProgramOpen,
-        setCreateProgramOpen,
-        quickCreate,
-        setQuickCreate,
         revision,
         refresh,
         bump,

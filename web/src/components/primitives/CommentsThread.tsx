@@ -1,14 +1,22 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Lock, Send } from "lucide-react";
+import { Globe, Lock, Send } from "lucide-react";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { cn } from "cn";
 import { api } from "../../api/client";
 import { useApp } from "../../context/AppContext";
+import { COMMENT_VISIBILITIES } from "../../lib/vocabulary";
 import type { Comment } from "../../types";
+
+type CommentVisibility = (typeof COMMENT_VISIBILITIES)[number];
 
 export function CommentsThread({ entityType, entityId }: { entityType: string; entityId: string }) {
   const { activeProgramId, actor, users, toast, bump, revision } = useApp();
   const [comments, setComments] = useState<Comment[]>([]);
   const [body, setBody] = useState("");
-  const [visibility, setVisibility] = useState<"Internal" | "Assessor">("Internal");
+  const [visibility, setVisibility] = useState<CommentVisibility>("Internal");
   const [submitting, setSubmitting] = useState(false);
 
   const actorUser = users.find((u) => u.name === actor);
@@ -49,81 +57,105 @@ export function CommentsThread({ entityType, entityId }: { entityType: string; e
 
   return (
     <div className="space-y-3">
-      <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+      <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
         Discussion ({comments.length})
       </h4>
       {comments.length === 0 ? (
-        <p className="rounded-lg border border-dashed border-slate-200 p-3 text-xs text-slate-500">
+        <p className="rounded-lg border border-dashed border-border p-3 text-xs text-muted-foreground">
           No comments yet. Start a thread below.
         </p>
       ) : (
         <div className="space-y-2.5">
-          {comments.map((c) => (
-            <div key={c.id} className="rounded-xl border border-slate-200 bg-slate-50/60 p-3">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex min-w-0 items-center gap-2">
-                  <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-blue-600 text-[10px] font-semibold text-white">
-                    {c.author
-                      .split(/\s+/)
-                      .map((p) => p[0])
-                      .join("")
-                      .slice(0, 2)
-                      .toUpperCase()}
+          {comments.map((c) => {
+            const initials = c.author
+              .split(/\s+/)
+              .map((p) => p[0])
+              .join("")
+              .slice(0, 2)
+              .toUpperCase();
+            return (
+              <div key={c.id} className="rounded-xl border border-border bg-muted/40 p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <Avatar size="sm" className="h-6 w-6">
+                      <AvatarFallback className="bg-primary text-[10px] font-semibold text-primary-foreground">
+                        {initials}
+                      </AvatarFallback>
+                    </Avatar>
+                    <span className="truncate text-xs font-semibold text-foreground">{c.author}</span>
+                    {c.author_role && (
+                      <Badge
+                        variant="secondary"
+                        className="shrink-0 whitespace-nowrap bg-muted px-2 py-0.5 text-[10.5px] text-muted-foreground"
+                      >
+                        {c.author_role}
+                      </Badge>
+                    )}
+                    {c.visibility === "Assessor" && (
+                      <Badge
+                        variant="secondary"
+                        className="inline-flex shrink-0 items-center gap-1 bg-info-soft px-2 py-0.5 text-[10.5px] font-medium text-info"
+                      >
+                        <Lock className="h-2.5 w-2.5" />
+                        Assessor visible
+                      </Badge>
+                    )}
+                    {c.visibility === "External" && (
+                      <Badge
+                        variant="secondary"
+                        className="inline-flex shrink-0 items-center gap-1 bg-warning-soft px-2 py-0.5 text-[10.5px] font-medium text-warning"
+                      >
+                        <Globe className="h-2.5 w-2.5" />
+                        External
+                      </Badge>
+                    )}
+                  </div>
+                  <span className="num shrink-0 whitespace-nowrap text-[11px] text-muted-foreground">
+                    {c.created_at.slice(0, 16).replace("T", " ")}
                   </span>
-                  <span className="truncate text-xs font-semibold text-slate-900">{c.author}</span>
-                  {c.author_role && (
-                    <span className="shrink-0 whitespace-nowrap rounded-full bg-slate-200/70 px-2 py-0.5 text-[10.5px] text-slate-600">
-                      {c.author_role}
-                    </span>
-                  )}
-                  {c.visibility === "Assessor" && (
-                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#ebf6ff] px-2 py-0.5 text-[10.5px] font-medium text-[#0067d3]">
-                      <Lock className="h-2.5 w-2.5" />
-                      Assessor visible
-                    </span>
-                  )}
                 </div>
-                <span className="shrink-0 whitespace-nowrap text-[11px] text-slate-400">
-                  {c.created_at.slice(0, 16).replace("T", " ")}
-                </span>
+                <p className="mt-1.5 whitespace-pre-wrap text-sm text-foreground">{c.body}</p>
               </div>
-              <p className="mt-1.5 whitespace-pre-wrap text-sm text-slate-700">{c.body}</p>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
       <form onSubmit={submit} className="flex flex-col gap-2">
-        <textarea
+        <Textarea
           rows={2}
           value={body}
           onChange={(e) => setBody(e.target.value)}
           placeholder={`Comment as ${actor}…`}
-          className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+          className="rounded-xl border-input bg-background px-3 py-2 text-sm text-foreground"
         />
         <div className="flex items-center justify-between gap-2">
-          <div className="inline-flex rounded-full bg-[#f2f3f5] p-0.5 text-[11.5px]">
-            {(["Internal", "Assessor"] as const).map((v) => (
+          <div className="inline-flex rounded-lg bg-muted p-0.5 text-[11.5px]">
+            {COMMENT_VISIBILITIES.map((v) => (
               <button
                 key={v}
                 type="button"
                 onClick={() => setVisibility(v)}
-                className={`rounded-full px-2.5 py-1 font-medium cursor-pointer ${
-                  visibility === v ? "bg-white text-[#1f2128] shadow-xs" : "text-[#6e7380]"
-                }`}
+                className={cn(
+                  "rounded-md px-2.5 py-1 font-medium transition-colors cursor-pointer",
+                  visibility === v
+                    ? "bg-background text-foreground shadow-xs"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
               >
                 {v}
               </button>
             ))}
           </div>
-          <button
+          <Button
             type="submit"
+            size="sm"
             disabled={!body.trim() || submitting}
-            className="inline-flex items-center gap-1.5 rounded-full bg-[#0b5cff] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#094ed4] disabled:opacity-50 cursor-pointer"
+            className="rounded-lg text-xs font-semibold"
           >
             <Send className="h-3.5 w-3.5" />
             Post comment
-          </button>
+          </Button>
         </div>
       </form>
     </div>

@@ -330,6 +330,28 @@ pub(crate) async fn update_component(
     if action == "adopt"
         && let Some(pid) = req.program_id.as_deref()
     {
+        let claimed_json: String = tx
+            .query_row(
+                "SELECT COALESCE(claimed_controls_json, '[]') FROM components WHERE id = ?1",
+                [&id],
+                |r| r.get(0),
+            )
+            .unwrap_or_else(|_| "[]".into());
+        let exists_adp: i64 = tx
+            .query_row(
+                "SELECT COUNT(*) FROM program_adoptions WHERE program_id = ?1 AND source_kind = 'component' AND source_id = ?2",
+                params![pid, &id],
+                |r| r.get(0),
+            )
+            .unwrap_or(0);
+        if exists_adp == 0 {
+            let adp_id = format!("adp-{pid}-cmp-{id}");
+            tx.execute(
+                "INSERT OR IGNORE INTO program_adoptions (id, program_id, source_kind, source_id, source_code, source_name, version, delta_status, modified_note, claimed_controls_json, adopted_at)
+                 VALUES (?1, ?2, 'component', ?3, ?4, ?5, ?6, 'Inherited', '', ?7, ?8)",
+                params![adp_id, pid, id, cur.code, cur.name, version, claimed_json, ts],
+            )?;
+        }
         let chg_id = state.next_id("chg");
         let chg_code = format!("CHG-CMP-{}", cur.code);
         let ctls_json = serde_json::json!(["CM-2", "SI-2", "SA-10"]).to_string();
@@ -672,7 +694,7 @@ async fn apply_framework(
         params![applied_json, ts, id],
     )?;
 
-    // Resolve matching overlay control set & tailor-in missing controls for program
+    // Resolve matching baseline/overlay control set & tailor-in missing controls for program
     let upper_code = cur.code.to_uppercase();
     let profile_id = if upper_code.contains("CDS") {
         "overlay-cds"
@@ -680,10 +702,20 @@ async fn apply_framework(
         "overlay-space"
     } else if upper_code.contains("CNSSI") || upper_code.contains("1253") {
         "cnssi-1253-classified"
-    } else if upper_code.contains("AI") {
+    } else if upper_code.split(['-', '_', ' ']).any(|t| t == "AI") {
         "overlay-ai"
+    } else if upper_code.contains("LOW") {
+        "nist-low"
+    } else if upper_code.contains("HIGH") {
+        "nist-high"
+    } else if upper_code.contains("PRIVACY")
+        || upper_code.contains("PRIV")
+        || upper_code.contains("GDPR")
+        || upper_code.contains("EUROPE")
+    {
+        "nist-privacy"
     } else {
-        "overlay-space"
+        "nist-moderate"
     };
     let profile_codes: Vec<String> = tx
         .query_row(
@@ -704,19 +736,15 @@ async fn apply_framework(
 
     for ctl_code in &profile_codes {
         let up = ctl_code.trim().to_uppercase();
-        let ref_row: Option<(String, String)> = tx
+        let ref_title: Option<String> = tx
             .query_row(
-                "SELECT title, family FROM ref_controls WHERE UPPER(code) = ?1 LIMIT 1",
+                "SELECT title FROM ref_controls WHERE UPPER(code) = ?1 LIMIT 1",
                 [&up],
-                |r| Ok((r.get(0)?, r.get(1)?)),
+                |r| r.get(0),
             )
             .ok();
-        let (ctitle, cfam) = ref_row.unwrap_or_else(|| {
-            (
-                format!("{up} ({})", cur.code),
-                up.split('-').next().unwrap_or("CM").to_string(),
-            )
-        });
+        let ctitle = ref_title.unwrap_or_else(|| format!("{up} ({})", cur.code));
+        let cfam = crate::services::assurance::canonical_control_family(&up);
         let safe = up.to_lowercase().replace(['(', ')', ' '], "_");
         let cid = format!("{}-ctl-{safe}", req.program_id);
         let skey = crate::services::assurance::natural_control_sort_key(&up);
@@ -759,11 +787,27 @@ async fn offer_upstream(
     let ts = now_iso();
     let mut db = state.db();
     let did = state.next_id("dft");
+    let target_code = req.control_code.trim().to_uppercase();
     let tx = db.transaction()?;
     tx.execute(
-        "INSERT INTO ai_drafts (id, agent_id, program_id, target_type, target_id, target_code, title, proposed_text, status, created_by, created_at)
-         VALUES (?1, 'agt-upstream', ?2, 'control', ?3, ?3, ?4, ?5, 'Pending', ?6, ?7)",
-        params![did, program_id, req.control_code.trim().to_uppercase(), req.title, req.narrative, actor, ts],
+        "INSERT OR IGNORE INTO ai_agents (id, code, name, capability, model_name, description, enabled, runs_count)
+         VALUES ('ai-upstream', 'AGT-UPSTREAM', 'Upstream Component Sync', 'Component Reuse & Upstream Offers', 'Deterministic Diff', 'Queues program-level control narrative improvements for upstream component maintainers.', 1, 0)",
+        [],
+    )?;
+    let previous_text: String = tx
+        .query_row(
+            "SELECT narrative FROM controls WHERE program_id = ?1 AND UPPER(code) = UPPER(?2) LIMIT 1",
+            params![&program_id, &target_code],
+            |r| r.get(0),
+        )
+        .unwrap_or_default();
+    let rationale = format!(
+        "Upstream component narrative update offered by {actor} from program {program_id}."
+    );
+    tx.execute(
+        "INSERT INTO ai_drafts (id, agent_id, program_id, target_type, target_code, title, proposed_text, rationale, status, created_at, previous_text)
+         VALUES (?1, 'ai-upstream', ?2, 'control', ?3, ?4, ?5, ?6, 'Pending', ?7, ?8)",
+        params![did, program_id, target_code, req.title, req.narrative, rationale, ts, previous_text],
     )?;
     record_audit(
         &tx,
@@ -1254,35 +1298,183 @@ async fn run_ai_agent(
             map_ai_agent,
         )
         .map_err(|_| AppError::NotFound("AI agent not found".into()))?;
+    if !agent.enabled {
+        return Err(AppError::BadRequest("Agent is currently paused".into()));
+    }
 
     let program_id = req.program_id.unwrap_or_else(|| "PRG-1090".into());
     let trigger_note = req.trigger_note.unwrap_or_else(|| "Operator-initiated assurance scan".into());
     let run_id = state.next_id("run");
     let draft_id = state.next_id("dft");
 
-    let (target_type, target_code, draft_title, proposed_text, rationale) = match agent.code.as_str() {
-        "AGT-SIA" => (
-            "control",
-            "CM-2",
-            format!("Record baseline delta attestation for {program_id}"),
-            "Signed CycloneDX SBOM and CCB approval package attached to baseline CM-2 configuration record.",
-            "Generated from latest ConMon check telemetry and PPSM baseline verification.",
-        ),
-        "AGT-TRACE" => (
-            "control",
-            "RA-5",
-            format!("Link weekly ACAS scan runbook to RA-5 in {program_id}"),
-            "Authenticated weekly ACAS vulnerability scan executes every Sunday 02:00 UTC with automated finding triage into POA&M workflow.",
-            "Identified missing scan cadence detail in RA-5 narrative.",
-        ),
-        _ => (
-            "ssp",
-            "s4",
-            format!("Refresh SSP Section 4 smartcard & RBAC enforcement notes"),
-            "CAC/PIV smartcard MFA is enforced at LRU-014 with 15-minute inactivity lock and offline CRL verification.",
-            "Aligned with latest STIG checklist and IA-2 implementation updates.",
-        ),
-    };
+    let (prog_code, prog_name): (String, String) = db
+        .query_row(
+            "SELECT code, name FROM programs WHERE id = ?1",
+            [&program_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap_or_else(|_| (program_id.clone(), program_id.clone()));
+
+    let (target_type, target_code, draft_title, proposed_text, rationale, previous_text) =
+        match agent.code.as_str() {
+            "AGT-SIA" => {
+                let pending_chg: Option<(String, String, String)> = db
+                    .query_row(
+                        "SELECT code, title, affected_controls FROM change_impacts WHERE program_id = ?1 ORDER BY CASE sia_status WHEN 'Pending SIA' THEN 0 ELSE 1 END, reported_at DESC LIMIT 1",
+                        [&program_id],
+                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                    )
+                    .ok();
+                let conmon_cnt: i64 = db
+                    .query_row(
+                        "SELECT COUNT(*) FROM conmon_checks WHERE program_id = ?1",
+                        [&program_id],
+                        |r| r.get(0),
+                    )
+                    .unwrap_or(0);
+                let ppsm_cnt: i64 = db
+                    .query_row(
+                        "SELECT COUNT(*) FROM ppsm_entries WHERE program_id = ?1",
+                        [&program_id],
+                        |r| r.get(0),
+                    )
+                    .unwrap_or(0);
+                let first_affected = pending_chg
+                    .as_ref()
+                    .and_then(|(_, _, raw)| serde_json::from_str::<Vec<String>>(raw).ok())
+                    .and_then(|v| v.into_iter().next())
+                    .unwrap_or_else(|| "CM-2".into());
+                let (ctl_code, prev_narr): (String, String) = db
+                    .query_row(
+                        "SELECT code, narrative FROM controls WHERE program_id = ?1 AND UPPER(code) = UPPER(?2) LIMIT 1",
+                        params![&program_id, &first_affected],
+                        |r| Ok((r.get(0)?, r.get(1)?)),
+                    )
+                    .or_else(|_| {
+                        db.query_row(
+                            "SELECT code, narrative FROM controls WHERE program_id = ?1 ORDER BY CASE WHEN TRIM(narrative) = '' THEN 0 ELSE 1 END, code ASC LIMIT 1",
+                            [&program_id],
+                            |r| Ok((r.get(0)?, r.get(1)?)),
+                        )
+                    })
+                    .unwrap_or_else(|_| ("CM-2".into(), String::new()));
+                let (title, proposed, rat) = if let Some((chg_code, chg_title, _)) = pending_chg {
+                    (
+                        format!("Assess {chg_code} security impact on {ctl_code} ({prog_code})"),
+                        format!(
+                            "Configuration baseline {ctl_code} for {prog_code} ({prog_name}) updated to account for {chg_code} ({chg_title}) alongside {conmon_cnt} ConMon check(s) and {ppsm_cnt} PPSM port rule(s)."
+                        ),
+                        format!(
+                            "Synthesized from change impact {chg_code}, {conmon_cnt} ConMon checks, and {ppsm_cnt} PPSM entries in {prog_code}."
+                        ),
+                    )
+                } else {
+                    (
+                        format!("Record baseline delta attestation for {ctl_code} in {prog_code}"),
+                        format!(
+                            "Configuration baseline {ctl_code} for {prog_code} ({prog_name}) verified against {conmon_cnt} ConMon check(s) and {ppsm_cnt} PPSM boundary entry(ies)."
+                        ),
+                        format!(
+                            "Generated from {conmon_cnt} ConMon checks and {ppsm_cnt} PPSM entries for {prog_code}."
+                        ),
+                    )
+                };
+                ("control", ctl_code, title, proposed, rat, prev_narr)
+            }
+            "AGT-TRACE" => {
+                let (ctl_code, ctl_title, ctl_asmt, prev_narr): (String, String, String, String) = db
+                    .query_row(
+                        "SELECT code, title, assessment_status, narrative FROM controls
+                         WHERE program_id = ?1
+                         ORDER BY CASE assessment_status WHEN 'No evidence' THEN 0 WHEN 'No requirement' THEN 1 WHEN 'Not assessed' THEN 2 ELSE 3 END, code ASC
+                         LIMIT 1",
+                        [&program_id],
+                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+                    )
+                    .unwrap_or_else(|_| ("RA-5".into(), "Vulnerability Monitoring and Scanning".into(), "Not assessed".into(), String::new()));
+                let open_findings: i64 = db
+                    .query_row(
+                        "SELECT COUNT(*) FROM findings WHERE program_id = ?1 AND status NOT IN ('Closed', 'Fixed', 'Deactivated')",
+                        [&program_id],
+                        |r| r.get(0),
+                    )
+                    .unwrap_or(0);
+                let top_finding: Option<String> = db
+                    .query_row(
+                        "SELECT title FROM findings WHERE program_id = ?1 AND UPPER(control_code) = UPPER(?2) AND status NOT IN ('Closed', 'Fixed', 'Deactivated') ORDER BY created_at DESC LIMIT 1",
+                        params![&program_id, &ctl_code],
+                        |r| r.get(0),
+                    )
+                    .ok();
+                let ev_count: i64 = db
+                    .query_row(
+                        "SELECT COUNT(*) FROM evidence WHERE program_id = ?1 AND UPPER(control_code) = UPPER(?2)",
+                        params![&program_id, &ctl_code],
+                        |r| r.get(0),
+                    )
+                    .unwrap_or(0);
+                let finding_note = top_finding
+                    .map(|t| format!(" Active finding tracked: \"{t}\"."))
+                    .unwrap_or_default();
+                (
+                    "control",
+                    ctl_code.clone(),
+                    format!("Close traceability gap on {ctl_code} ({ctl_title}) in {prog_code}"),
+                    format!(
+                        "{prog_code} ({prog_name}) implements {ctl_code} ({ctl_title}) with {ev_count} linked evidence artifact(s) and {open_findings} open program finding(s).{finding_note}"
+                    ),
+                    format!(
+                        "Selected {ctl_code} (current status: {ctl_asmt}, {ev_count} evidence artifact(s)) from live {prog_code} traceability register."
+                    ),
+                    prev_narr,
+                )
+            }
+            _ => {
+                let (skey, stitle, sstatus, prev_content): (String, String, String, String) = db
+                    .query_row(
+                        "SELECT section_key, title, status, content FROM ssp_sections
+                         WHERE program_id = ?1
+                         ORDER BY CASE status WHEN 'Draft' THEN 0 WHEN 'In progress' THEN 1 ELSE 2 END, section_key ASC
+                         LIMIT 1",
+                        [&program_id],
+                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+                    )
+                    .unwrap_or_else(|_| ("s4".into(), "4 · Operational Status & Lifecycle Phase".into(), "Draft".into(), String::new()));
+                let (ctl_total, ctl_impl): (i64, i64) = db
+                    .query_row(
+                        "SELECT COUNT(*), COALESCE(SUM(CASE WHEN implementation_status = 'Implemented' THEN 1 ELSE 0 END), 0) FROM controls WHERE program_id = ?1",
+                        [&program_id],
+                        |r| Ok((r.get(0)?, r.get(1)?)),
+                    )
+                    .unwrap_or((0, 0));
+                let open_findings: i64 = db
+                    .query_row(
+                        "SELECT COUNT(*) FROM findings WHERE program_id = ?1 AND status NOT IN ('Closed', 'Fixed', 'Deactivated')",
+                        [&program_id],
+                        |r| r.get(0),
+                    )
+                    .unwrap_or(0);
+                let stig_open: i64 = db
+                    .query_row(
+                        "SELECT COUNT(*) FROM stig_rules WHERE program_id = ?1 AND status = 'Open'",
+                        [&program_id],
+                        |r| r.get(0),
+                    )
+                    .unwrap_or(0);
+                (
+                    "ssp",
+                    skey.clone(),
+                    format!("Draft SSP {stitle} for {prog_code}"),
+                    format!(
+                        "{prog_code} ({prog_name}) currently tracks {ctl_impl}/{ctl_total} implemented controls, {open_findings} open finding(s), and {stig_open} open STIG check(s) under {stitle}."
+                    ),
+                    format!(
+                        "Synthesized from {prog_code} SSP section {skey} ({sstatus}), {ctl_impl}/{ctl_total} implemented controls, and {stig_open} open STIG rules."
+                    ),
+                    prev_content,
+                )
+            }
+        };
 
     let tx = db.transaction()?;
     tx.execute(
@@ -1295,9 +1487,9 @@ async fn run_ai_agent(
         params![run_id, id, program_id, trigger_note, ts],
     )?;
     tx.execute(
-        "INSERT INTO ai_drafts (id, agent_id, program_id, target_type, target_code, title, proposed_text, rationale, status, created_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'Pending', ?9)",
-        params![draft_id, id, program_id, target_type, target_code, draft_title, proposed_text, rationale, ts],
+        "INSERT INTO ai_drafts (id, agent_id, program_id, target_type, target_code, title, proposed_text, previous_text, rationale, status, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'Pending', ?10)",
+        params![draft_id, id, program_id, target_type, target_code, draft_title, proposed_text, previous_text, rationale, ts],
     )?;
     record_audit(&tx, &actor, "ai.run", "ai_agent", &id, Some(&program_id), &format!("Ran {} -> drafted 1 proposal for {target_code}", agent.name))?;
     tx.commit()?;

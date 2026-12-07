@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { CheckCircle2, Layers, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { AlertCircle, CheckCircle2, Layers, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { api } from "../api/client";
 import { useApp } from "../context/AppContext";
 import type {
@@ -14,6 +14,7 @@ import type {
   SystemHubBundle,
   SystemRecord,
 } from "../types";
+import { ConfirmDialog } from "../components/primitives/ConfirmDialog";
 import { DataTable, type ColumnDef } from "../components/primitives/DataTable";
 import { DatePicker } from "../components/primitives/DatePicker";
 import { Dialog } from "../components/primitives/Dialog";
@@ -23,14 +24,30 @@ import { PreviewTarget, RecordPreviewDrawer } from "../components/primitives/Rec
 import { Select } from "../components/primitives/Select";
 import { StatusBadge } from "../components/primitives/StatusBadge";
 import { DonutSummaryCard, ProgressSummaryCard } from "../components/primitives/Visualizations";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
+import { PPSM_CAL_LEVELS, toSelectOptions } from "../lib/vocabulary";
 
 type SysTab = "inventory" | "reuse" | "boundary" | "providers" | "interconnections";
+
+type DeleteTarget =
+  | { kind: "asset"; id: string; label: string }
+  | { kind: "interconnection"; id: string; label: string }
+  | { kind: "ppsm"; id: string; label: string };
 
 export function SystemHubPage({ initialTab = "inventory" }: { initialTab?: SysTab }) {
   const { activeProgramId, revision, bump, toast, navigate } = useApp();
   const [tab, setTab] = useState<SysTab>(initialTab);
   const [bundle, setBundle] = useState<SystemHubBundle | null>(null);
   const [adoptionsData, setAdoptionsData] = useState<ProgramAdoptionsResp | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [previewTarget, setPreviewTarget] = useState<PreviewTarget | null>(null);
 
   const [pullOpen, setPullOpen] = useState(false);
@@ -50,48 +67,91 @@ export function SystemHubPage({ initialTab = "inventory" }: { initialTab?: SysTa
   const [aVer, setAVer] = useState("1.0.0");
 
   const [interOpen, setInterOpen] = useState(false);
+  const [editingInter, setEditingInter] = useState<Interconnection | null>(null);
   const [iPartner, setIPartner] = useState("");
   const [iType, setIType] = useState("ISA / MOU");
   const [iDir, setIDir] = useState("Bidirectional");
   const [iCls, setICls] = useState("CUI");
   const [iExpires, setIExpires] = useState("2027-12-31");
+  const [iStatus, setIStatus] = useState("Active");
+  const [iNotes, setINotes] = useState("");
 
   const [ppsmOpen, setPpsmOpen] = useState(false);
+  const [editingPpsm, setEditingPpsm] = useState<PpsmEntry | null>(null);
   const [pPort, setPPort] = useState("");
   const [pProto, setPProto] = useState("TCP");
   const [pSvc, setPSvc] = useState("");
   const [pDir, setPDir] = useState("Inbound");
+  const [pSrcZone, setPSrcZone] = useState("");
+  const [pDstZone, setPDstZone] = useState("");
+  const [pCal, setPCal] = useState<string>(PPSM_CAL_LEVELS[0]);
+  const [pStatus, setPStatus] = useState("Approved");
   const [pJust, setPJust] = useState("");
+
+  const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     setTab(initialTab);
   }, [initialTab]);
 
   useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setLoadError(null);
     void Promise.all([
       api.getSystemHub(activeProgramId),
-      api.getProgramAdoptions(activeProgramId).catch(() => null),
+      api.getProgramAdoptions(activeProgramId),
     ])
       .then(([res, adopt]) => {
+        if (cancelled) return;
         setBundle(res);
         setAdoptionsData(adopt);
       })
-      .catch(() => {});
+      .catch((err) => {
+        if (!cancelled) {
+          setLoadError(err instanceof Error ? err.message : "Failed to load system hub");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [activeProgramId, revision]);
 
   useEffect(() => {
     if (!pullOpen) return;
+    let cancelled = false;
     void Promise.all([api.listProductCatalog(), api.listComponents()])
       .then(([prods, cmps]) => {
+        if (cancelled) return;
         setCatalogProducts(prods);
         setCatalogComponents(cmps);
-        if (pullKind === "product" && prods.length > 0 && !prods.some((p) => p.product.id === pullSourceId)) {
+        if (
+          pullKind === "product" &&
+          prods.length > 0 &&
+          !prods.some((p) => p.product.id === pullSourceId)
+        ) {
           setPullSourceId(prods[0].product.id);
-        } else if (pullKind === "component" && cmps.length > 0 && !cmps.some((c) => c.id === pullSourceId)) {
+        } else if (
+          pullKind === "component" &&
+          cmps.length > 0 &&
+          !cmps.some((c) => c.id === pullSourceId)
+        ) {
           setPullSourceId(cmps[0].id);
         }
       })
-      .catch(() => {});
+      .catch((err) => {
+        if (!cancelled) {
+          toast(err instanceof Error ? err.message : "Failed to load product catalog", "error");
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pullOpen, pullKind]);
 
   const sysCols: ColumnDef<SystemRecord>[] = [
@@ -99,24 +159,39 @@ export function SystemHubPage({ initialTab = "inventory" }: { initialTab?: SysTa
       key: "code",
       header: "Code",
       sortValue: (s) => s.code,
-      render: (s) => <span className="font-mono text-xs font-semibold text-[#0b5cff]">{s.code}</span>,
+      render: (s) => <span className="font-mono text-xs font-semibold text-primary">{s.code}</span>,
     },
     {
       key: "name",
       header: "System / Subsystem",
       sortValue: (s) => s.name,
-      render: (s) => <span className="font-medium text-slate-900">{s.name}</span>,
+      render: (s) => <span className="font-medium text-foreground">{s.name}</span>,
     },
     { key: "kind", header: "Kind", sortValue: (s) => s.kind, render: (s) => s.kind },
-    { key: "baseline", header: "Baseline", sortValue: (s) => s.baseline_name, render: (s) => s.baseline_name || "—" },
-    { key: "owner", header: "Owner", sortValue: (s) => s.owner, render: (s) => s.owner || "—" },
-    { key: "status", header: "Status", sortValue: (s) => s.status, render: (s) => <StatusBadge label={s.status} /> },
+    {
+      key: "baseline",
+      header: "Baseline",
+      sortValue: (s) => s.baseline_name,
+      render: (s) => s.baseline_name || "—",
+    },
+    {
+      key: "owner",
+      header: "Owner",
+      sortValue: (s) => s.owner,
+      render: (s) => s.owner || "—",
+    },
+    {
+      key: "status",
+      header: "Status",
+      sortValue: (s) => s.status,
+      render: (s) => <StatusBadge label={s.status} />,
+    },
   ];
 
   const switchTab = (next: SysTab) => {
     setTab(next);
     if (next === "inventory") navigate("/system");
-    else if (next === "reuse") setTab("reuse");
+    else if (next === "reuse") navigate("/reuse");
     else if (next === "boundary") navigate("/boundary");
     else if (next === "providers") navigate("/providers");
     else if (next === "interconnections") navigate("/interconnections");
@@ -169,8 +244,8 @@ export function SystemHubPage({ initialTab = "inventory" }: { initialTab?: SysTa
       sortValue: (a) => a.source_name,
       render: (a) => (
         <div className="min-w-0">
-          <div className="font-semibold text-[#1f2128]">{a.source_name}</div>
-          <div className="font-mono text-[11.5px] text-[#6e7380]">{a.source_code}</div>
+          <div className="font-semibold text-foreground">{a.source_name}</div>
+          <div className="font-mono text-[11.5px] text-muted-foreground">{a.source_code}</div>
         </div>
       ),
     },
@@ -180,7 +255,9 @@ export function SystemHubPage({ initialTab = "inventory" }: { initialTab?: SysTa
       nowrap: true,
       sortValue: (a) => a.source_kind,
       render: (a) => (
-        <span className="text-xs font-medium capitalize text-[#4a4f5c]">{a.source_kind}</span>
+        <span className="text-xs font-medium capitalize text-muted-foreground">
+          {a.source_kind}
+        </span>
       ),
     },
     {
@@ -188,7 +265,9 @@ export function SystemHubPage({ initialTab = "inventory" }: { initialTab?: SysTa
       header: "Version",
       nowrap: true,
       sortValue: (a) => a.version,
-      render: (a) => <span className="font-mono text-xs text-[#4a4f5c]">{a.version || "—"}</span>,
+      render: (a) => (
+        <span className="font-mono text-xs text-muted-foreground">{a.version || "—"}</span>
+      ),
     },
     {
       key: "claims",
@@ -196,11 +275,11 @@ export function SystemHubPage({ initialTab = "inventory" }: { initialTab?: SysTa
       sortValue: (a) => a.claimed_controls.length,
       render: (a) => (
         <div className="space-y-0.5">
-          <div className="num text-xs font-semibold text-[#1f2128]">
+          <div className="num text-xs font-semibold text-foreground">
             {a.claimed_controls.length} controls
           </div>
           {a.claimed_controls.length > 0 && (
-            <div className="max-w-[260px] truncate font-mono text-[11px] text-[#6e7380]">
+            <div className="max-w-[260px] truncate font-mono text-[11px] text-muted-foreground">
               {a.claimed_controls.slice(0, 6).join(", ")}
               {a.claimed_controls.length > 6 ? ` +${a.claimed_controls.length - 6}` : ""}
             </div>
@@ -217,7 +296,9 @@ export function SystemHubPage({ initialTab = "inventory" }: { initialTab?: SysTa
         <div className="space-y-0.5">
           <StatusBadge label={a.delta_status} />
           {a.modified_note && (
-            <div className="max-w-[220px] truncate text-[11px] text-[#6e7380]">{a.modified_note}</div>
+            <div className="max-w-[220px] truncate text-[11px] text-muted-foreground">
+              {a.modified_note}
+            </div>
           )}
         </div>
       ),
@@ -228,17 +309,18 @@ export function SystemHubPage({ initialTab = "inventory" }: { initialTab?: SysTa
       align: "right",
       nowrap: true,
       render: (a) => (
-        <button
+        <Button
           type="button"
+          variant="outline"
+          size="xs"
           onClick={(e) => {
             e.stopPropagation();
             void handleToggleDelta(a);
           }}
-          className="inline-flex h-7 items-center gap-1 rounded-lg border border-[#d6dae2] bg-white px-2.5 text-[11.5px] font-medium text-[#1f2128] hover:border-[#bcc2cf] hover:bg-[#f5f7fa] cursor-pointer"
         >
-          <RefreshCw className="h-3 w-3 text-[#5e6370]" />
+          <RefreshCw className="h-3 w-3" />
           {a.delta_status === "Modified here" ? "Restore inherited" : "Mark modified"}
-        </button>
+        </Button>
       ),
     },
   ];
@@ -263,43 +345,155 @@ export function SystemHubPage({ initialTab = "inventory" }: { initialTab?: SysTa
     }
   };
 
-  const handleAddInterconnection = async (e: React.FormEvent) => {
+  const openCreateInterconnection = () => {
+    setEditingInter(null);
+    setIPartner("");
+    setIType("ISA / MOU");
+    setIDir("Bidirectional");
+    setICls("CUI");
+    setIExpires("2027-12-31");
+    setIStatus("Active");
+    setINotes("");
+    setInterOpen(true);
+  };
+
+  const openEditInterconnection = (ic: Interconnection) => {
+    setEditingInter(ic);
+    setIPartner(ic.partner_system);
+    setIType(ic.agreement_type);
+    setIDir(ic.direction);
+    setICls(ic.classification);
+    setIExpires(ic.expires_on || "2027-12-31");
+    setIStatus(ic.status || "Active");
+    setINotes(ic.notes || "");
+    setInterOpen(true);
+  };
+
+  const handleSaveInterconnection = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      const created = await api.createInterconnection(activeProgramId, {
-        partner_system: iPartner,
-        agreement_type: iType,
-        direction: iDir,
-        classification: iCls,
-        expires_on: iExpires,
-      });
-      setInterOpen(false);
-      setIPartner("");
-      bump();
-      toast(`Added interconnection ${created.code}`);
+      if (editingInter) {
+        const updated = await api.updateInterconnection(editingInter.id, {
+          partner_system: iPartner,
+          agreement_type: iType,
+          direction: iDir,
+          classification: iCls,
+          expires_on: iExpires,
+          status: iStatus,
+          notes: iNotes,
+        });
+        setInterOpen(false);
+        setEditingInter(null);
+        bump();
+        toast(`Updated interconnection ${updated.code}`);
+      } else {
+        const created = await api.createInterconnection(activeProgramId, {
+          partner_system: iPartner,
+          agreement_type: iType,
+          direction: iDir,
+          classification: iCls,
+          expires_on: iExpires,
+          notes: iNotes,
+        });
+        setInterOpen(false);
+        setIPartner("");
+        setINotes("");
+        bump();
+        toast(`Added interconnection ${created.code}`);
+      }
     } catch (err) {
       toast((err as Error).message, "error");
     }
   };
 
-  const handleAddPpsm = async (e: React.FormEvent) => {
+  const openCreatePpsm = () => {
+    setEditingPpsm(null);
+    setPPort("");
+    setPProto("TCP");
+    setPSvc("");
+    setPDir("Inbound");
+    setPSrcZone("");
+    setPDstZone("");
+    setPCal(PPSM_CAL_LEVELS[0]);
+    setPStatus("Approved");
+    setPJust("");
+    setPpsmOpen(true);
+  };
+
+  const openEditPpsm = (entry: PpsmEntry) => {
+    setEditingPpsm(entry);
+    setPPort(entry.port);
+    setPProto(entry.protocol);
+    setPSvc(entry.service_name);
+    setPDir(entry.direction);
+    setPSrcZone(entry.source_zone || "");
+    setPDstZone(entry.dest_zone || "");
+    setPCal(entry.cal_level || PPSM_CAL_LEVELS[0]);
+    setPStatus(entry.status || "Approved");
+    setPJust(entry.justification || "");
+    setPpsmOpen(true);
+  };
+
+  const handleSavePpsm = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      const created = await api.createPpsm(activeProgramId, {
-        port: pPort,
-        protocol: pProto,
-        service_name: pSvc,
-        direction: pDir,
-        justification: pJust,
-      });
-      setPpsmOpen(false);
-      setPPort("");
-      setPSvc("");
-      setPJust("");
-      bump();
-      toast(`Added PPSM ${created.protocol}/${created.port}`);
+      if (editingPpsm) {
+        const updated = await api.updatePpsm(editingPpsm.id, {
+          port: pPort,
+          protocol: pProto,
+          service_name: pSvc,
+          direction: pDir,
+          source_zone: pSrcZone,
+          dest_zone: pDstZone,
+          cal_level: pCal,
+          status: pStatus,
+          justification: pJust,
+        });
+        setPpsmOpen(false);
+        setEditingPpsm(null);
+        bump();
+        toast(`Updated PPSM ${updated.protocol}/${updated.port}`);
+      } else {
+        const created = await api.createPpsm(activeProgramId, {
+          port: pPort,
+          protocol: pProto,
+          service_name: pSvc,
+          direction: pDir,
+          source_zone: pSrcZone || undefined,
+          dest_zone: pDstZone || undefined,
+          cal_level: pCal,
+          justification: pJust,
+        });
+        setPpsmOpen(false);
+        setPPort("");
+        setPSvc("");
+        setPJust("");
+        bump();
+        toast(`Added PPSM ${created.protocol}/${created.port}`);
+      }
     } catch (err) {
       toast((err as Error).message, "error");
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      if (deleteTarget.kind === "asset") {
+        await api.deleteInventoryAsset(deleteTarget.id);
+      } else if (deleteTarget.kind === "interconnection") {
+        await api.deleteInterconnection(deleteTarget.id);
+      } else {
+        await api.deletePpsm(deleteTarget.id);
+      }
+      toast(`Removed ${deleteTarget.label}`);
+      setDeleteTarget(null);
+      bump();
+    } catch (err) {
+      toast((err as Error).message, "error");
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -308,44 +502,63 @@ export function SystemHubPage({ initialTab = "inventory" }: { initialTab?: SysTa
       key: "name",
       header: "Asset / LRU",
       sortValue: (a) => a.name,
-      render: (a) => <span className="font-semibold text-slate-900">{a.name}</span>,
+      render: (a) => <span className="font-semibold text-foreground">{a.name}</span>,
     },
     {
       key: "type",
       header: "Type",
       nowrap: true,
       sortValue: (a) => a.asset_type,
-      render: (a) => <span className="text-xs text-slate-600">{a.asset_type}</span>,
+      render: (a) => <span className="text-xs text-muted-foreground">{a.asset_type}</span>,
     },
     {
       key: "vendor",
       header: "Vendor",
       nowrap: true,
       sortValue: (a) => a.vendor,
-      render: (a) => <span className="text-xs text-slate-600">{a.vendor}</span>,
+      render: (a) => <span className="text-xs text-muted-foreground">{a.vendor}</span>,
     },
-    { key: "ver", header: "Baseline / Version", sortValue: (a) => a.version, render: (a) => <span className="font-mono text-xs">{a.version}</span> },
-    { key: "enc", header: "Enclave", nowrap: true, sortValue: (a) => a.enclave, render: (a) => <span className="whitespace-nowrap text-xs text-slate-700">{a.enclave}</span> },
-    { key: "sbom", header: "SBOM", nowrap: true, sortValue: (a) => a.sbom_status, render: (a) => <StatusBadge label={a.sbom_status} /> },
+    {
+      key: "ver",
+      header: "Baseline / Version",
+      sortValue: (a) => a.version,
+      render: (a) => <span className="font-mono text-xs">{a.version}</span>,
+    },
+    {
+      key: "enc",
+      header: "Enclave",
+      nowrap: true,
+      sortValue: (a) => a.enclave,
+      render: (a) => (
+        <span className="whitespace-nowrap text-xs text-foreground">{a.enclave}</span>
+      ),
+    },
+    {
+      key: "sbom",
+      header: "SBOM",
+      nowrap: true,
+      sortValue: (a) => a.sbom_status,
+      render: (a) => <StatusBadge label={a.sbom_status} />,
+    },
     {
       key: "act",
       header: "Actions",
       align: "right",
       nowrap: true,
       render: (a) => (
-        <button
+        <Button
           type="button"
-          onClick={async (e) => {
+          variant="ghost"
+          size="icon-xs"
+          onClick={(e) => {
             e.stopPropagation();
-            await api.deleteInventoryAsset(a.id);
-            bump();
-            toast(`Removed ${a.code}`);
+            setDeleteTarget({ kind: "asset", id: a.id, label: `${a.code} (${a.name})` });
           }}
           aria-label={`Remove ${a.code}`}
-          className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+          className="text-muted-foreground hover:bg-danger-soft hover:text-danger"
         >
           <Trash2 className="h-3.5 w-3.5" />
-        </button>
+        </Button>
       ),
     },
   ];
@@ -355,25 +568,81 @@ export function SystemHubPage({ initialTab = "inventory" }: { initialTab?: SysTa
       key: "partner",
       header: "Partner system",
       sortValue: (i) => i.partner_system,
-      render: (i) => <span className="font-semibold text-slate-900">{i.partner_system}</span>,
+      render: (i) => <span className="font-semibold text-foreground">{i.partner_system}</span>,
     },
     {
       key: "type",
       header: "Agreement",
       nowrap: true,
       sortValue: (i) => i.agreement_type,
-      render: (i) => <span className="text-xs text-slate-600">{i.agreement_type}</span>,
+      render: (i) => <span className="text-xs text-muted-foreground">{i.agreement_type}</span>,
     },
     {
       key: "dir",
       header: "Direction",
       nowrap: true,
       sortValue: (i) => i.direction,
-      render: (i) => <span className="text-xs text-slate-600">{i.direction}</span>,
+      render: (i) => <span className="text-xs text-muted-foreground">{i.direction}</span>,
     },
-    { key: "cls", header: "Classification", nowrap: true, sortValue: (i) => i.classification, render: (i) => <StatusBadge label={i.classification} /> },
-    { key: "exp", header: "Expires", nowrap: true, sortValue: (i) => i.expires_on, render: (i) => <span className="num whitespace-nowrap text-xs text-slate-600">{i.expires_on}</span> },
-    { key: "status", header: "Status", nowrap: true, sortValue: (i) => i.status, render: (i) => <StatusBadge label={i.status} /> },
+    {
+      key: "cls",
+      header: "Classification",
+      nowrap: true,
+      sortValue: (i) => i.classification,
+      render: (i) => <StatusBadge label={i.classification} />,
+    },
+    {
+      key: "exp",
+      header: "Expires",
+      nowrap: true,
+      sortValue: (i) => i.expires_on,
+      render: (i) => (
+        <span className="num whitespace-nowrap text-xs text-muted-foreground">{i.expires_on}</span>
+      ),
+    },
+    {
+      key: "status",
+      header: "Status",
+      nowrap: true,
+      sortValue: (i) => i.status,
+      render: (i) => <StatusBadge label={i.status} />,
+    },
+    {
+      key: "act",
+      header: "Actions",
+      align: "right",
+      nowrap: true,
+      render: (i) => (
+        <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            onClick={() => openEditInterconnection(i)}
+            aria-label={`Edit ${i.partner_system}`}
+            className="text-muted-foreground hover:text-foreground"
+          >
+            <Pencil className="h-3.5 w-3.5" />
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            onClick={() =>
+              setDeleteTarget({
+                kind: "interconnection",
+                id: i.id,
+                label: `${i.code} (${i.partner_system})`,
+              })
+            }
+            aria-label={`Delete ${i.partner_system}`}
+            className="text-muted-foreground hover:bg-danger-soft hover:text-danger"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </Button>
+        </div>
+      ),
+    },
   ];
 
   const ppsmCols: ColumnDef<PpsmEntry>[] = [
@@ -382,41 +651,91 @@ export function SystemHubPage({ initialTab = "inventory" }: { initialTab?: SysTa
       header: "Port / Protocol",
       nowrap: true,
       sortValue: (p) => p.port,
-      render: (p) => <span className="whitespace-nowrap font-mono font-semibold text-slate-900">{p.protocol}/{p.port}</span>,
+      render: (p) => (
+        <span className="whitespace-nowrap font-mono font-semibold text-foreground">
+          {p.protocol}/{p.port}
+        </span>
+      ),
     },
     {
       key: "svc",
       header: "Service",
       sortValue: (p) => p.service_name,
-      render: (p) => <span className="font-medium text-slate-900">{p.service_name}</span>,
+      render: (p) => <span className="font-medium text-foreground">{p.service_name}</span>,
     },
     {
       key: "flow",
       header: "Flow",
       nowrap: true,
       sortValue: (p) => p.source_zone,
-      render: (p) => <span className="text-xs text-slate-600">{p.source_zone} → {p.dest_zone}</span>,
+      render: (p) => (
+        <span className="text-xs text-muted-foreground">
+          {p.source_zone} → {p.dest_zone}
+        </span>
+      ),
     },
-    { key: "dir", header: "Direction", nowrap: true, sortValue: (p) => p.direction, render: (p) => <span className="whitespace-nowrap text-xs text-slate-600">{p.direction}</span> },
-    { key: "status", header: "Status", nowrap: true, sortValue: (p) => p.status, render: (p) => <StatusBadge label={p.status} /> },
+    {
+      key: "dir",
+      header: "Direction",
+      nowrap: true,
+      sortValue: (p) => p.direction,
+      render: (p) => (
+        <span className="whitespace-nowrap text-xs text-muted-foreground">{p.direction}</span>
+      ),
+    },
+    {
+      key: "cal",
+      header: "CAL",
+      nowrap: true,
+      sortValue: (p) => p.cal_level || "",
+      render: (p) =>
+        p.cal_level ? (
+          <StatusBadge label={p.cal_level} />
+        ) : (
+          <span className="text-xs text-muted-foreground">—</span>
+        ),
+    },
+    {
+      key: "status",
+      header: "Status",
+      nowrap: true,
+      sortValue: (p) => p.status,
+      render: (p) => <StatusBadge label={p.status} />,
+    },
     {
       key: "act",
       header: "Actions",
       align: "right",
+      nowrap: true,
       render: (p) => (
-        <button
-          type="button"
-          onClick={async (e) => {
-            e.stopPropagation();
-            await api.deletePpsm(p.id);
-            bump();
-            toast(`Deleted PPSM ${p.protocol}/${p.port}`);
-          }}
-          aria-label={`Delete port ${p.port}`}
-          className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
-        >
-          <Trash2 className="h-3.5 w-3.5" />
-        </button>
+        <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            onClick={() => openEditPpsm(p)}
+            aria-label={`Edit port ${p.port}`}
+            className="text-muted-foreground hover:text-foreground"
+          >
+            <Pencil className="h-3.5 w-3.5" />
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            onClick={() =>
+              setDeleteTarget({
+                kind: "ppsm",
+                id: p.id,
+                label: `PPSM ${p.protocol}/${p.port}`,
+              })
+            }
+            aria-label={`Delete port ${p.port}`}
+            className="text-muted-foreground hover:bg-danger-soft hover:text-danger"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </Button>
+        </div>
       ),
     },
   ];
@@ -427,47 +746,32 @@ export function SystemHubPage({ initialTab = "inventory" }: { initialTab?: SysTa
         <h1>System &amp; boundary</h1>
         <div className="flex flex-wrap gap-2">
           {(tab === "inventory" || tab === "reuse") && (
-            <button
+            <Button
               type="button"
+              variant={tab === "reuse" ? "default" : "outline"}
+              size="sm"
               onClick={() => setPullOpen(true)}
-              className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-[12.5px] font-medium cursor-pointer ${
-                tab === "reuse"
-                  ? "bg-[#0b5cff] text-white hover:bg-[#0a4fdb]"
-                  : "border border-[#d6dae2] bg-white text-[#1f2128] hover:border-[#bcc2cf] hover:bg-[#fafbfc]"
-              }`}
             >
               <Layers className="h-3.5 w-3.5" />
               Pull from library
-            </button>
+            </Button>
           )}
           {tab === "inventory" && (
-            <button
-              type="button"
-              onClick={() => setAssetOpen(true)}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#0b5cff] px-3 text-[12.5px] font-medium text-white hover:bg-[#0a4fdb] cursor-pointer"
-            >
+            <Button type="button" size="sm" onClick={() => setAssetOpen(true)}>
               <Plus className="h-3.5 w-3.5" />
               Add asset
-            </button>
+            </Button>
           )}
           {tab === "interconnections" && (
             <>
-              <button
-                type="button"
-                onClick={() => setInterOpen(true)}
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#d6dae2] bg-white px-3 text-[12.5px] font-medium text-[#1f2128] hover:border-[#bcc2cf] hover:bg-[#fafbfc] cursor-pointer"
-              >
-                <Plus className="h-3.5 w-3.5 text-[#5e6370]" />
+              <Button type="button" variant="outline" size="sm" onClick={openCreateInterconnection}>
+                <Plus className="h-3.5 w-3.5" />
                 Add ISA / MOU
-              </button>
-              <button
-                type="button"
-                onClick={() => setPpsmOpen(true)}
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#0b5cff] px-3 text-[12.5px] font-medium text-white hover:bg-[#0a4fdb] cursor-pointer"
-              >
+              </Button>
+              <Button type="button" size="sm" onClick={openCreatePpsm}>
                 <Plus className="h-3.5 w-3.5" />
                 Add PPSM port
-              </button>
+              </Button>
             </>
           )}
         </div>
@@ -477,85 +781,113 @@ export function SystemHubPage({ initialTab = "inventory" }: { initialTab?: SysTa
         ariaLabel="System and boundary views"
         tabs={[
           { id: "inventory" as SysTab, label: "Inventory", count: bundle?.assets.length || 0 },
-          { id: "reuse" as SysTab, label: "Reuse & delta", count: adoptionsData?.adoptions.length || 0 },
+          {
+            id: "reuse" as SysTab,
+            label: "Reuse & delta",
+            count: adoptionsData?.adoptions.length || 0,
+          },
           { id: "boundary" as SysTab, label: "Boundary & ITCSC", count: bundle?.itcsc.length || 0 },
           { id: "providers" as SysTab, label: "Providers", count: bundle?.providers.length || 0 },
-          { id: "interconnections" as SysTab, label: "Interconnections & PPSM", count: bundle?.ppsm.length || 0 },
+          {
+            id: "interconnections" as SysTab,
+            label: "Interconnections & PPSM",
+            count: bundle?.ppsm.length || 0,
+          },
         ]}
         active={tab}
         onChange={switchTab}
       />
 
+      {loadError && (
+        <Alert variant="destructive">
+          <AlertCircle className="h-4 w-4" />
+          <AlertTitle>Unable to load system hub</AlertTitle>
+          <AlertDescription>{loadError}</AlertDescription>
+        </Alert>
+      )}
+
       {tab === "reuse" && (
         <div className="space-y-4">
-          {adoptionsData && (
+          {loading && !adoptionsData ? (
             <div className="grid gap-4 lg:grid-cols-2">
-              <DonutSummaryCard
-                title="Control provenance"
-                centerValue={`${adoptionsData.summary.reuse_pct}%`}
-                centerLabel="reused"
-                segments={[
-                  {
-                    key: "inherited",
-                    label: "Inherited from library",
-                    value: adoptionsData.summary.inherited_count,
-                    color: "#16a34a",
-                  },
-                  {
-                    key: "modified",
-                    label: "Modified here (delta)",
-                    value: adoptionsData.summary.modified_count,
-                    color: "#d97706",
-                  },
-                  {
-                    key: "program",
-                    label: "Program-specific",
-                    value: adoptionsData.summary.program_only_count,
-                    color: "#cbd5e1",
-                  },
-                ]}
-              />
-              <ProgressSummaryCard
-                title="Product library inheritance"
-                headline={`${adoptionsData.summary.inherited_count} / ${adoptionsData.summary.total_controls} controls`}
-                subtitle={`${adoptionsData.adoptions.length} library items adopted into this program`}
-                segments={[
-                  {
-                    pct:
-                      adoptionsData.summary.total_controls > 0
-                        ? (adoptionsData.summary.inherited_count / adoptionsData.summary.total_controls) * 100
-                        : 0,
-                    color: "#16a34a",
-                  },
-                  {
-                    pct:
-                      adoptionsData.summary.total_controls > 0
-                        ? (adoptionsData.summary.modified_count / adoptionsData.summary.total_controls) * 100
-                        : 0,
-                    color: "#d97706",
-                  },
-                ]}
-                footerLeft={`${adoptionsData.summary.modified_count} modified delta controls`}
-                footerRight={`${adoptionsData.summary.program_only_count} program-only`}
-                insetMetrics={[
-                  {
-                    label: "Adopted products",
-                    fraction: `${adoptionsData.adoptions.filter((a) => a.source_kind === "product").length}`,
-                  },
-                  {
-                    label: "Adopted components",
-                    fraction: `${adoptionsData.adoptions.filter((a) => a.source_kind === "component").length}`,
-                  },
-                  {
-                    label: "Inherited share",
-                    fraction: `${adoptionsData.summary.reuse_pct}%`,
-                  },
-                ]}
-              />
+              <Skeleton className="h-44 w-full rounded-xl" />
+              <Skeleton className="h-44 w-full rounded-xl" />
             </div>
+          ) : (
+            adoptionsData && (
+              <div className="grid gap-4 lg:grid-cols-2">
+                <DonutSummaryCard
+                  title="Control provenance"
+                  centerValue={`${adoptionsData.summary.reuse_pct}%`}
+                  centerLabel="reused"
+                  segments={[
+                    {
+                      key: "inherited",
+                      label: "Inherited from library",
+                      value: adoptionsData.summary.inherited_count,
+                      color: "var(--success)",
+                    },
+                    {
+                      key: "modified",
+                      label: "Modified here (delta)",
+                      value: adoptionsData.summary.modified_count,
+                      color: "var(--warning)",
+                    },
+                    {
+                      key: "program",
+                      label: "Program-specific",
+                      value: adoptionsData.summary.program_only_count,
+                      color: "var(--muted-foreground)",
+                    },
+                  ]}
+                />
+                <ProgressSummaryCard
+                  title="Product library inheritance"
+                  headline={`${adoptionsData.summary.inherited_count} / ${adoptionsData.summary.total_controls} controls`}
+                  subtitle={`${adoptionsData.adoptions.length} library items adopted into this program`}
+                  segments={[
+                    {
+                      pct:
+                        adoptionsData.summary.total_controls > 0
+                          ? (adoptionsData.summary.inherited_count /
+                              adoptionsData.summary.total_controls) *
+                            100
+                          : 0,
+                      color: "var(--success)",
+                    },
+                    {
+                      pct:
+                        adoptionsData.summary.total_controls > 0
+                          ? (adoptionsData.summary.modified_count /
+                              adoptionsData.summary.total_controls) *
+                            100
+                          : 0,
+                      color: "var(--warning)",
+                    },
+                  ]}
+                  footerLeft={`${adoptionsData.summary.modified_count} modified delta controls`}
+                  footerRight={`${adoptionsData.summary.program_only_count} program-only`}
+                  insetMetrics={[
+                    {
+                      label: "Adopted products",
+                      fraction: `${adoptionsData.adoptions.filter((a) => a.source_kind === "product").length}`,
+                    },
+                    {
+                      label: "Adopted components",
+                      fraction: `${adoptionsData.adoptions.filter((a) => a.source_kind === "component").length}`,
+                    },
+                    {
+                      label: "Inherited share",
+                      fraction: `${adoptionsData.summary.reuse_pct}%`,
+                    },
+                  ]}
+                />
+              </div>
+            )
           )}
 
           <DataTable
+            loading={loading}
             rows={adoptionsData?.adoptions || []}
             columns={adoptionCols}
             rowKey={(a) => a.id}
@@ -577,14 +909,15 @@ export function SystemHubPage({ initialTab = "inventory" }: { initialTab?: SysTa
           {bundle && bundle.systems.length > 0 && (
             <section className="space-y-2.5">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="text-sm font-semibold text-slate-900">
+                <h2 className="text-sm font-semibold text-foreground">
                   Systems &amp; subsystems ({bundle.systems.length})
                 </h2>
-                <span className="text-xs text-slate-500">
+                <span className="text-xs text-muted-foreground">
                   Click any system for controls, requirements, evidence &amp; hardware scope
                 </span>
               </div>
               <DataTable
+                loading={loading}
                 rows={bundle.systems}
                 columns={sysCols}
                 rowKey={(s) => s.id}
@@ -595,10 +928,11 @@ export function SystemHubPage({ initialTab = "inventory" }: { initialTab?: SysTa
             </section>
           )}
           <section className="space-y-2.5">
-            <h2 className="text-sm font-semibold text-slate-900">
+            <h2 className="text-sm font-semibold text-foreground">
               Hardware &amp; software inventory ({bundle?.assets.length || 0})
             </h2>
             <DataTable
+              loading={loading}
               rows={bundle?.assets || []}
               columns={assetCols}
               rowKey={(a) => a.id}
@@ -614,169 +948,219 @@ export function SystemHubPage({ initialTab = "inventory" }: { initialTab?: SysTa
 
       {tab === "boundary" && (
         <div className="space-y-5">
-          {/* Interactive 3-Column SVG Authorization Boundary Diagram */}
-          <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="text-sm font-semibold text-slate-900">
-                  Interactive Authorization Boundary Diagram ({bundle?.systems.length || 0} Subsystems)
-                </h2>
-                <p className="text-xs text-slate-500">
-                  3-column topology connecting External Partners ↔ Boundary Subsystems/LRUs ↔ Inherited Common Providers. Click any box to inspect.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={async () => {
-                  try {
-                    await api.reviewBoundary(activeProgramId);
-                    toast("SCA boundary review recorded");
-                    bump();
-                  } catch (err) {
-                    toast((err as Error).message, "error");
-                  }
-                }}
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 text-xs font-medium text-white hover:bg-emerald-700 cursor-pointer"
-              >
-                <CheckCircle2 className="h-3.5 w-3.5" />
-                SCA Approve Boundary
-              </button>
-            </div>
-
-            <div className="relative overflow-x-auto rounded-xl border border-slate-200 bg-slate-50 p-4">
-              <div className="grid min-w-[680px] grid-cols-3 gap-5 items-stretch">
-                {/* Col 1: External Enclaves & ISAs */}
-                <div className="space-y-2 rounded-lg border border-dashed border-amber-300 bg-amber-50/40 p-3">
-                  <div className="text-[11px] font-semibold uppercase tracking-wide text-amber-800">
-                    External Partners &amp; ISAs
-                  </div>
-                  {(bundle?.interconnections || []).map((ic) => (
-                    <button
-                      key={ic.id}
-                      type="button"
-                      onClick={() => switchTab("interconnections")}
-                      className="w-full rounded-md border border-amber-200 bg-white px-2.5 py-2 text-left text-xs shadow-xs hover:border-amber-400 cursor-pointer"
-                    >
-                      <div className="font-mono font-semibold text-amber-800">{ic.code}</div>
-                      <div className="font-medium text-slate-900 truncate">{ic.partner_system}</div>
-                      <div className="text-[11px] text-slate-500">{ic.direction} · {ic.classification}</div>
-                    </button>
-                  ))}
-                  {(bundle?.interconnections || []).length === 0 && (
-                    <div className="text-xs text-slate-500">No external interconnections.</div>
-                  )}
+          <Card className="py-5">
+            <CardHeader className="px-5 pb-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <CardTitle className="text-sm">
+                    Interactive Authorization Boundary Diagram ({bundle?.systems.length || 0}{" "}
+                    Subsystems)
+                  </CardTitle>
+                  <CardDescription className="text-xs">
+                    3-column topology connecting External Partners ↔ Boundary Subsystems/LRUs ↔
+                    Inherited Common Providers. Click any box to inspect.
+                  </CardDescription>
                 </div>
-
-                {/* Col 2: Boundary Enclave Subsystems & LRUs */}
-                <div className="space-y-2 rounded-lg border-2 border-[#0b5cff] bg-blue-50/40 p-3">
-                  <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-[#0b5cff]">
-                    <span>Authorization Boundary</span>
-                    <span>{bundle?.assets.length || 0} LRUs</span>
-                  </div>
-                  {(bundle?.systems || []).map((sys) => (
-                    <button
-                      key={sys.id}
-                      type="button"
-                      onClick={() => navigate(`/systems/${encodeURIComponent(sys.id)}`)}
-                      className="w-full rounded-md border border-blue-200 bg-white px-2.5 py-2 text-left text-xs shadow-xs hover:border-[#0b5cff] cursor-pointer"
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="font-mono font-semibold text-[#0b5cff]">{sys.code}</span>
-                        <StatusBadge label={sys.status} />
+                <Button
+                  type="button"
+                  size="sm"
+                  className="bg-success text-success-foreground hover:bg-success/90"
+                  onClick={async () => {
+                    try {
+                      await api.reviewBoundary(activeProgramId);
+                      toast("SCA boundary review recorded");
+                      bump();
+                    } catch (err) {
+                      toast((err as Error).message, "error");
+                    }
+                  }}
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  SCA Approve Boundary
+                </Button>
+              </div>
+            </CardHeader>
+            <CardContent className="px-5">
+              {loading && !bundle ? (
+                <Skeleton className="h-52 w-full rounded-xl" />
+              ) : (
+                <div className="relative overflow-x-auto rounded-xl border border-border bg-muted/40 p-4">
+                  <div className="grid min-w-[680px] grid-cols-3 gap-5 items-stretch">
+                    {/* Col 1: External Enclaves & ISAs */}
+                    <div className="space-y-2 rounded-lg border border-dashed border-warning/40 bg-warning-soft/40 p-3">
+                      <div className="text-[11px] font-semibold uppercase tracking-wide text-warning">
+                        External Partners &amp; ISAs
                       </div>
-                      <div className="font-medium text-slate-900 truncate">{sys.name}</div>
-                      <div className="text-[11px] text-slate-500">{sys.kind}</div>
-                    </button>
-                  ))}
-                </div>
+                      {(bundle?.interconnections || []).map((ic) => (
+                        <button
+                          key={ic.id}
+                          type="button"
+                          onClick={() => switchTab("interconnections")}
+                          className="w-full rounded-md border border-warning/30 bg-card px-2.5 py-2 text-left text-xs shadow-xs hover:border-warning cursor-pointer"
+                        >
+                          <div className="font-mono font-semibold text-warning">{ic.code}</div>
+                          <div className="font-medium text-foreground truncate">
+                            {ic.partner_system}
+                          </div>
+                          <div className="text-[11px] text-muted-foreground">
+                            {ic.direction} · {ic.classification}
+                          </div>
+                        </button>
+                      ))}
+                      {(bundle?.interconnections || []).length === 0 && (
+                        <div className="text-xs text-muted-foreground">
+                          No external interconnections.
+                        </div>
+                      )}
+                    </div>
 
-                {/* Col 3: Inherited Providers & PPSM Ports */}
-                <div className="space-y-2 rounded-lg border border-dashed border-emerald-300 bg-emerald-50/40 p-3">
-                  <div className="text-[11px] font-semibold uppercase tracking-wide text-emerald-800">
-                    Inherited Common Providers
-                  </div>
-                  {(bundle?.providers || []).slice(0, 4).map((prv) => (
-                    <button
-                      key={prv.id}
-                      type="button"
-                      onClick={() => switchTab("providers")}
-                      className="w-full rounded-md border border-emerald-200 bg-white px-2.5 py-2 text-left text-xs shadow-xs hover:border-emerald-400 cursor-pointer"
-                    >
-                      <div className="font-mono font-semibold text-emerald-700">{prv.code}</div>
-                      <div className="font-medium text-slate-900 truncate">{prv.name}</div>
-                      <div className="text-[11px] text-slate-500">{prv.inherited_controls.length} inherited controls</div>
-                    </button>
-                  ))}
-                  <div className="rounded-md border border-slate-200 bg-white p-2 text-[11px] text-slate-600">
-                    <strong>Active PPSM Rules:</strong> {(bundle?.ppsm || []).length} registered boundary ports
+                    {/* Col 2: Boundary Enclave Subsystems & LRUs */}
+                    <div className="space-y-2 rounded-lg border-2 border-primary bg-info-soft/40 p-3">
+                      <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-primary">
+                        <span>Authorization Boundary</span>
+                        <span>{bundle?.assets.length || 0} LRUs</span>
+                      </div>
+                      {(bundle?.systems || []).map((sys) => (
+                        <button
+                          key={sys.id}
+                          type="button"
+                          onClick={() => navigate(`/systems/${encodeURIComponent(sys.id)}`)}
+                          className="w-full rounded-md border border-primary/25 bg-card px-2.5 py-2 text-left text-xs shadow-xs hover:border-primary cursor-pointer"
+                        >
+                          <div className="flex items-center justify-between">
+                            <span className="font-mono font-semibold text-primary">{sys.code}</span>
+                            <StatusBadge label={sys.status} />
+                          </div>
+                          <div className="font-medium text-foreground truncate">{sys.name}</div>
+                          <div className="text-[11px] text-muted-foreground">{sys.kind}</div>
+                        </button>
+                      ))}
+                    </div>
+
+                    {/* Col 3: Inherited Providers & PPSM Ports */}
+                    <div className="space-y-2 rounded-lg border border-dashed border-success/40 bg-success-soft/40 p-3">
+                      <div className="text-[11px] font-semibold uppercase tracking-wide text-success">
+                        Inherited Common Providers
+                      </div>
+                      {(bundle?.providers || []).slice(0, 4).map((prv) => (
+                        <button
+                          key={prv.id}
+                          type="button"
+                          onClick={() => switchTab("providers")}
+                          className="w-full rounded-md border border-success/30 bg-card px-2.5 py-2 text-left text-xs shadow-xs hover:border-success cursor-pointer"
+                        >
+                          <div className="font-mono font-semibold text-success">{prv.code}</div>
+                          <div className="font-medium text-foreground truncate">{prv.name}</div>
+                          <div className="text-[11px] text-muted-foreground">
+                            {prv.inherited_controls.length} inherited controls
+                          </div>
+                        </button>
+                      ))}
+                      <div className="rounded-md border border-border bg-card p-2 text-[11px] text-muted-foreground">
+                        <strong>Active PPSM Rules:</strong> {(bundle?.ppsm || []).length}{" "}
+                        registered boundary ports
+                      </div>
+                    </div>
                   </div>
                 </div>
-              </div>
-            </div>
-          </div>
+              )}
+            </CardContent>
+          </Card>
 
           {(bundle?.itcsc || []).map((field: ItcscField) => (
-            <div key={field.id} className="min-w-0 rounded-xl border border-slate-200 bg-white p-5 space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="text-sm font-semibold text-slate-900">{field.label}</div>
-                <EditableSelect
-                  ariaLabel={`${field.label} status`}
-                  value={field.status}
-                  options={["Draft", "In review", "Verified"].map((v) => ({ value: v, label: v }))}
-                  renderValue={(sel) => <StatusBadge label={sel?.label || field.status} />}
-                  onSave={async (st) => {
-                    await api.updateItcsc(field.id, { value: field.value, status: st });
-                    toast(`Updated ${field.label} status`);
+            <Card key={field.id} className="min-w-0 py-5">
+              <CardContent className="space-y-2.5 px-5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="text-sm font-semibold text-foreground">{field.label}</div>
+                  <EditableSelect
+                    ariaLabel={`${field.label} status`}
+                    value={field.status}
+                    options={["Draft", "In review", "Verified"].map((v) => ({
+                      value: v,
+                      label: v,
+                    }))}
+                    renderValue={(sel) => <StatusBadge label={sel?.label || field.status} />}
+                    onSave={async (st) => {
+                      await api.updateItcsc(field.id, { value: field.value, status: st });
+                      toast(`Updated ${field.label} status`);
+                      bump();
+                    }}
+                  />
+                </div>
+                <EditableProse
+                  value={field.value}
+                  ariaLabel={`${field.label} value`}
+                  rows={2}
+                  placeholder="Click to enter ITCSC boundary definition…"
+                  onSave={async (val) => {
+                    await api.updateItcsc(field.id, { value: val, status: field.status });
+                    toast(`Saved ${field.label}`);
                     bump();
                   }}
                 />
-              </div>
-              <EditableProse
-                value={field.value}
-                ariaLabel={`${field.label} value`}
-                rows={2}
-                placeholder="Click to enter ITCSC boundary definition…"
-                onSave={async (val) => {
-                  await api.updateItcsc(field.id, { value: val, status: field.status });
-                  toast(`Saved ${field.label}`);
-                  bump();
-                }}
-              />
-            </div>
+              </CardContent>
+            </Card>
           ))}
         </div>
       )}
 
       {tab === "providers" && (
         <div className="grid gap-4 md:grid-cols-3">
-          {(bundle?.providers || []).map((prv) => (
-            <div key={prv.id} className="min-w-0 rounded-xl border border-slate-200 bg-white p-5 space-y-3">
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="whitespace-nowrap text-xs font-semibold text-[#0b5cff]">{prv.code}</div>
-                  <div className="truncate text-sm font-semibold text-slate-900">{prv.name}</div>
-                </div>
-                <StatusBadge label={prv.status} />
-              </div>
-              <p className="text-xs text-slate-600">{prv.notes}</p>
-              <div className="flex flex-wrap gap-1">
-                {prv.inherited_controls.map((c) => (
-                  <span key={c} className="shrink-0 whitespace-nowrap rounded-full bg-[#f2f3f5] px-2 py-0.5 font-mono text-[11px] text-[#4a4f5c]">
-                    {c}
-                  </span>
-                ))}
-              </div>
-              <div className="text-xs text-slate-500">ATO expires {prv.ato_expires}</div>
-            </div>
-          ))}
+          {loading && !bundle ? (
+            Array.from({ length: 3 }).map((_, i) => (
+              <Skeleton key={i} className="h-40 w-full rounded-xl" />
+            ))
+          ) : (bundle?.providers || []).length === 0 ? (
+            <Card className="md:col-span-3">
+              <CardContent className="py-10 text-center text-xs text-muted-foreground">
+                No common control providers linked to this program yet.
+              </CardContent>
+            </Card>
+          ) : (
+            (bundle?.providers || []).map((prv) => (
+              <Card key={prv.id} className="min-w-0 py-5">
+                <CardContent className="space-y-3 px-5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="whitespace-nowrap text-xs font-semibold text-primary">
+                        {prv.code}
+                      </div>
+                      <div className="truncate text-sm font-semibold text-foreground">
+                        {prv.name}
+                      </div>
+                    </div>
+                    <StatusBadge label={prv.status} />
+                  </div>
+                  <p className="text-xs text-muted-foreground">{prv.notes}</p>
+                  <div className="flex flex-wrap gap-1">
+                    {prv.inherited_controls.map((c) => (
+                      <Badge
+                        key={c}
+                        variant="secondary"
+                        className="font-mono text-[11px] font-normal"
+                      >
+                        {c}
+                      </Badge>
+                    ))}
+                  </div>
+                  <div className="text-xs text-muted-foreground">
+                    ATO expires {prv.ato_expires}
+                  </div>
+                </CardContent>
+              </Card>
+            ))
+          )}
         </div>
       )}
 
       {tab === "interconnections" && (
         <div className="space-y-6">
           <div>
-            <h2 className="mb-3 text-sm font-semibold text-slate-900">Interconnection Agreements (ISA / MOU / MOA)</h2>
+            <h2 className="mb-3 text-sm font-semibold text-foreground">
+              Interconnection Agreements (ISA / MOU / MOA)
+            </h2>
             <DataTable
+              loading={loading}
               rows={bundle?.interconnections || []}
               columns={interCols}
               rowKey={(i) => i.id}
@@ -785,12 +1169,15 @@ export function SystemHubPage({ initialTab = "inventory" }: { initialTab?: SysTa
             />
           </div>
           <div>
-            <h2 className="mb-3 text-sm font-semibold text-slate-900">Ports, Protocols & Services Management (PPSM)</h2>
+            <h2 className="mb-3 text-sm font-semibold text-foreground">
+              Ports, Protocols &amp; Services Management (PPSM)
+            </h2>
             <DataTable
+              loading={loading}
               rows={bundle?.ppsm || []}
               columns={ppsmCols}
               rowKey={(p) => p.id}
-              searchText={(p) => `${p.port} ${p.protocol} ${p.service_name}`}
+              searchText={(p) => `${p.port} ${p.protocol} ${p.service_name} ${p.cal_level || ""}`}
               emptyTitle="No PPSM rules registered"
             />
           </div>
@@ -803,27 +1190,23 @@ export function SystemHubPage({ initialTab = "inventory" }: { initialTab?: SysTa
         title="Pull from Product Library"
         footer={
           <>
-            <button
-              type="button"
-              onClick={() => setPullOpen(false)}
-              className="rounded-lg border border-[#d6dae2] px-3.5 py-2 text-xs font-medium text-[#1f2128] cursor-pointer"
-            >
+            <Button type="button" variant="outline" size="sm" onClick={() => setPullOpen(false)}>
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button
               type="submit"
               form="pull-library-form"
+              size="sm"
               disabled={pullBusy || !pullSourceId}
-              className="rounded-lg bg-[#0b5cff] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#0a4fdb] disabled:opacity-50 cursor-pointer"
             >
               {pullBusy ? "Pulling…" : "Pull & inherit controls"}
-            </button>
+            </Button>
           </>
         }
       >
         <form id="pull-library-form" onSubmit={handlePullFromLibrary} className="space-y-3.5">
-          <div>
-            <label className="mb-1 block text-xs font-medium text-[#4a4f5c]">Library source</label>
+          <div className="space-y-1.5">
+            <Label className="text-xs">Library source</Label>
             <div className="grid grid-cols-2 gap-2">
               {(["product", "component"] as const).map((k) => (
                 <button
@@ -839,8 +1222,8 @@ export function SystemHubPage({ initialTab = "inventory" }: { initialTab?: SysTa
                   }}
                   className={`rounded-lg border px-3 py-2 text-left text-xs font-medium cursor-pointer ${
                     pullKind === k
-                      ? "border-[#0b5cff] bg-[#eef4ff] text-[#0b5cff]"
-                      : "border-[#d6dae2] bg-white text-[#4a4f5c] hover:bg-[#f5f7fa]"
+                      ? "border-primary bg-info-soft text-primary"
+                      : "border-border bg-card text-muted-foreground hover:bg-muted"
                   }`}
                 >
                   {k === "product" ? "Assessed product" : "Reusable component"}
@@ -849,10 +1232,10 @@ export function SystemHubPage({ initialTab = "inventory" }: { initialTab?: SysTa
             </div>
           </div>
 
-          <div>
-            <label className="mb-1 block text-xs font-medium text-[#4a4f5c]">
+          <div className="space-y-1.5">
+            <Label className="text-xs">
               {pullKind === "product" ? "Select product" : "Select component"}
-            </label>
+            </Label>
             <Select
               value={pullSourceId}
               onChange={setPullSourceId}
@@ -870,8 +1253,8 @@ export function SystemHubPage({ initialTab = "inventory" }: { initialTab?: SysTa
             />
           </div>
 
-          <div>
-            <label className="mb-1 block text-xs font-medium text-[#4a4f5c]">Adoption mode</label>
+          <div className="space-y-1.5">
+            <Label className="text-xs">Adoption mode</Label>
             <Select
               value={pullDeltaStatus}
               onChange={(v) => setPullDeltaStatus(v as "Inherited" | "Modified here")}
@@ -883,14 +1266,16 @@ export function SystemHubPage({ initialTab = "inventory" }: { initialTab?: SysTa
           </div>
 
           {pullDeltaStatus === "Modified here" && (
-            <div>
-              <label className="mb-1 block text-xs font-medium text-[#4a4f5c]">Modification note</label>
-              <textarea
+            <div className="space-y-1.5">
+              <Label htmlFor="pull-note" className="text-xs">
+                Modification note
+              </Label>
+              <Textarea
+                id="pull-note"
                 rows={2}
                 value={pullNote}
                 onChange={(e) => setPullNote(e.target.value)}
                 placeholder="Describe what changed for this program..."
-                className="w-full rounded-lg border border-[#d6dae2] px-3 py-2 text-sm text-[#1f2128]"
               />
             </div>
           )}
@@ -903,34 +1288,79 @@ export function SystemHubPage({ initialTab = "inventory" }: { initialTab?: SysTa
         title="Add boundary asset / LRU"
         footer={
           <>
-            <button type="button" onClick={() => setAssetOpen(false)} className="rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-medium text-slate-700 cursor-pointer">Cancel</button>
-            <button type="submit" form="add-asset-form" className="rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-blue-700 cursor-pointer">Add asset</button>
+            <Button type="button" variant="outline" size="sm" onClick={() => setAssetOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" form="add-asset-form" size="sm">
+              Add asset
+            </Button>
           </>
         }
       >
         <form id="add-asset-form" onSubmit={handleAddAsset} className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Code</label>
-              <input type="text" required value={aCode} onChange={(e) => setACode(e.target.value)} placeholder="LRU-021" className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+            <div className="space-y-1.5">
+              <Label htmlFor="asset-code" className="text-xs">
+                Code
+              </Label>
+              <Input
+                id="asset-code"
+                type="text"
+                required
+                value={aCode}
+                onChange={(e) => setACode(e.target.value)}
+                placeholder="LRU-021"
+              />
             </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Type</label>
-              <Select value={aType} onChange={setAType} options={["Hardware LRU", "Network Appliance", "Bastion Host", "Software Component"].map((v) => ({ value: v, label: v }))} />
+            <div className="space-y-1.5">
+              <Label className="text-xs">Type</Label>
+              <Select
+                value={aType}
+                onChange={setAType}
+                options={toSelectOptions([
+                  "Hardware LRU",
+                  "Network Appliance",
+                  "Bastion Host",
+                  "Software Component",
+                ])}
+              />
             </div>
           </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">Asset name</label>
-            <input type="text" required value={aName} onChange={(e) => setAName(e.target.value)} placeholder="Encryption Key Loader" className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+          <div className="space-y-1.5">
+            <Label htmlFor="asset-name" className="text-xs">
+              Asset name
+            </Label>
+            <Input
+              id="asset-name"
+              type="text"
+              required
+              value={aName}
+              onChange={(e) => setAName(e.target.value)}
+              placeholder="Encryption Key Loader"
+            />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Vendor</label>
-              <input type="text" value={aVendor} onChange={(e) => setAVendor(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+            <div className="space-y-1.5">
+              <Label htmlFor="asset-vendor" className="text-xs">
+                Vendor
+              </Label>
+              <Input
+                id="asset-vendor"
+                type="text"
+                value={aVendor}
+                onChange={(e) => setAVendor(e.target.value)}
+              />
             </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Version</label>
-              <input type="text" value={aVer} onChange={(e) => setAVer(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+            <div className="space-y-1.5">
+              <Label htmlFor="asset-version" className="text-xs">
+                Version
+              </Label>
+              <Input
+                id="asset-version"
+                type="text"
+                value={aVer}
+                onChange={(e) => setAVer(e.target.value)}
+              />
             </div>
           </div>
         </form>
@@ -938,77 +1368,254 @@ export function SystemHubPage({ initialTab = "inventory" }: { initialTab?: SysTa
 
       <Dialog
         open={interOpen}
-        onClose={() => setInterOpen(false)}
-        title="Add system interconnection (ISA/MOU)"
+        onClose={() => {
+          setInterOpen(false);
+          setEditingInter(null);
+        }}
+        title={
+          editingInter
+            ? `Edit interconnection · ${editingInter.code}`
+            : "Add system interconnection (ISA/MOU)"
+        }
         footer={
           <>
-            <button type="button" onClick={() => setInterOpen(false)} className="rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-medium text-slate-700 cursor-pointer">Cancel</button>
-            <button type="submit" form="add-inter-form" className="rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-blue-700 cursor-pointer">Add agreement</button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setInterOpen(false);
+                setEditingInter(null);
+              }}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" form="add-inter-form" size="sm">
+              {editingInter ? "Save changes" : "Add agreement"}
+            </Button>
           </>
         }
       >
-        <form id="add-inter-form" onSubmit={handleAddInterconnection} className="space-y-3">
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">Partner system</label>
-            <input type="text" required value={iPartner} onChange={(e) => setIPartner(e.target.value)} placeholder="DISA PKI OCSP Responder" className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+        <form id="add-inter-form" onSubmit={handleSaveInterconnection} className="space-y-3">
+          <div className="space-y-1.5">
+            <Label htmlFor="inter-partner" className="text-xs">
+              Partner system
+            </Label>
+            <Input
+              id="inter-partner"
+              type="text"
+              required
+              value={iPartner}
+              onChange={(e) => setIPartner(e.target.value)}
+              placeholder="DISA PKI OCSP Responder"
+            />
           </div>
           <div className="grid gap-3 sm:grid-cols-3">
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Agreement</label>
-              <Select value={iType} onChange={setIType} options={["ISA / MOU", "MOU", "MOA", "Test Range Agreement"].map((v) => ({ value: v, label: v }))} />
+            <div className="space-y-1.5">
+              <Label className="text-xs">Agreement</Label>
+              <Select
+                value={iType}
+                onChange={setIType}
+                options={toSelectOptions(["ISA / MOU", "MOU", "MOA", "Test Range Agreement"])}
+              />
             </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Direction</label>
-              <Select value={iDir} onChange={setIDir} options={["Inbound", "Outbound", "Bidirectional"].map((v) => ({ value: v, label: v }))} />
+            <div className="space-y-1.5">
+              <Label className="text-xs">Direction</Label>
+              <Select
+                value={iDir}
+                onChange={setIDir}
+                options={toSelectOptions(["Inbound", "Outbound", "Bidirectional"])}
+              />
             </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Classification</label>
-              <Select value={iCls} onChange={setICls} options={["CUI", "CUI // CTI", "SECRET"].map((v) => ({ value: v, label: v }))} />
+            <div className="space-y-1.5">
+              <Label className="text-xs">Classification</Label>
+              <Select
+                value={iCls}
+                onChange={setICls}
+                options={toSelectOptions(["CUI", "CUI // CTI", "SECRET"])}
+              />
             </div>
           </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">Expiration date</label>
-            <DatePicker value={iExpires} onChange={setIExpires} ariaLabel="Agreement expiration" />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label className="text-xs">Expiration date</Label>
+              <DatePicker value={iExpires} onChange={setIExpires} ariaLabel="Agreement expiration" />
+            </div>
+            {editingInter && (
+              <div className="space-y-1.5">
+                <Label className="text-xs">Status</Label>
+                <Select
+                  value={iStatus}
+                  onChange={setIStatus}
+                  options={toSelectOptions(["Active", "Pending", "Expiring", "Expired", "Draft"])}
+                />
+              </div>
+            )}
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="inter-notes" className="text-xs">
+              Notes
+            </Label>
+            <Textarea
+              id="inter-notes"
+              rows={2}
+              value={iNotes}
+              onChange={(e) => setINotes(e.target.value)}
+              placeholder="Interface security controls, crypto tunnel details, or MOA terms…"
+            />
           </div>
         </form>
       </Dialog>
 
       <Dialog
         open={ppsmOpen}
-        onClose={() => setPpsmOpen(false)}
-        title="Register PPSM port / protocol"
+        onClose={() => {
+          setPpsmOpen(false);
+          setEditingPpsm(null);
+        }}
+        title={
+          editingPpsm
+            ? `Edit PPSM · ${editingPpsm.protocol}/${editingPpsm.port}`
+            : "Register PPSM port / protocol"
+        }
         footer={
           <>
-            <button type="button" onClick={() => setPpsmOpen(false)} className="rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-medium text-slate-700 cursor-pointer">Cancel</button>
-            <button type="submit" form="add-ppsm-form" className="rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-blue-700 cursor-pointer">Add PPSM entry</button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setPpsmOpen(false);
+                setEditingPpsm(null);
+              }}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" form="add-ppsm-form" size="sm">
+              {editingPpsm ? "Save changes" : "Add PPSM entry"}
+            </Button>
           </>
         }
       >
-        <form id="add-ppsm-form" onSubmit={handleAddPpsm} className="space-y-3">
+        <form id="add-ppsm-form" onSubmit={handleSavePpsm} className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-3">
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Port</label>
-              <input type="text" required value={pPort} onChange={(e) => setPPort(e.target.value)} placeholder="5432" className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+            <div className="space-y-1.5">
+              <Label htmlFor="ppsm-port" className="text-xs">
+                Port
+              </Label>
+              <Input
+                id="ppsm-port"
+                type="text"
+                required
+                value={pPort}
+                onChange={(e) => setPPort(e.target.value)}
+                placeholder="5432"
+              />
             </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Protocol</label>
-              <Select value={pProto} onChange={setPProto} options={["TCP", "UDP", "ICMP"].map((v) => ({ value: v, label: v }))} />
+            <div className="space-y-1.5">
+              <Label className="text-xs">Protocol</Label>
+              <Select
+                value={pProto}
+                onChange={setPProto}
+                options={toSelectOptions(["TCP", "UDP", "ICMP"])}
+              />
             </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Direction</label>
-              <Select value={pDir} onChange={setPDir} options={["Inbound", "Outbound", "Bidirectional"].map((v) => ({ value: v, label: v }))} />
+            <div className="space-y-1.5">
+              <Label className="text-xs">Direction</Label>
+              <Select
+                value={pDir}
+                onChange={setPDir}
+                options={toSelectOptions(["Inbound", "Outbound", "Bidirectional"])}
+              />
             </div>
           </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">Service name</label>
-            <input type="text" required value={pSvc} onChange={(e) => setPSvc(e.target.value)} placeholder="Telemetry TLS Bus" className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="ppsm-svc" className="text-xs">
+                Service name
+              </Label>
+              <Input
+                id="ppsm-svc"
+                type="text"
+                required
+                value={pSvc}
+                onChange={(e) => setPSvc(e.target.value)}
+                placeholder="Telemetry TLS Bus"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs">PPSM CAL level</Label>
+              <Select
+                value={pCal}
+                onChange={setPCal}
+                options={toSelectOptions(PPSM_CAL_LEVELS)}
+              />
+            </div>
           </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">Operational justification</label>
-            <textarea rows={2} value={pJust} onChange={(e) => setPJust(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="ppsm-src" className="text-xs">
+                Source zone
+              </Label>
+              <Input
+                id="ppsm-src"
+                type="text"
+                value={pSrcZone}
+                onChange={(e) => setPSrcZone(e.target.value)}
+                placeholder="Mission Enclave"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="ppsm-dst" className="text-xs">
+                Destination zone
+              </Label>
+              <Input
+                id="ppsm-dst"
+                type="text"
+                value={pDstZone}
+                onChange={(e) => setPDstZone(e.target.value)}
+                placeholder="Core Services"
+              />
+            </div>
+          </div>
+          {editingPpsm && (
+            <div className="space-y-1.5">
+              <Label className="text-xs">Status</Label>
+              <Select
+                value={pStatus}
+                onChange={setPStatus}
+                options={toSelectOptions(["Approved", "Pending", "Restricted", "Denied"])}
+              />
+            </div>
+          )}
+          <div className="space-y-1.5">
+            <Label htmlFor="ppsm-just" className="text-xs">
+              Operational justification
+            </Label>
+            <Textarea
+              id="ppsm-just"
+              rows={2}
+              value={pJust}
+              onChange={(e) => setPJust(e.target.value)}
+            />
           </div>
         </form>
       </Dialog>
+
+      <ConfirmDialog
+        open={!!deleteTarget}
+        title={deleteTarget ? `Remove ${deleteTarget.label}?` : "Confirm removal"}
+        message={
+          deleteTarget
+            ? `This permanently deletes ${deleteTarget.label} from the program system hub.`
+            : ""
+        }
+        confirmLabel="Remove"
+        tone="danger"
+        busy={deleting}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={() => void handleConfirmDelete()}
+      />
 
       <RecordPreviewDrawer
         target={previewTarget}

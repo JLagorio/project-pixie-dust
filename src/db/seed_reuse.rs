@@ -9,10 +9,14 @@ use crate::state::now_iso;
 
 const CANONICAL_JSON: &str = include_str!("canonical_catalog.json");
 
+type LibComponentEntry = (String, String, String, i64, String, String);
+type ProductConfigEntry = (String, String);
+type ProductElementEntry = (String, String, String, String, String, i64, String, String);
+
 #[derive(Debug, Deserialize)]
 struct CanonicalCatalog {
     products: Vec<CanonicalProduct>,
-    lib: Vec<(String, String, String, i64, String, String)>,
+    lib: Vec<LibComponentEntry>,
     basis: CanonicalBasis,
     used: HashMap<String, (String, String)>,
 }
@@ -21,13 +25,12 @@ struct CanonicalCatalog {
 struct CanonicalProduct {
     code: String,
     name: String,
-    bl: String,
     v: i64,
     #[serde(rename = "pub")]
     pub_date: String,
-    configs: Vec<(String, String)>,
+    configs: Vec<ProductConfigEntry>,
     // [code, name, kind, parent_code, library_pin, pin_version, configs_csv, controls_space_sep]
-    els: Vec<(String, String, String, String, String, i64, String, String)>,
+    els: Vec<ProductElementEntry>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -129,7 +132,14 @@ pub fn ensure_reuse_seeded(conn: &Connection) -> AppResult<()> {
                 claims_json,
             ],
         )?;
-        comp_id_by_pin.insert((prod_code, name.to_lowercase()), cid);
+        let actual_id: String = conn
+            .query_row(
+                "SELECT id FROM components WHERE code = ?1",
+                [&comp_code],
+                |r| r.get(0),
+            )
+            .unwrap_or(cid);
+        comp_id_by_pin.insert((prod_code, name.to_lowercase()), actual_id);
     }
 
     // 2. Check whether canonical product elements (`pel-X800-GS`) are already seeded
@@ -289,11 +299,10 @@ pub fn ensure_reuse_seeded(conn: &Connection) -> AppResult<()> {
                 )?;
             }
 
-            if total_asmt > 0 {
-                let pct = ((sat_asmt * 100) / total_asmt) as i64;
+            if let Some(pct) = (sat_asmt * 100).checked_div(total_asmt) {
                 let _ = conn.execute(
                     "UPDATE products SET compliance_pct = ?1 WHERE id = ?2",
-                    params![pct, pid],
+                    params![pct as i64, pid],
                 );
             }
         }
@@ -315,22 +324,22 @@ pub fn ensure_reuse_seeded(conn: &Connection) -> AppResult<()> {
         };
 
         // Ensure WS-X90 (PRG-1090) adopts X800 cleanly if no product adoption exists yet
-        if prog_exists("PRG-1090") {
-            if let Some(x800_id) = prod_id_by_code.get("X800") {
-                let x800_ctls = load_prod_claimed_controls(conn, x800_id)?;
-                let has_x800: i64 = conn.query_row(
-                    "SELECT COUNT(*) FROM program_adoptions WHERE program_id = 'PRG-1090' AND source_id = ?1",
-                    [x800_id],
-                    |r| r.get(0),
+        if prog_exists("PRG-1090")
+            && let Some(x800_id) = prod_id_by_code.get("X800")
+        {
+            let x800_ctls = load_prod_claimed_controls(conn, x800_id)?;
+            let has_x800: i64 = conn.query_row(
+                "SELECT COUNT(*) FROM program_adoptions WHERE program_id = 'PRG-1090' AND source_id = ?1",
+                [x800_id],
+                |r| r.get(0),
+            )?;
+            if has_x800 == 0 {
+                conn.execute(
+                    "INSERT OR IGNORE INTO program_adoptions
+                        (id, program_id, source_kind, source_id, source_code, source_name, version, delta_status, modified_note, claimed_controls_json, adopted_at)
+                     VALUES ('adp-canon-wsx90-x800', 'PRG-1090', 'product', ?1, 'X800', 'X800 Missile', '2.0.0', 'Inherited', '', ?2, ?3)",
+                    params![x800_id, serde_json::to_string(&x800_ctls).unwrap_or_else(|_| "[]".into()), ts],
                 )?;
-                if has_x800 == 0 {
-                    conn.execute(
-                        "INSERT OR IGNORE INTO program_adoptions
-                            (id, program_id, source_kind, source_id, source_code, source_name, version, delta_status, modified_note, claimed_controls_json, adopted_at)
-                         VALUES ('adp-canon-wsx90-x800', 'PRG-1090', 'product', ?1, 'X800', 'X800 Missile', '2.0.0', 'Inherited', '', ?2, ?3)",
-                        params![x800_id, serde_json::to_string(&x800_ctls).unwrap_or_else(|_| "[]".into()), ts],
-                    )?;
-                }
             }
         }
 

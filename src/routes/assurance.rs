@@ -15,7 +15,7 @@ use crate::models::{
     UpdateFindingReq, UpdatePoamReq, UpdateRiskReq, UpdateStigReq,
 };
 use crate::services::assurance::{
-    map_finding, map_poam, map_risk, map_stig, sla_days_for_severity,
+    map_finding, map_poam, map_risk, map_stig, sla_days_from_db,
 };
 use crate::state::{
     actor_from_headers, add_days_to_date, next_code_seq, now_iso, record_audit, today_plus_days,
@@ -221,7 +221,7 @@ async fn list_findings(
 ) -> AppResult<Json<Vec<Finding>>> {
     let db = state.db();
     let mut stmt = db.prepare(
-        "SELECT id, program_id, assessment_id, title, kind, severity, control_code, asset, status, owner, due_date, description, created_at
+        "SELECT id, program_id, assessment_id, title, kind, severity, control_code, asset, status, owner, due_date, description, created_at, deactivated_reason, reactivate_on
          FROM findings WHERE program_id = ?1 ORDER BY CASE severity WHEN 'Critical' THEN 0 WHEN 'High' THEN 1 WHEN 'Moderate' THEN 2 ELSE 3 END, created_at DESC",
     )?;
     let rows = stmt
@@ -250,14 +250,14 @@ pub(crate) async fn create_finding(
         .owner
         .filter(|s| !s.trim().is_empty())
         .unwrap_or_else(|| actor.clone());
+    let mut db = state.db();
     let due_date = req
         .due_date
         .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| today_plus_days(sla_days_for_severity(&severity)));
+        .unwrap_or_else(|| today_plus_days(sla_days_from_db(&db, &severity)));
     let desc = req.description.unwrap_or_default();
     let ts = now_iso();
 
-    let mut db = state.db();
     let tx = db.transaction()?;
     tx.execute(
         "INSERT INTO findings (id, program_id, assessment_id, title, kind, severity, control_code, asset, status, owner, due_date, description, created_at)
@@ -276,7 +276,7 @@ pub(crate) async fn create_finding(
     tx.commit()?;
 
     let created = db.query_row(
-        "SELECT id, program_id, assessment_id, title, kind, severity, control_code, asset, status, owner, due_date, description, created_at FROM findings WHERE id = ?1",
+        "SELECT id, program_id, assessment_id, title, kind, severity, control_code, asset, status, owner, due_date, description, created_at, deactivated_reason, reactivate_on FROM findings WHERE id = ?1",
         [&id],
         map_finding,
     )?;
@@ -292,7 +292,7 @@ async fn update_finding(
     let actor = actor_from_headers(&headers);
     let mut db = state.db();
     let ex = db.query_row(
-        "SELECT id, program_id, assessment_id, title, kind, severity, control_code, asset, status, owner, due_date, description, created_at FROM findings WHERE id = ?1",
+        "SELECT id, program_id, assessment_id, title, kind, severity, control_code, asset, status, owner, due_date, description, created_at, deactivated_reason, reactivate_on FROM findings WHERE id = ?1",
         [&id],
         map_finding,
     )?;
@@ -326,7 +326,7 @@ async fn update_finding(
     tx.commit()?;
 
     let updated = db.query_row(
-        "SELECT id, program_id, assessment_id, title, kind, severity, control_code, asset, status, owner, due_date, description, created_at FROM findings WHERE id = ?1",
+        "SELECT id, program_id, assessment_id, title, kind, severity, control_code, asset, status, owner, due_date, description, created_at, deactivated_reason, reactivate_on FROM findings WHERE id = ?1",
         [&id],
         map_finding,
     )?;
@@ -341,7 +341,7 @@ async fn delete_finding(
     let actor = actor_from_headers(&headers);
     let mut db = state.db();
     let ex = db.query_row(
-        "SELECT id, program_id, assessment_id, title, kind, severity, control_code, asset, status, owner, due_date, description, created_at FROM findings WHERE id = ?1",
+        "SELECT id, program_id, assessment_id, title, kind, severity, control_code, asset, status, owner, due_date, description, created_at, deactivated_reason, reactivate_on FROM findings WHERE id = ?1",
         [&id],
         map_finding,
     )?;
@@ -376,7 +376,7 @@ pub(crate) async fn promote_finding(
     let actor = actor_from_headers(&headers);
     let mut db = state.db();
     let fnd = db.query_row(
-        "SELECT id, program_id, assessment_id, title, kind, severity, control_code, asset, status, owner, due_date, description, created_at FROM findings WHERE id = ?1",
+        "SELECT id, program_id, assessment_id, title, kind, severity, control_code, asset, status, owner, due_date, description, created_at, deactivated_reason, reactivate_on FROM findings WHERE id = ?1",
         [&id],
         map_finding,
     )?;
@@ -387,7 +387,7 @@ pub(crate) async fn promote_finding(
     ) {
         let existing_risk = db
             .query_row(
-                "SELECT id, program_id, title, severity, likelihood, impact, status, owner, control_code, finding_id, poam_id, due_date, ao_decision, rationale, created_at FROM risks WHERE finding_id = ?1 LIMIT 1",
+                "SELECT id, program_id, title, severity, likelihood, impact, status, owner, control_code, finding_id, poam_id, due_date, ao_decision, rationale, created_at, response, accepted_until FROM risks WHERE finding_id = ?1 LIMIT 1",
                 [&fnd.id],
                 map_risk,
             )
@@ -399,7 +399,6 @@ pub(crate) async fn promote_finding(
         }));
     }
     let poam_id = state.next_id("poam");
-    let poam_code = next_code_seq(&db, "poam_items", Some(&fnd.program_id), "POAM", 1)?;
     let owner = req
         .owner
         .filter(|s| !s.trim().is_empty())
@@ -409,7 +408,7 @@ pub(crate) async fn promote_finding(
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| {
             if fnd.due_date.is_empty() {
-                add_days_to_date(&today_plus_days(0), sla_days_for_severity(&fnd.severity))
+                add_days_to_date(&today_plus_days(0), sla_days_from_db(&db, &fnd.severity))
             } else {
                 fnd.due_date.clone()
             }
@@ -421,6 +420,7 @@ pub(crate) async fn promote_finding(
     );
 
     let tx = db.transaction()?;
+    let poam_code = next_code_seq(&tx, "poam_items", Some(&fnd.program_id), "POAM", 1)?;
     tx.execute(
         "INSERT INTO poam_items (id, program_id, code, title, control_code, finding_id, severity, status, owner, due_date, milestones, resources, created_at)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'In progress', ?8, ?9, ?10, 'Assigned Engineering', ?11)",
@@ -466,7 +466,7 @@ pub(crate) async fn promote_finding(
     tx.commit()?;
 
     let updated_fnd = db.query_row(
-        "SELECT id, program_id, assessment_id, title, kind, severity, control_code, asset, status, owner, due_date, description, created_at FROM findings WHERE id = ?1",
+        "SELECT id, program_id, assessment_id, title, kind, severity, control_code, asset, status, owner, due_date, description, created_at, deactivated_reason, reactivate_on FROM findings WHERE id = ?1",
         [&id],
         map_finding,
     )?;
@@ -478,7 +478,7 @@ pub(crate) async fn promote_finding(
     let risk = match created_risk_id {
         Some(rid) => db
             .query_row(
-                "SELECT id, program_id, title, severity, likelihood, impact, status, owner, control_code, finding_id, poam_id, due_date, ao_decision, rationale, created_at FROM risks WHERE id = ?1",
+                "SELECT id, program_id, title, severity, likelihood, impact, status, owner, control_code, finding_id, poam_id, due_date, ao_decision, rationale, created_at, response, accepted_until FROM risks WHERE id = ?1",
                 [&rid],
                 map_risk,
             )
@@ -602,7 +602,7 @@ async fn list_risks(
 ) -> AppResult<Json<Vec<Risk>>> {
     let db = state.db();
     let mut stmt = db.prepare(
-        "SELECT id, program_id, title, severity, likelihood, impact, status, owner, control_code, finding_id, poam_id, due_date, ao_decision, rationale, created_at
+        "SELECT id, program_id, title, severity, likelihood, impact, status, owner, control_code, finding_id, poam_id, due_date, ao_decision, rationale, created_at, response, accepted_until
          FROM risks WHERE program_id = ?1 ORDER BY created_at DESC",
     )?;
     let rows = stmt
@@ -631,14 +631,14 @@ async fn create_risk(
         .filter(|s| !s.trim().is_empty())
         .unwrap_or_else(|| actor.clone());
     let ctl = req.control_code.unwrap_or_default().to_uppercase();
+    let mut db = state.db();
     let due = req
         .due_date
         .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| today_plus_days(sla_days_for_severity(&sev)));
+        .unwrap_or_else(|| today_plus_days(sla_days_from_db(&db, &sev)));
     let rationale = req.rationale.unwrap_or_default();
     let ts = now_iso();
 
-    let mut db = state.db();
     let tx = db.transaction()?;
     tx.execute(
         "INSERT INTO risks (id, program_id, title, severity, likelihood, impact, status, owner, control_code, finding_id, poam_id, due_date, rationale, created_at)
@@ -657,7 +657,7 @@ async fn create_risk(
     tx.commit()?;
 
     let created = db.query_row(
-        "SELECT id, program_id, title, severity, likelihood, impact, status, owner, control_code, finding_id, poam_id, due_date, ao_decision, rationale, created_at FROM risks WHERE id = ?1",
+        "SELECT id, program_id, title, severity, likelihood, impact, status, owner, control_code, finding_id, poam_id, due_date, ao_decision, rationale, created_at, response, accepted_until FROM risks WHERE id = ?1",
         [&id],
         map_risk,
     )?;
@@ -673,7 +673,7 @@ pub(crate) async fn update_risk(
     let actor = actor_from_headers(&headers);
     let mut db = state.db();
     let ex = db.query_row(
-        "SELECT id, program_id, title, severity, likelihood, impact, status, owner, control_code, finding_id, poam_id, due_date, ao_decision, rationale, created_at FROM risks WHERE id = ?1",
+        "SELECT id, program_id, title, severity, likelihood, impact, status, owner, control_code, finding_id, poam_id, due_date, ao_decision, rationale, created_at, response, accepted_until FROM risks WHERE id = ?1",
         [&id],
         map_risk,
     )?;
@@ -689,13 +689,27 @@ pub(crate) async fn update_risk(
     let poam_id = req.poam_id.or(ex.poam_id);
     let rationale = req.rationale.unwrap_or(ex.rationale);
     let due_date = req.due_date.unwrap_or(ex.due_date);
-    let response = req.response.unwrap_or_else(|| "Mitigate".into());
-    let accepted_until = req.accepted_until.unwrap_or_default();
 
     let tx = db.transaction()?;
     tx.execute(
-        "UPDATE risks SET title=?1, severity=?2, likelihood=?3, impact=?4, status=?5, ao_decision=?6, owner=?7, control_code=?8, finding_id=?9, poam_id=?10, rationale=?11, due_date=?12, response=?13, accepted_until=COALESCE(NULLIF(?14, ''), accepted_until) WHERE id=?15",
-        params![title, severity, likelihood, impact, status, ao_decision, owner, control_code, finding_id, poam_id, rationale, due_date, response, accepted_until, id],
+        "UPDATE risks SET title=?1, severity=?2, likelihood=?3, impact=?4, status=?5, ao_decision=?6, owner=?7, control_code=?8, finding_id=?9, poam_id=?10, rationale=?11, due_date=?12, response=COALESCE(?13, response), accepted_until=COALESCE(?14, accepted_until) WHERE id=?15",
+        params![
+            title,
+            severity,
+            likelihood,
+            impact,
+            status,
+            ao_decision,
+            owner,
+            control_code,
+            finding_id,
+            poam_id,
+            rationale,
+            due_date,
+            req.response.as_deref(),
+            req.accepted_until.as_deref(),
+            id
+        ],
     )?;
     record_audit(
         &tx,
@@ -709,7 +723,7 @@ pub(crate) async fn update_risk(
     tx.commit()?;
 
     let updated = db.query_row(
-        "SELECT id, program_id, title, severity, likelihood, impact, status, owner, control_code, finding_id, poam_id, due_date, ao_decision, rationale, created_at FROM risks WHERE id = ?1",
+        "SELECT id, program_id, title, severity, likelihood, impact, status, owner, control_code, finding_id, poam_id, due_date, ao_decision, rationale, created_at, response, accepted_until FROM risks WHERE id = ?1",
         [&id],
         map_risk,
     )?;
@@ -724,7 +738,7 @@ async fn delete_risk(
     let actor = actor_from_headers(&headers);
     let mut db = state.db();
     let ex = db.query_row(
-        "SELECT id, program_id, title, severity, likelihood, impact, status, owner, control_code, finding_id, poam_id, due_date, ao_decision, rationale, created_at FROM risks WHERE id = ?1",
+        "SELECT id, program_id, title, severity, likelihood, impact, status, owner, control_code, finding_id, poam_id, due_date, ao_decision, rationale, created_at, response, accepted_until FROM risks WHERE id = ?1",
         [&id],
         map_risk,
     )?;
@@ -769,11 +783,8 @@ async fn create_poam(
         return Err(AppError::BadRequest("POA&M title is required".into()));
     }
     let actor = actor_from_headers(&headers);
-    let db = state.db();
-    let id = state.next_id("poam");
-    let code = next_code_seq(&db, "poam_items", Some(&program_id), "POAM", 1)?;
-    drop(db);
     let mut db = state.db();
+    let id = state.next_id("poam");
     let sev = req.severity.unwrap_or_else(|| "Moderate".into());
     let ctl = req.control_code.unwrap_or_default().to_uppercase();
     let owner = req
@@ -783,12 +794,13 @@ async fn create_poam(
     let due = req
         .due_date
         .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| today_plus_days(sla_days_for_severity(&sev)));
+        .unwrap_or_else(|| today_plus_days(sla_days_from_db(&db, &sev)));
     let milestones = req.milestones.unwrap_or_default();
     let resources = req.resources.unwrap_or_default();
     let ts = now_iso();
 
     let tx = db.transaction()?;
+    let code = next_code_seq(&tx, "poam_items", Some(&program_id), "POAM", 1)?;
     tx.execute(
         "INSERT INTO poam_items (id, program_id, code, title, control_code, finding_id, severity, status, owner, due_date, milestones, resources, created_at)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'Open', ?8, ?9, ?10, ?11, ?12)",
@@ -1392,7 +1404,11 @@ async fn list_stig_checklists(
 }
 
 fn xml_escape(s: &str) -> String {
-    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&apos;")
 }
 
 pub(crate) async fn export_stig_ckl(
@@ -1405,7 +1421,7 @@ pub(crate) async fn export_stig_ckl(
          FROM stig_rules WHERE program_id = ?1 ORDER BY vuln_id",
     )?;
     let rules = stmt.query_map([&program_id], map_stig)?.collect::<rusqlite::Result<Vec<_>>>()?;
-    let mut xml = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<CHECKLIST>\n  <STIGS>\n    <iSTIG>\n      <STIG_INFO><SI_DATA><SID_NAME>title</SID_NAME><SID_DATA>Program Assurance Exported Checklist</SID_DATA></SI_DATA></STIG_INFO>\n");
+    let mut xml = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<CHECKLIST>\n  <STIGS>\n    <iSTIG>\n      <STIG_INFO><SI_DATA><SID_NAME>title</SID_NAME><SID_DATA>Project Pixie Dust Exported Checklist</SID_DATA></SI_DATA></STIG_INFO>\n");
     for r in rules {
         let sev = match r.severity.as_str() {
             "CAT I" => "high",
@@ -1502,6 +1518,14 @@ pub(crate) async fn add_poam_milestone(
 ) -> AppResult<(StatusCode, Json<serde_json::Value>)> {
     let actor = actor_from_headers(&headers);
     let mut db = state.db();
+    let (program_id, poam_code): (String, String) = db
+        .query_row(
+            "SELECT program_id, code FROM poam_items WHERE id = ?1",
+            [&poam_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?
+        .ok_or_else(|| AppError::NotFound("POA&M item not found".into()))?;
     let max_seq: i64 = db.query_row("SELECT COALESCE(MAX(seq), 0) FROM poam_milestones WHERE poam_id = ?1", [&poam_id], |r| r.get(0))?;
     let id = state.next_id("pms");
     let seq = max_seq + 1;
@@ -1512,6 +1536,15 @@ pub(crate) async fn add_poam_milestone(
         "INSERT INTO poam_milestones (id, poam_id, seq, title, due_date, status, owner, completed_at)
          VALUES (?1, ?2, ?3, ?4, ?5, 'Open', ?6, '')",
         params![id, poam_id, seq, req.title, due, owner],
+    )?;
+    record_audit(
+        &tx,
+        &actor,
+        "poam.milestone.create",
+        "poam",
+        &poam_id,
+        Some(&program_id),
+        &format!("Added milestone #{seq} to {poam_code}: {}", req.title),
     )?;
     tx.commit()?;
     Ok((StatusCode::CREATED, Json(serde_json::json!({ "id": id, "seq": seq, "title": req.title, "due_date": due, "status": "Open", "owner": owner }))))
@@ -1524,12 +1557,41 @@ struct UpdateMilestoneReq {
 
 async fn update_poam_milestone(
     State(state): State<AppState>,
+    headers: HeaderMap,
     Path(mid): Path<String>,
     Json(req): Json<UpdateMilestoneReq>,
 ) -> AppResult<StatusCode> {
-    let db = state.db();
+    let actor = actor_from_headers(&headers);
+    let mut db = state.db();
+    let (poam_id, program_id, poam_code, title): (String, String, String, String) = db
+        .query_row(
+            "SELECT m.poam_id, p.program_id, p.code, m.title
+             FROM poam_milestones m JOIN poam_items p ON p.id = m.poam_id
+             WHERE m.id = ?1",
+            [&mid],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+        )
+        .optional()?
+        .ok_or_else(|| AppError::NotFound("POA&M milestone not found".into()))?;
     let cat = if req.status.eq_ignore_ascii_case("Completed") { today_plus_days(0) } else { String::new() };
-    db.execute("UPDATE poam_milestones SET status = ?1, completed_at = ?2 WHERE id = ?3", params![req.status, cat, mid])?;
+    let tx = db.transaction()?;
+    let rows = tx.execute(
+        "UPDATE poam_milestones SET status = ?1, completed_at = ?2 WHERE id = ?3",
+        params![req.status, cat, mid],
+    )?;
+    if rows == 0 {
+        return Err(AppError::NotFound("POA&M milestone not found".into()));
+    }
+    record_audit(
+        &tx,
+        &actor,
+        "poam.milestone.update",
+        "poam",
+        &poam_id,
+        Some(&program_id),
+        &format!("Updated milestone \"{title}\" on {poam_code} -> {}", req.status),
+    )?;
+    tx.commit()?;
     Ok(StatusCode::NO_CONTENT)
 }
 

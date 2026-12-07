@@ -1,6 +1,6 @@
-# Project Pixie Dust — Program Assurance (Rust + React + SQLite)
+# Project Pixie Dust (Rust + React + SQLite)
 
-A standalone full-stack Program Assurance application powered by a Rust (`axum` + bundled `rusqlite`) backend over a local SQLite database and a Vite + React 19 + TypeScript + Tailwind CSS v4 frontend.
+A standalone full-stack Program Assurance application (**Project Pixie Dust**) powered by a Rust (`axum` + bundled `rusqlite`) backend over a local SQLite database and a Vite + React 19 + TypeScript + Tailwind CSS v4 + `shadcn/ui` frontend.
 
 ## Quick Start
 
@@ -18,7 +18,7 @@ cargo run                   # terminal 1: Rust API server on http://127.0.0.1:40
 npm run dev                 # terminal 2: Vite dev server on http://127.0.0.1:5173 (proxies /api -> :4000)
 ```
 
-The SQLite database defaults to `data/program-assurance.db` (override via `PA_DB`; override static web assets directory via `PA_WEB_DIR`). Use `POST /api/reset` or **Workspace & SQLite -> Reset local database** in the UI to restore the seed dataset.
+The SQLite database defaults to `data/project-pixie-dust.db` (or existing `data/program-assurance.db`; override via `PPD_DB` / `PA_DB`; override static web assets directory via `PPD_WEB_DIR` / `PA_WEB_DIR`). Use `POST /api/reset` or **Backup & database -> Reset local database** in the UI to restore the seed dataset.
 
 ## Repository Layout
 
@@ -32,10 +32,10 @@ The SQLite database defaults to `data/program-assurance.db` (override via `PA_DB
   - `web/src/api/client.ts` & `web/src/types.ts` — Typed API client and frontend DTOs.
   - `web/src/context/AppContext.tsx` & `web/src/lib/routes.ts` — Active workspace/program state, actor switching, and client routing.
   - `web/src/lib/vocabulary.ts` — Canonical status, severity, responsibility, kind, and role enums.
-  - `web/src/lib/sctm-formulas.ts` — SCTM workbook formula evaluation over `@ledger/spreadsheet-core`.
-  - `web/src/components/` — `layout/` (`AppShell`, `RecordUtilitiesBar`) and `primitives/` (`DataTable`, `Dialog`, `Drawer`, `RecordPreviewDrawer`, `RecordLayout`, `Select`, `DatePicker`, `LineTabs`, `StatusBadge`, `Editable`, `CommandPalette`, `FileDropzone`, etc.).
+  - `web/src/lib/sctm-formulas.ts` — SCTM workbook formula evaluation using `@project-pixie-dust/spreadsheet-core` A1 addressing.
+  - `web/src/components/` — `ui/` (`shadcn/ui` primitives), `layout/` (`AppShell`, `RecordUtilitiesBar`), and `primitives/` (`DataTable`, `Dialog`, `Drawer`, `RecordPreviewDrawer`, `RecordLayout`, `Select`, `DatePicker`, `LineTabs`, `StatusBadge`, `Editable`, `CommandPalette`, `FileDropzone`, etc.).
   - `web/src/pages/` — Workspace and program views (Home, Portfolio, Program Wizard, Overview, Lifecycle, System Hub, Controls, SCTM Workbook, Requirements, Evidence, Documents/SSP, Assessments & Findings, STIG, Risks & POA&M, Authorization, Products/Components/Suppliers, Library, Review Queue, My Work, People & Roles, Event Log, AI Agents, Settings).
-- `packages/spreadsheet-core/` (`@ledger/spreadsheet-core`) — Framework-independent workbook model, A1 reference utilities, CSV/TSV/XLSX interchange, and `@ironcalc/wasm` calculation worker.
+- `packages/spreadsheet-core/` (`@project-pixie-dust/spreadsheet-core`) — Framework-independent workbook model, A1 reference utilities, CSV/TSV/XLSX interchange, and `@ironcalc/wasm` calculation worker.
 - `reference/` & `scripts/build_reference_bundle.py` — Pinned gzipped NIST SP 800-53 Rev 5 OSCAL catalog/profiles, DISA CCI list, and NIST SP 800-160 v1r1/v2r1 datasets, plus the offline Python 3 script that compiles them into `data/reference-bundle.json`.
 
 ## Verification Commands

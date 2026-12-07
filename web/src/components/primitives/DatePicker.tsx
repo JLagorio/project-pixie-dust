@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Calendar, ChevronLeft, ChevronRight, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { cn } from "cn";
 import { registerEscapeHandler } from "../../lib/escape-stack";
 
 interface DatePickerProps {
@@ -135,7 +137,11 @@ export function DatePicker({
 
   return (
     <div
-      className={`relative ${variant === "inline" ? "inline-flex items-center max-w-full" : "w-full"} ${className}`}
+      className={cn(
+        "relative",
+        variant === "inline" ? "inline-flex max-w-full items-center" : "w-full",
+        className,
+      )}
       data-no-row-click="true"
     >
       <button
@@ -151,13 +157,19 @@ export function DatePicker({
         }}
         className={
           variant === "inline"
-            ? `inline-flex max-w-full min-h-[28px] items-center justify-between gap-1.5 rounded-md border border-transparent bg-transparent px-1.5 py-0.5 text-[13px] font-medium text-[#1f2128] transition-colors hover:border-[#e3e5e9] hover:bg-[#f4f5f7] focus:border-[#0b5cff] focus:bg-white focus:outline-none cursor-pointer ${value ? "pr-6" : ""}`
-            : `flex w-full items-center justify-between gap-2 rounded-[10px] border border-[#e3e5e9] bg-white px-3 py-2 text-sm text-[#1f2128] hover:border-[#c9cdd4] focus:border-[#0b5cff] focus:outline-none focus:ring-2 focus:ring-[#0b5cff]/20 cursor-pointer ${value ? "pr-8" : ""}`
+            ? cn(
+                "inline-flex max-w-full min-h-[28px] items-center justify-between gap-1.5 rounded-md border border-transparent bg-transparent px-1.5 py-0.5 text-[13px] font-medium text-foreground transition-colors hover:border-border hover:bg-muted focus:border-ring focus:bg-background focus:outline-none cursor-pointer",
+                value && "pr-6",
+              )
+            : cn(
+                "flex h-9 w-full items-center justify-between gap-2 rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground hover:bg-accent/50 focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring/20 cursor-pointer",
+                value && "pr-8",
+              )
         }
       >
         <span className="flex items-center gap-2 truncate">
-          <Calendar className="h-4 w-4 shrink-0 text-slate-400" />
-          <span className={formatted ? "text-slate-900" : "text-slate-400"}>
+          <Calendar className="h-4 w-4 shrink-0 text-muted-foreground" />
+          <span className={formatted ? "text-foreground" : "text-muted-foreground"}>
             {formatted || placeholder}
           </span>
         </span>
@@ -171,7 +183,7 @@ export function DatePicker({
             e.stopPropagation();
             onChange("");
           }}
-          className="absolute right-1.5 inline-grid h-5 w-5 place-items-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
+          className="absolute right-1.5 inline-grid h-5 w-5 place-items-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer"
         >
           <X className="h-3.5 w-3.5" />
         </button>
@@ -185,30 +197,34 @@ export function DatePicker({
             aria-label="Calendar picker"
             onMouseDown={(e) => e.stopPropagation()}
             style={{ top: pos.top, left: pos.left }}
-            className="fixed z-[85] w-[276px] rounded-xl border border-slate-200 bg-white p-3 shadow-xl"
+            className="fixed z-[85] w-[276px] rounded-xl border border-border bg-popover p-3 text-popover-foreground shadow-md"
           >
             <div className="mb-2 flex items-center justify-between">
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="icon-xs"
                 onClick={prevMonth}
-                className="rounded-lg p-1 text-slate-600 hover:bg-slate-100 cursor-pointer"
+                className="rounded-lg text-muted-foreground hover:text-foreground"
                 aria-label="Previous month"
               >
                 <ChevronLeft className="h-4 w-4" />
-              </button>
-              <span className="text-xs font-semibold text-slate-800">
+              </Button>
+              <span className="text-xs font-semibold text-foreground">
                 {MONTHS[viewMonth]} {viewYear}
               </span>
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="icon-xs"
                 onClick={nextMonth}
-                className="rounded-lg p-1 text-slate-600 hover:bg-slate-100 cursor-pointer"
+                className="rounded-lg text-muted-foreground hover:text-foreground"
                 aria-label="Next month"
               >
                 <ChevronRight className="h-4 w-4" />
-              </button>
+              </Button>
             </div>
-            <div className="mb-1 grid grid-cols-7 text-center text-[11px] font-medium text-slate-400">
+            <div className="mb-1 grid grid-cols-7 text-center text-[11px] font-medium text-muted-foreground">
               {DAYS.map((d) => (
                 <div key={d} className="py-1">
                   {d}
@@ -229,18 +245,19 @@ export function DatePicker({
                       setOpen(false);
                       btnRef.current?.focus();
                     }}
-                    className={`rounded-full py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                    className={cn(
+                      "rounded-full py-1.5 text-xs font-medium transition-colors cursor-pointer",
                       active
-                        ? "bg-[#0b5cff] text-white"
-                        : "text-[#1f2128] hover:bg-[#f2f3f5]"
-                    }`}
+                        ? "bg-primary text-primary-foreground"
+                        : "text-foreground hover:bg-accent",
+                    )}
                   >
                     {day}
                   </button>
                 );
               })}
             </div>
-            <div className="mt-2 flex flex-wrap items-center justify-between gap-1 border-t border-slate-100 pt-2">
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-1 border-t border-border pt-2">
               <div className="flex items-center gap-1">
                 {[
                   { label: "Today", days: 0 },
@@ -256,7 +273,7 @@ export function DatePicker({
                       setOpen(false);
                       btnRef.current?.focus();
                     }}
-                    className="rounded-full bg-[#f2f3f5] px-2 py-0.5 text-[11px] font-medium text-[#353a46] hover:bg-[#e8efff] hover:text-[#0b5cff] cursor-pointer"
+                    className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground hover:bg-primary-soft hover:text-primary cursor-pointer"
                   >
                     {preset.label}
                   </button>
@@ -269,7 +286,7 @@ export function DatePicker({
                   setOpen(false);
                   btnRef.current?.focus();
                 }}
-                className="text-xs text-slate-500 hover:text-slate-800 cursor-pointer"
+                className="text-xs text-muted-foreground hover:text-foreground cursor-pointer"
               >
                 Clear
               </button>

@@ -110,7 +110,7 @@ fn load_requirements_for_codes(
         return Ok(vec![]);
     }
     let mut stmt = conn.prepare(
-        "SELECT id, program_id, code, title, statement, allocated_to, control_codes, owner, status, created_at
+        "SELECT id, program_id, code, title, statement, allocated_to, control_codes, owner, status, created_at, origin
          FROM requirements WHERE program_id = ?1 ORDER BY code ASC",
     )?;
     let all = stmt
@@ -144,16 +144,15 @@ fn load_evidence_for_codes(
         .query_map([program_id], map_evidence)?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     let mut cited_ev_ids: HashSet<String> = HashSet::new();
-    if !set.is_empty() {
-        if let Ok(mut cit_st) = conn.prepare(
+    if !set.is_empty()
+        && let Ok(mut cit_st) = conn.prepare(
             "SELECT DISTINCT evidence_id, UPPER(control_code) FROM evidence_citations WHERE program_id = ?1",
-        ) {
-            if let Ok(rows) = cit_st.query_map([program_id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))) {
-                for row in rows.flatten() {
-                    if set.contains(&row.1) {
-                        cited_ev_ids.insert(row.0);
-                    }
-                }
+        )
+        && let Ok(rows) = cit_st.query_map([program_id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+    {
+        for row in rows.flatten() {
+            if set.contains(&row.1) {
+                cited_ev_ids.insert(row.0);
             }
         }
     }
@@ -184,7 +183,7 @@ fn load_findings_for_codes(
     }
     let mut stmt = conn.prepare(
         "SELECT id, program_id, assessment_id, title, kind, severity, control_code, asset, status,
-                owner, due_date, description, created_at
+                owner, due_date, description, created_at, deactivated_reason, reactivate_on
          FROM findings WHERE program_id = ?1 ORDER BY created_at DESC",
     )?;
     let all = stmt
@@ -240,7 +239,7 @@ fn load_risks_for_codes(
         .collect();
     let mut stmt = conn.prepare(
         "SELECT id, program_id, title, severity, likelihood, impact, status, owner, control_code,
-                finding_id, poam_id, due_date, ao_decision, rationale, created_at
+                finding_id, poam_id, due_date, ao_decision, rationale, created_at, response, accepted_until
          FROM risks WHERE program_id = ?1 ORDER BY created_at DESC",
     )?;
     let all = stmt
@@ -425,7 +424,7 @@ fn extract_lru_codes(text: &str) -> Vec<String> {
 
 fn load_all_program_systems(conn: &Connection, program_id: &str) -> AppResult<Vec<SystemRecord>> {
     let mut stmt = conn.prepare(
-        "SELECT id, program_id, code, name, kind, baseline_name, owner, status, description, created_at
+        "SELECT id, program_id, code, name, kind, baseline_name, owner, status, description, created_at, boundary_status
          FROM systems WHERE program_id = ?1 ORDER BY created_at ASC",
     )?;
     let rows = stmt
@@ -436,7 +435,7 @@ fn load_all_program_systems(conn: &Connection, program_id: &str) -> AppResult<Ve
 
 fn load_all_program_assets(conn: &Connection, program_id: &str) -> AppResult<Vec<InventoryAsset>> {
     let mut stmt = conn.prepare(
-        "SELECT id, program_id, code, name, asset_type, vendor, version, enclave, sbom_status, owner, status, updated_at
+        "SELECT id, program_id, code, name, asset_type, vendor, version, enclave, sbom_status, owner, status, updated_at, system_id, sha256
          FROM inventory_assets WHERE program_id = ?1 ORDER BY code ASC",
     )?;
     let rows = stmt
@@ -503,10 +502,10 @@ fn enrich_systems_and_assets(
     let mut matched_assets: Vec<InventoryAsset> = Vec::new();
     let mut seen_assets: HashSet<String> = HashSet::new();
     for a in &all_assets {
-        if contains_ci(&combined, &a.code) || contains_ci(&combined, &a.name) {
-            if seen_assets.insert(a.id.clone()) {
-                matched_assets.push(a.clone());
-            }
+        if (contains_ci(&combined, &a.code) || contains_ci(&combined, &a.name))
+            && seen_assets.insert(a.id.clone())
+        {
+            matched_assets.push(a.clone());
         }
     }
 
@@ -592,7 +591,7 @@ fn populate_system_relations(
         })
         .unwrap_or_default();
     let mut r_stmt = conn.prepare(
-        "SELECT id, program_id, code, title, statement, allocated_to, control_codes, owner, status, created_at
+        "SELECT id, program_id, code, title, statement, allocated_to, control_codes, owner, status, created_at, origin
          FROM requirements WHERE program_id = ?1 ORDER BY code ASC",
     )?;
     let all_reqs = r_stmt
@@ -611,7 +610,7 @@ fn populate_system_relations(
     // Findings affecting this system's assets or subsystem
     let mut f_stmt = conn.prepare(
         "SELECT id, program_id, assessment_id, title, kind, severity, control_code, asset, status,
-                owner, due_date, description, created_at
+                owner, due_date, description, created_at, deactivated_reason, reactivate_on
          FROM findings WHERE program_id = ?1 ORDER BY created_at DESC",
     )?;
     let all_findings = f_stmt
@@ -738,7 +737,7 @@ fn populate_system_relations(
 
     let mut rk_stmt = conn.prepare(
         "SELECT id, program_id, title, severity, likelihood, impact, status, owner, control_code,
-                finding_id, poam_id, due_date, ao_decision, rationale, created_at
+                finding_id, poam_id, due_date, ao_decision, rationale, created_at, response, accepted_until
          FROM risks WHERE program_id = ?1 ORDER BY created_at DESC",
     )?;
     let all_risks = rk_stmt
@@ -800,14 +799,14 @@ pub async fn get_record_detail(
         "system" => {
             let sys = if let Some(pid) = resolved_pid.as_deref() {
                 db.query_row(
-                    "SELECT id, program_id, code, name, kind, baseline_name, owner, status, description, created_at
+                    "SELECT id, program_id, code, name, kind, baseline_name, owner, status, description, created_at, boundary_status
                      FROM systems WHERE (id = ?1 OR UPPER(code) = UPPER(?1)) AND program_id = ?2 LIMIT 1",
                     params![id, pid],
                     map_system,
                 )
             } else {
                 db.query_row(
-                    "SELECT id, program_id, code, name, kind, baseline_name, owner, status, description, created_at
+                    "SELECT id, program_id, code, name, kind, baseline_name, owner, status, description, created_at, boundary_status
                      FROM systems WHERE id = ?1 OR UPPER(code) = UPPER(?1) LIMIT 1",
                     params![id],
                     map_system,
@@ -863,14 +862,14 @@ pub async fn get_record_detail(
         "requirement" => {
             let req = if let Some(pid) = resolved_pid.as_deref() {
                 db.query_row(
-                    "SELECT id, program_id, code, title, statement, allocated_to, control_codes, owner, status, created_at
+                    "SELECT id, program_id, code, title, statement, allocated_to, control_codes, owner, status, created_at, origin
                      FROM requirements WHERE (id = ?1 OR UPPER(code) = UPPER(?1)) AND program_id = ?2 LIMIT 1",
                     params![id, pid],
                     map_requirement,
                 )
             } else {
                 db.query_row(
-                    "SELECT id, program_id, code, title, statement, allocated_to, control_codes, owner, status, created_at
+                    "SELECT id, program_id, code, title, statement, allocated_to, control_codes, owner, status, created_at, origin
                      FROM requirements WHERE id = ?1 OR UPPER(code) = UPPER(?1) LIMIT 1",
                     params![id],
                     map_requirement,
@@ -944,15 +943,16 @@ pub async fn get_record_detail(
                 None,
                 &mut bundle,
             )?;
-            if bundle.requirements.is_empty() && !ev.requirement_code.trim().is_empty() {
-                if let Ok(req) = db.query_row(
-                    "SELECT id, program_id, code, title, statement, allocated_to, control_codes, owner, status, created_at
+            if bundle.requirements.is_empty()
+                && !ev.requirement_code.trim().is_empty()
+                && let Ok(req) = db.query_row(
+                    "SELECT id, program_id, code, title, statement, allocated_to, control_codes, owner, status, created_at, origin
                      FROM requirements WHERE program_id = ?1 AND UPPER(code) = UPPER(?2) LIMIT 1",
                     params![ev.program_id, ev.requirement_code],
                     map_requirement,
-                ) {
-                    bundle.requirements.push(req);
-                }
+                )
+            {
+                bundle.requirements.push(req);
             }
             enrich_systems_and_assets(
                 &db,
@@ -972,7 +972,7 @@ pub async fn get_record_detail(
             let f = if let Some(pid) = resolved_pid.as_deref() {
                 db.query_row(
                     "SELECT id, program_id, assessment_id, title, kind, severity, control_code, asset, status,
-                            owner, due_date, description, created_at
+                            owner, due_date, description, created_at, deactivated_reason, reactivate_on
                      FROM findings WHERE id = ?1 AND program_id = ?2 LIMIT 1",
                     params![id, pid],
                     map_finding,
@@ -980,7 +980,7 @@ pub async fn get_record_detail(
             } else {
                 db.query_row(
                     "SELECT id, program_id, assessment_id, title, kind, severity, control_code, asset, status,
-                            owner, due_date, description, created_at
+                            owner, due_date, description, created_at, deactivated_reason, reactivate_on
                      FROM findings WHERE id = ?1 LIMIT 1",
                     params![id],
                     map_finding,
@@ -1012,17 +1012,16 @@ pub async fn get_record_detail(
                 &[&f.asset, &f.title, &f.description],
                 None,
             )?;
-            if let Some(aid) = f.assessment_id.as_deref().filter(|s| !s.trim().is_empty()) {
-                if let Ok(asmt) = db.query_row(
+            if let Some(aid) = f.assessment_id.as_deref().filter(|s| !s.trim().is_empty())
+                && let Ok(asmt) = db.query_row(
                     "SELECT id, program_id, title, kind, lead_assessor, status, window_start, window_end, summary, created_at
                      FROM assessments WHERE id = ?1",
                     [aid],
                     map_assessment,
-                ) {
-                    if !bundle.assessments.iter().any(|a| a.id == asmt.id) {
-                        bundle.assessments.push(asmt);
-                    }
-                }
+                )
+                && !bundle.assessments.iter().any(|a| a.id == asmt.id)
+            {
+                bundle.assessments.push(asmt);
             }
             bundle.audit_events = load_audit_events(
                 &db,
@@ -1086,7 +1085,7 @@ pub async fn get_record_detail(
             let r = if let Some(pid) = resolved_pid.as_deref() {
                 db.query_row(
                     "SELECT id, program_id, title, severity, likelihood, impact, status, owner, control_code,
-                            finding_id, poam_id, due_date, ao_decision, rationale, created_at
+                            finding_id, poam_id, due_date, ao_decision, rationale, created_at, response, accepted_until
                      FROM risks WHERE id = ?1 AND program_id = ?2 LIMIT 1",
                     params![id, pid],
                     map_risk,
@@ -1094,7 +1093,7 @@ pub async fn get_record_detail(
             } else {
                 db.query_row(
                     "SELECT id, program_id, title, severity, likelihood, impact, status, owner, control_code,
-                            finding_id, poam_id, due_date, ao_decision, rationale, created_at
+                            finding_id, poam_id, due_date, ao_decision, rationale, created_at, response, accepted_until
                      FROM risks WHERE id = ?1 LIMIT 1",
                     params![id],
                     map_risk,
@@ -1199,7 +1198,7 @@ pub async fn get_record_detail(
             bundle.record = serde_json::to_value(&a).map_err(|e| AppError::Internal(e.to_string()))?;
             let mut f_stmt = db.prepare(
                 "SELECT id, program_id, assessment_id, title, kind, severity, control_code, asset, status,
-                        owner, due_date, description, created_at
+                        owner, due_date, description, created_at, deactivated_reason, reactivate_on
                  FROM findings WHERE assessment_id = ?1 ORDER BY created_at DESC",
             )?;
             bundle.findings = f_stmt
@@ -1277,14 +1276,14 @@ pub async fn get_record_detail(
         "asset" => {
             let asset = if let Some(pid) = resolved_pid.as_deref() {
                 db.query_row(
-                    "SELECT id, program_id, code, name, asset_type, vendor, version, enclave, sbom_status, owner, status, updated_at
+                    "SELECT id, program_id, code, name, asset_type, vendor, version, enclave, sbom_status, owner, status, updated_at, system_id, sha256
                      FROM inventory_assets WHERE (id = ?1 OR UPPER(code) = UPPER(?1)) AND program_id = ?2 LIMIT 1",
                     params![id, pid],
                     map_asset,
                 )
             } else {
                 db.query_row(
-                    "SELECT id, program_id, code, name, asset_type, vendor, version, enclave, sbom_status, owner, status, updated_at
+                    "SELECT id, program_id, code, name, asset_type, vendor, version, enclave, sbom_status, owner, status, updated_at, system_id, sha256
                      FROM inventory_assets WHERE id = ?1 OR UPPER(code) = UPPER(?1) LIMIT 1",
                     params![id],
                     map_asset,
@@ -1298,7 +1297,7 @@ pub async fn get_record_detail(
 
             let mut f_stmt = db.prepare(
                 "SELECT id, program_id, assessment_id, title, kind, severity, control_code, asset, status,
-                        owner, due_date, description, created_at
+                        owner, due_date, description, created_at, deactivated_reason, reactivate_on
                  FROM findings WHERE program_id = ?1 ORDER BY created_at DESC",
             )?;
             let name_l = asset.name.to_lowercase();

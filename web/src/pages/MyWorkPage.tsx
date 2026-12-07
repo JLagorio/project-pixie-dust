@@ -1,21 +1,28 @@
 import React, { useEffect, useState } from "react";
-import { CheckCircle2, Plus, Trash2 } from "lucide-react";
+import { AlertCircle, CheckCircle2, Plus, Trash2 } from "lucide-react";
 import { api } from "../api/client";
 import { useApp } from "../context/AppContext";
-import type { DashboardData, ReviewQueueItem, Task } from "../types";
+import { TASK_PRIORITIES, TASK_STATUSES, toSelectOptions } from "../lib/vocabulary";
+import type { DashboardData, Task } from "../types";
+import { ConfirmDialog } from "../components/primitives/ConfirmDialog";
 import { DataTable, type ColumnDef } from "../components/primitives/DataTable";
 import { DatePicker } from "../components/primitives/DatePicker";
 import { Dialog } from "../components/primitives/Dialog";
-import { Drawer } from "../components/primitives/Drawer";
 import { LineTabs } from "../components/primitives/LineTabs";
+import { RecordPreviewDrawer } from "../components/primitives/RecordPreviewDrawer";
 import { RowActionsMenu } from "../components/primitives/RowActionsMenu";
 import { Select } from "../components/primitives/Select";
 import { DueDate, StatusBadge } from "../components/primitives/StatusBadge";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
 
-interface SavedView {
-  id: string;
-  name: string;
-  filter: "all" | "mine" | "blocked";
+function isTaskClosed(status: string): boolean {
+  return status === "Done" || status === "Completed";
 }
 
 export function MyWorkPage() {
@@ -23,51 +30,53 @@ export function MyWorkPage() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [dashSummary, setDashSummary] = useState<DashboardData | null>(null);
   const [reviewPending, setReviewPending] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState<"all" | "mine" | "blocked">("all");
-  const [savedViews, setSavedViews] = useState<SavedView[]>([]);
   const [createOpen, setCreateOpen] = useState(false);
-  const [saveViewOpen, setSaveViewOpen] = useState(false);
-  const [viewName, setViewName] = useState("");
   const [previewId, setPreviewId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Task | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const [title, setTitle] = useState("");
   const [kind, setKind] = useState("Task");
-  const [priority, setPriority] = useState("Medium");
+  const [priority, setPriority] = useState<string>("Medium");
   const [owner, setOwner] = useState(actor);
   const [dueDate, setDueDate] = useState("");
   const [notes, setNotes] = useState("");
 
   useEffect(() => {
-    void api.listTasks().then(setTasks);
-    void api.dashboard().then(setDashSummary).catch(() => {});
-    void api
-      .listReviewQueue()
-      .then((rq: ReviewQueueItem[]) => setReviewPending(rq.length))
-      .catch(() => {});
-    void api
-      .getPref<SavedView[]>("mywork_views")
-      .then((res) => {
-        if (Array.isArray(res.value)) setSavedViews(res.value);
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+    Promise.all([api.listTasks(), api.dashboard(), api.listReviewQueue()])
+      .then(([taskRows, dash, rq]) => {
+        if (!cancelled) {
+          setTasks(taskRows);
+          setDashSummary(dash);
+          setReviewPending(rq.length);
+        }
       })
-      .catch(() => {});
-  }, [revision]);
+      .catch((err) => {
+        if (!cancelled) {
+          const msg = err instanceof Error ? err.message : "Failed to load workspace tasks";
+          setError(msg);
+          toast(msg, "error");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [revision, toast]);
 
   const displayed = tasks.filter((t) => {
-    if (view === "mine") return t.owner === actor && t.status !== "Completed";
+    if (view === "mine") return t.owner === actor && !isTaskClosed(t.status);
     if (view === "blocked") return t.status === "Blocked";
     return true;
   });
-
-  const saveCustomView = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!viewName.trim()) return;
-    const next = [...savedViews, { id: `vw-${Date.now()}`, name: viewName.trim(), filter: view }];
-    setSavedViews(next);
-    await api.setPref("mywork_views", next);
-    setViewName("");
-    setSaveViewOpen(false);
-    toast("Saved view created");
-  };
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -92,12 +101,28 @@ export function MyWorkPage() {
     }
   };
 
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await api.deleteTask(deleteTarget.id);
+      if (previewId === deleteTarget.id) setPreviewId(null);
+      setDeleteTarget(null);
+      toast("Task removed");
+      bump();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Failed to remove task", "error");
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   const columns: ColumnDef<Task>[] = [
     {
       key: "title",
       header: "Task",
       sortValue: (t) => t.title,
-      render: (t) => <span className="font-medium text-slate-900">{t.title}</span>,
+      render: (t) => <span className="font-medium text-foreground">{t.title}</span>,
     },
     {
       key: "priority",
@@ -111,21 +136,21 @@ export function MyWorkPage() {
       header: "Kind",
       nowrap: true,
       sortValue: (t) => t.kind,
-      render: (t) => <span className="whitespace-nowrap text-[12.5px] text-[#5e6370]">{t.kind}</span>,
+      render: (t) => <span className="whitespace-nowrap text-[12.5px] text-muted-foreground">{t.kind}</span>,
     },
     {
       key: "owner",
       header: "Owner",
       nowrap: true,
       sortValue: (t) => t.owner,
-      render: (t) => <span className="whitespace-nowrap text-[12.5px] text-[#353a46]">{t.owner}</span>,
+      render: (t) => <span className="whitespace-nowrap text-[12.5px] text-foreground">{t.owner}</span>,
     },
     {
       key: "due",
       header: "Due",
       nowrap: true,
       sortValue: (t) => t.due_date,
-      render: (t) => <DueDate value={t.due_date} closed={t.status === "Completed"} />,
+      render: (t) => <DueDate value={t.due_date} closed={isTaskClosed(t.status)} />,
     },
     {
       key: "status",
@@ -144,15 +169,19 @@ export function MyWorkPage() {
         <RowActionsMenu
           ariaLabel={`Actions for ${t.title}`}
           items={[
-            ...(t.status !== "Completed"
+            ...(!isTaskClosed(t.status)
               ? [
                   {
-                    label: "Mark completed",
+                    label: "Mark done",
                     icon: <CheckCircle2 className="h-3.5 w-3.5" />,
                     onClick: async () => {
-                      await api.updateTask(t.id, { status: "Completed" });
-                      toast(`Completed: ${t.title}`);
-                      bump();
+                      try {
+                        await api.updateTask(t.id, { status: "Done" });
+                        toast(`Completed: ${t.title}`);
+                        bump();
+                      } catch (err) {
+                        toast(err instanceof Error ? err.message : "Failed to update task", "error");
+                      }
                     },
                   },
                 ]
@@ -161,11 +190,7 @@ export function MyWorkPage() {
               label: "Delete",
               icon: <Trash2 className="h-3.5 w-3.5" />,
               danger: true,
-              onClick: async () => {
-                await api.deleteTask(t.id);
-                toast("Task removed");
-                bump();
-              },
+              onClick: () => setDeleteTarget(t),
             },
           ]}
         />
@@ -173,31 +198,40 @@ export function MyWorkPage() {
     },
   ];
 
+  const previewIdx = previewId ? displayed.findIndex((t) => t.id === previewId) : -1;
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1>My work</h1>
         <div className="flex items-center gap-2">
-          <button
-            type="button"
+          <Button
+            size="sm"
             onClick={() => {
               setOwner(actor);
               setCreateOpen(true);
             }}
-            className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#0b5cff] px-3 text-[12.5px] font-medium text-white hover:bg-[#0a4fdb] cursor-pointer"
           >
             <Plus className="h-3.5 w-3.5" />
             Create task
-          </button>
+          </Button>
         </div>
       </div>
+
+      {error && (
+        <Alert variant="destructive">
+          <AlertCircle className="h-4 w-4" />
+          <AlertTitle>Unable to load work items</AlertTitle>
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
 
       {/* 4-stat personal + portfolio summary bar */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {[
           {
             label: "My open tasks",
-            val: tasks.filter((t) => t.owner === actor && t.status !== "Completed").length,
+            val: tasks.filter((t) => t.owner === actor && !isTaskClosed(t.status)).length,
             sub: `${tasks.filter((t) => t.status === "Blocked").length} blocked`,
             route: "/my-work",
           },
@@ -220,16 +254,25 @@ export function MyWorkPage() {
             route: "/poam",
           },
         ].map((stat) => (
-          <button
+          <Card
             key={stat.label}
-            type="button"
+            role="button"
+            tabIndex={0}
             onClick={() => navigate(stat.route)}
-            className="rounded-xl border border-[#e3e5e9] bg-white p-3.5 text-left transition hover:border-[#bcc2cf] cursor-pointer"
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                navigate(stat.route);
+              }
+            }}
+            className="cursor-pointer gap-0 py-3.5 transition hover:border-primary/40"
           >
-            <div className="text-xs font-medium text-[#5e6370]">{stat.label}</div>
-            <div className="num mt-1 text-xl font-semibold text-[#1f2128]">{stat.val}</div>
-            <div className="mt-0.5 text-[11.5px] text-[#6e7380]">{stat.sub}</div>
-          </button>
+            <CardContent className="px-4">
+              <div className="text-xs font-medium text-muted-foreground">{stat.label}</div>
+              <div className="num mt-1 text-xl font-semibold text-foreground">{stat.val}</div>
+              <div className="mt-0.5 text-[11.5px] text-muted-foreground">{stat.sub}</div>
+            </CardContent>
+          </Card>
         ))}
       </div>
 
@@ -240,7 +283,7 @@ export function MyWorkPage() {
           {
             id: "mine" as const,
             label: "Assigned to me",
-            count: tasks.filter((t) => t.owner === actor && t.status !== "Completed").length,
+            count: tasks.filter((t) => t.owner === actor && !isTaskClosed(t.status)).length,
           },
           {
             id: "blocked" as const,
@@ -252,35 +295,43 @@ export function MyWorkPage() {
         onChange={setView}
       />
 
-      <DataTable
-        rows={displayed}
-        rowKey={(t) => t.id}
-        columns={columns}
-        storageKey="my-work-tasks"
-        searchPlaceholder="Search tasks…"
-        searchText={(t) => `${t.title} ${t.owner} ${t.kind} ${t.notes}`}
-        onRowClick={(t) => navigate(`/tasks/${encodeURIComponent(t.id)}`)}
-        onPreview={(t) => setPreviewId(t.id)}
-        previewLabel={(t) => `Preview ${t.title}`}
-        exportName="my-work-tasks"
-        filters={[
-          {
-            key: "status",
-            label: "Status",
-            options: ["Open", "In progress", "Blocked", "Completed"].map((v) => ({
-              value: v,
-              label: v,
-            })),
-            match: (t, v) => t.status === v,
-          },
-          {
-            key: "priority",
-            label: "Priority",
-            options: ["High", "Medium", "Low"].map((v) => ({ value: v, label: v })),
-            match: (t, v) => t.priority === v,
-          },
-        ]}
-      />
+      {loading && tasks.length === 0 ? (
+        <Card className="py-5">
+          <CardContent className="space-y-3">
+            <Skeleton className="h-8 w-full" />
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-10 w-full" />
+          </CardContent>
+        </Card>
+      ) : (
+        <DataTable
+          rows={displayed}
+          loading={loading}
+          rowKey={(t) => t.id}
+          columns={columns}
+          storageKey="my-work-tasks"
+          searchPlaceholder="Search tasks…"
+          searchText={(t) => `${t.title} ${t.owner} ${t.kind} ${t.notes}`}
+          onRowClick={(t) => navigate(`/tasks/${encodeURIComponent(t.id)}`)}
+          onPreview={(t) => setPreviewId(t.id)}
+          previewLabel={(t) => `Preview ${t.title}`}
+          exportName="my-work-tasks"
+          filters={[
+            {
+              key: "status",
+              label: "Status",
+              options: toSelectOptions(TASK_STATUSES),
+              match: (t, v) => t.status === v,
+            },
+            {
+              key: "priority",
+              label: "Priority",
+              options: toSelectOptions(TASK_PRIORITIES),
+              match: (t, v) => t.priority === v,
+            },
+          ]}
+        />
+      )}
 
       <Dialog
         open={createOpen}
@@ -288,38 +339,30 @@ export function MyWorkPage() {
         title="Create task"
         footer={
           <>
-            <button
-              type="button"
-              onClick={() => setCreateOpen(false)}
-              className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
-            >
+            <Button type="button" variant="outline" size="sm" onClick={() => setCreateOpen(false)}>
               Cancel
-            </button>
-            <button
-              type="submit"
-              form="create-task-form"
-              className="rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-blue-700 cursor-pointer"
-            >
+            </Button>
+            <Button type="submit" size="sm" form="create-task-form">
               Create task
-            </button>
+            </Button>
           </>
         }
       >
         <form id="create-task-form" onSubmit={handleCreate} className="space-y-4">
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">Title</label>
-            <input
+          <div className="space-y-1.5">
+            <Label htmlFor="task-title" className="text-xs">Title</Label>
+            <Input
+              id="task-title"
               type="text"
               required
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="Verify STIG remediation on flightline image"
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
             />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Kind</label>
+            <div className="space-y-1.5">
+              <Label className="text-xs">Kind</Label>
               <Select
                 value={kind}
                 onChange={setKind}
@@ -328,132 +371,69 @@ export function MyWorkPage() {
                 )}
               />
             </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Priority</label>
+            <div className="space-y-1.5">
+              <Label className="text-xs">Priority</Label>
               <Select
                 value={priority}
                 onChange={setPriority}
-                options={["High", "Medium", "Low"].map((v) => ({ value: v, label: v }))}
+                options={toSelectOptions(TASK_PRIORITIES)}
               />
             </div>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Owner</label>
+            <div className="space-y-1.5">
+              <Label className="text-xs">Owner</Label>
               <Select
                 value={owner}
                 onChange={setOwner}
                 options={users.map((u) => ({ value: u.name, label: u.name }))}
               />
             </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Due date</label>
+            <div className="space-y-1.5">
+              <Label className="text-xs">Due date</Label>
               <DatePicker value={dueDate} onChange={setDueDate} />
             </div>
           </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">Notes</label>
-            <textarea
+          <div className="space-y-1.5">
+            <Label htmlFor="task-notes" className="text-xs">Notes</Label>
+            <Textarea
+              id="task-notes"
               rows={2}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
             />
           </div>
         </form>
       </Dialog>
 
-      <Dialog
-        open={saveViewOpen}
-        onClose={() => setSaveViewOpen(false)}
-        title="Save view"
-        footer={
-          <>
-            <button
-              type="button"
-              onClick={() => setSaveViewOpen(false)}
-              className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 cursor-pointer"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              form="save-view-form"
-              className="rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-medium text-white cursor-pointer"
-            >
-              Save view
-            </button>
-          </>
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="Delete task?"
+        message={
+          deleteTarget
+            ? `Permanently delete "${deleteTarget.title}" from workspace tasks?`
+            : ""
         }
-      >
-        <form id="save-view-form" onSubmit={saveCustomView} className="space-y-3">
-          <label className="block text-xs font-medium text-slate-700">View name</label>
-          <input
-            type="text"
-            required
-            value={viewName}
-            onChange={(e) => setViewName(e.target.value)}
-            placeholder="Urgent reviews"
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
-          />
-        </form>
-      </Dialog>
+        confirmLabel="Delete task"
+        tone="danger"
+        busy={deleting}
+        onConfirm={() => void confirmDelete()}
+        onCancel={() => setDeleteTarget(null)}
+      />
 
-      {(() => {
-        const idx = displayed.findIndex((t) => t.id === previewId);
-        const cur = idx >= 0 ? displayed[idx] : null;
-        return (
-          <Drawer
-            open={!!cur}
-            onClose={() => setPreviewId(null)}
-            recordKind="Task"
-            title={cur?.title ?? ""}
-            positionLabel={cur ? `${idx + 1} of ${displayed.length}` : undefined}
-            onPrev={idx > 0 ? () => setPreviewId(displayed[idx - 1].id) : undefined}
-            onNext={
-              idx >= 0 && idx < displayed.length - 1
-                ? () => setPreviewId(displayed[idx + 1].id)
-                : undefined
-            }
-            onOpenFull={
-              cur
-                ? () => {
-                    setPreviewId(null);
-                    navigate(`/tasks/${encodeURIComponent(cur.id)}`);
-                  }
-                : undefined
-            }
-          >
-            {cur && (
-              <div className="space-y-4 text-[13px]">
-                <div className="flex flex-wrap gap-2">
-                  <StatusBadge label={cur.priority} />
-                  <StatusBadge label={cur.status} />
-                </div>
-                <dl className="divide-y divide-[#f0f1f4] rounded-[10px] border border-[#e3e5e9] bg-white px-4">
-                  <div className="flex justify-between py-2.5">
-                    <dt className="text-[#6e7380]">Kind</dt>
-                    <dd className="font-medium text-[#1f2128]">{cur.kind}</dd>
-                  </div>
-                  <div className="flex justify-between py-2.5">
-                    <dt className="text-[#6e7380]">Owner</dt>
-                    <dd className="font-medium text-[#1f2128]">{cur.owner}</dd>
-                  </div>
-                  <div className="flex justify-between py-2.5">
-                    <dt className="text-[#6e7380]">Due date</dt>
-                    <dd className="num font-medium text-[#1f2128]">{cur.due_date}</dd>
-                  </div>
-                </dl>
-                {cur.notes && (
-                  <div className="rounded-[10px] border border-[#e3e5e9] bg-[#f8f9fb] p-3 text-[#4a4f5c]">
-                    {cur.notes}
-                  </div>
-                )}
-              </div>
-            )}
-          </Drawer>
-        );
-      })()}
+      <RecordPreviewDrawer
+        target={previewId ? { kind: "task", id: previewId } : null}
+        onClose={() => setPreviewId(null)}
+        positionLabel={
+          previewIdx >= 0 ? `${previewIdx + 1} of ${displayed.length}` : undefined
+        }
+        onPrev={previewIdx > 0 ? () => setPreviewId(displayed[previewIdx - 1].id) : undefined}
+        onNext={
+          previewIdx >= 0 && previewIdx < displayed.length - 1
+            ? () => setPreviewId(displayed[previewIdx + 1].id)
+            : undefined
+        }
+      />
     </div>
   );
 }

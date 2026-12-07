@@ -1,26 +1,59 @@
 import React, { useEffect, useState } from "react";
-import { CheckCircle2, Clock } from "lucide-react";
+import { AlertCircle, CheckCircle2, Clock, Flag } from "lucide-react";
 import { api } from "../api/client";
 import { useApp } from "../context/AppContext";
 import type { LifecycleGate } from "../types";
 import { Dialog } from "../components/primitives/Dialog";
 import { Select } from "../components/primitives/Select";
 import { StatusBadge } from "../components/primitives/StatusBadge";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
+import { RMF_ROLES, toSelectOptions } from "../lib/vocabulary";
 
 export function LifecyclePage() {
   const { activeProgramId, bump, toast, revision } = useApp();
   const [gates, setGates] = useState<LifecycleGate[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [selected, setSelected] = useState<LifecycleGate | null>(null);
   const [decisionStatus, setDecisionStatus] = useState("Approved");
   const [conditions, setConditions] = useState("");
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    void api.listGates(activeProgramId).then(setGates);
+    let cancelled = false;
+    setLoading(true);
+    setLoadError(null);
+    void api
+      .listGates(activeProgramId)
+      .then((rows) => {
+        if (!cancelled) {
+          setGates(rows);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setLoadError(err instanceof Error ? err.message : "Failed to load lifecycle gates");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [activeProgramId, revision]);
 
   const submitDecision = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selected) return;
+    setSaving(true);
     try {
       await api.decideGate(selected.id, {
         status: decisionStatus,
@@ -32,6 +65,8 @@ export function LifecyclePage() {
       bump();
     } catch (err) {
       toast((err as Error).message, "error");
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -39,126 +74,186 @@ export function LifecyclePage() {
     <div className="space-y-4">
       <h1>Lifecycle &amp; gates</h1>
 
-      {gates.length > 0 && (
-        <div className="rounded-xl border border-[#e3e5e9] bg-white p-4 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="text-xs font-semibold text-[#5e6370]">
-              Gate progression
-            </div>
-            <span className="num text-xs font-medium text-[#4a4f5c]">
-              {gates.filter((g) => g.status === "Approved" || g.status === "Passed").length} / {gates.length} approved
-            </span>
-          </div>
-          <div className="flex flex-wrap items-stretch gap-2 overflow-x-auto pb-1">
-            {gates.map((g, idx) => {
-              const done = g.status === "Approved" || g.status === "Passed";
-              return (
-                <button
-                  key={g.id}
-                  type="button"
-                  onClick={() => {
-                    setSelected(g);
-                    setDecisionStatus(
-                      g.status === "Blocked" || g.status === "In review" ? "Approved" : g.status,
+      {loadError && (
+        <Alert variant="destructive">
+          <AlertCircle className="h-4 w-4" />
+          <AlertTitle>Unable to load lifecycle gates</AlertTitle>
+          <AlertDescription>{loadError}</AlertDescription>
+        </Alert>
+      )}
+
+      {loading ? (
+        <div className="space-y-3">
+          <Card className="py-4">
+            <CardContent className="space-y-3 px-4">
+              <Skeleton className="h-4 w-40" />
+              <div className="grid gap-2 sm:grid-cols-4">
+                {Array.from({ length: 4 }).map((_, i) => (
+                  <Skeleton key={i} className="h-18 w-full" />
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+          {Array.from({ length: 3 }).map((_, i) => (
+            <Card key={i} className="py-5">
+              <CardContent className="space-y-2.5 px-5">
+                <Skeleton className="h-5 w-64" />
+                <Skeleton className="h-4 w-80" />
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      ) : gates.length === 0 && !loadError ? (
+        <Card>
+          <CardContent className="flex flex-col items-center justify-center py-12 text-center">
+            <Flag className="h-8 w-8 text-muted-foreground" />
+            <h2 className="mt-3 text-sm font-semibold text-foreground">
+              No lifecycle gates configured
+            </h2>
+            <p className="mt-1 max-w-md text-xs text-muted-foreground">
+              This program does not have any acquisition or RMF decision gates yet.
+            </p>
+          </CardContent>
+        </Card>
+      ) : (
+        <>
+          {gates.length > 0 && (
+            <Card className="py-4">
+              <CardHeader className="px-4 pb-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <CardTitle className="text-xs font-semibold text-muted-foreground">
+                    Gate progression
+                  </CardTitle>
+                  <span className="num text-xs font-medium text-muted-foreground">
+                    {gates.filter((g) => g.status === "Approved" || g.status === "Passed").length}{" "}
+                    / {gates.length} approved
+                  </span>
+                </div>
+              </CardHeader>
+              <CardContent className="px-4">
+                <div className="flex flex-wrap items-stretch gap-2 overflow-x-auto pb-1">
+                  {gates.map((g, idx) => {
+                    const done = g.status === "Approved" || g.status === "Passed";
+                    const inReview = g.status === "In review";
+                    return (
+                      <button
+                        key={g.id}
+                        type="button"
+                        onClick={() => {
+                          setSelected(g);
+                          setDecisionStatus(
+                            g.status === "Blocked" || g.status === "In review"
+                              ? "Approved"
+                              : g.status,
+                          );
+                          setConditions(g.conditions || "");
+                        }}
+                        className={`min-w-[145px] flex-1 rounded-lg border px-3 py-2 text-left transition cursor-pointer ${
+                          done
+                            ? "border-success/30 bg-success-soft/60 hover:border-success/60"
+                            : inReview
+                              ? "border-info/30 bg-info-soft/50 hover:border-info/60"
+                              : "border-border bg-muted/40 hover:border-primary/50"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-1 text-[10.5px] font-mono text-muted-foreground">
+                          <span>
+                            {idx + 1}. {g.code}
+                          </span>
+                          <StatusBadge label={g.status} />
+                        </div>
+                        <div className="mt-1 truncate text-xs font-semibold text-foreground">
+                          {g.name}
+                        </div>
+                        {g.due_date && (
+                          <div className="mt-0.5 text-[10.5px] text-muted-foreground">
+                            Target {g.due_date}
+                          </div>
+                        )}
+                      </button>
                     );
-                    setConditions(g.conditions || "");
-                  }}
-                  className={`min-w-[145px] flex-1 rounded-lg border px-3 py-2 text-left transition cursor-pointer ${
-                    done
-                      ? "border-emerald-200 bg-emerald-50/60 hover:border-emerald-300"
-                      : g.status === "In review"
-                        ? "border-blue-200 bg-blue-50/50 hover:border-blue-300"
-                        : "border-slate-200 bg-slate-50/60 hover:border-blue-300"
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-1 text-[10.5px] font-mono text-slate-500">
-                    <span>
-                      {idx + 1}. {g.code}
-                    </span>
-                    <StatusBadge label={g.status} />
-                  </div>
-                  <div className="mt-1 truncate text-xs font-semibold text-slate-900">{g.name}</div>
-                  {g.due_date && (
-                    <div className="mt-0.5 text-[10.5px] text-slate-500">Target {g.due_date}</div>
-                  )}
-                </button>
+                  })}
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          <div className="space-y-3">
+            {gates.map((g) => {
+              let criteria: Array<{ label: string; done: boolean }> = [];
+              try {
+                criteria = JSON.parse(g.criteria_json || "[]");
+              } catch {
+                criteria = [];
+              }
+              return (
+                <Card key={g.id} className="py-5">
+                  <CardContent className="flex flex-wrap items-center justify-between gap-4 px-5">
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold text-muted-foreground">
+                          {g.seq}
+                        </span>
+                        <span className="font-semibold text-foreground">
+                          {g.code} · {g.name}
+                        </span>
+                        <Badge variant="secondary" className="text-[11px] font-medium">
+                          {g.phase}
+                        </Badge>
+                        <StatusBadge label={g.status} />
+                      </div>
+                      <div className="num text-xs text-muted-foreground">
+                        Owner: {g.owner} · Target date: {g.due_date}
+                        {g.decided_by &&
+                          ` · Decided by ${g.decided_by} (${g.decided_at?.slice(0, 10)})`}
+                      </div>
+                      {g.conditions && (
+                        <div className="mt-1 rounded-lg bg-warning-soft px-3 py-1.5 text-xs text-warning">
+                          Conditions: {g.conditions}
+                        </div>
+                      )}
+                      {criteria.length > 0 && (
+                        <div className="mt-2 flex flex-wrap gap-3 pt-1">
+                          {criteria.map((c, i) => (
+                            <span
+                              key={i}
+                              className="inline-flex items-center gap-1 text-xs text-muted-foreground"
+                            >
+                              {c.done ? (
+                                <CheckCircle2 className="h-3.5 w-3.5 text-success" />
+                              ) : (
+                                <Clock className="h-3.5 w-3.5 text-muted-foreground" />
+                              )}
+                              {c.label}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setSelected(g);
+                        setDecisionStatus(
+                          g.status === "Blocked" || g.status === "In review"
+                            ? "Approved"
+                            : g.status,
+                        );
+                        setConditions(g.conditions || "");
+                      }}
+                    >
+                      Record decision
+                    </Button>
+                  </CardContent>
+                </Card>
               );
             })}
           </div>
-        </div>
+        </>
       )}
-
-      <div className="space-y-3">
-        {gates.map((g) => {
-          let criteria: Array<{ label: string; done: boolean }> = [];
-          try {
-            criteria = JSON.parse(g.criteria_json || "[]");
-          } catch {
-            criteria = [];
-          }
-          return (
-            <div
-              key={g.id}
-              className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white p-5 shadow-xs"
-            >
-              <div className="min-w-0 flex-1 space-y-1">
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#f2f3f5] text-xs font-semibold text-[#4a4f5c]">
-                    {g.seq}
-                  </span>
-                  <span className="font-semibold text-slate-900">
-                    {g.code} · {g.name}
-                  </span>
-                  <span className="shrink-0 whitespace-nowrap rounded-full bg-[#f2f3f5] px-2 py-0.5 text-[11px] font-medium text-[#4a4f5c]">
-                    {g.phase}
-                  </span>
-                  <StatusBadge label={g.status} />
-                </div>
-                <div className="num text-xs text-slate-500">
-                  Owner: {g.owner} · Target date: {g.due_date}
-                  {g.decided_by && ` · Decided by ${g.decided_by} (${g.decided_at?.slice(0, 10)})`}
-                </div>
-                {g.conditions && (
-                  <div className="mt-1 rounded-lg bg-amber-50 px-3 py-1.5 text-xs text-amber-800">
-                    Conditions: {g.conditions}
-                  </div>
-                )}
-                {criteria.length > 0 && (
-                  <div className="mt-2 flex flex-wrap gap-3 pt-1">
-                    {criteria.map((c, i) => (
-                      <span
-                        key={i}
-                        className="inline-flex items-center gap-1 text-xs text-slate-600"
-                      >
-                        {c.done ? (
-                          <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                        ) : (
-                          <Clock className="h-3.5 w-3.5 text-slate-400" />
-                        )}
-                        {c.label}
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setSelected(g);
-                  setDecisionStatus(
-                    g.status === "Blocked" || g.status === "In review" ? "Approved" : g.status,
-                  );
-                  setConditions(g.conditions || "");
-                }}
-                className="shrink-0 whitespace-nowrap rounded-lg border border-[#e3e5e9] bg-white px-3.5 py-2 text-xs font-medium text-[#1f2128] hover:border-[#0b5cff] hover:bg-[#e8efff] hover:text-[#0b5cff] cursor-pointer"
-              >
-                Record decision
-              </button>
-            </div>
-          );
-        })}
-      </div>
 
       <Dialog
         open={!!selected}
@@ -167,26 +262,18 @@ export function LifecyclePage() {
         subtitle={selected?.name}
         footer={
           <>
-            <button
-              type="button"
-              onClick={() => setSelected(null)}
-              className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 cursor-pointer"
-            >
+            <Button type="button" variant="outline" size="sm" onClick={() => setSelected(null)}>
               Cancel
-            </button>
-            <button
-              type="submit"
-              form="gate-decide-form"
-              className="rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-medium text-white cursor-pointer"
-            >
-              Save decision
-            </button>
+            </Button>
+            <Button type="submit" form="gate-decide-form" size="sm" disabled={saving}>
+              {saving ? "Saving…" : "Save decision"}
+            </Button>
           </>
         }
       >
         <form id="gate-decide-form" onSubmit={submitDecision} className="space-y-4">
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">Gate decision</label>
+          <div className="space-y-1.5">
+            <Label className="text-xs">Gate decision</Label>
             <Select
               value={decisionStatus}
               onChange={setDecisionStatus}
@@ -198,16 +285,16 @@ export function LifecyclePage() {
               ]}
             />
           </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">
+          <div className="space-y-1.5">
+            <Label htmlFor="gate-conditions" className="text-xs">
               Conditions or authorization notes
-            </label>
-            <textarea
+            </Label>
+            <Textarea
+              id="gate-conditions"
               rows={3}
               value={conditions}
               onChange={(e) => setConditions(e.target.value)}
               placeholder="Document open conditions, waivers, or ATO/IATT bounds…"
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
             />
           </div>
         </form>
@@ -247,25 +334,34 @@ function GateRoleSignOffPanel({ gateId, onSigned }: { gateId: string; onSigned: 
       evidence_note: string;
     }>
   >([]);
-  const [rmfRole, setRmfRole] = useState("ISSM");
+  const [detailsLoading, setDetailsLoading] = useState(true);
+  const [detailsError, setDetailsError] = useState<string | null>(null);
+  const [rmfRole, setRmfRole] = useState<string>("ISSM");
   const [roleStatus, setRoleStatus] = useState("Approved");
   const [decisionType, setDecisionType] = useState("Approved");
   const [outcomeCode, setOutcomeCode] = useState("SSE-OUT-01");
   const [comment, setComment] = useState("");
   const [busy, setBusy] = useState(false);
 
+  const isAoRole = rmfRole.includes("AO");
+
   const load = async () => {
+    setDetailsLoading(true);
+    setDetailsError(null);
     try {
       const res = await api.getGateDetails(gateId);
       setApprovals(res.approvals);
       setOutcomes(res.outcomes);
-    } catch {
-      // Ignore transient error
+    } catch (err) {
+      setDetailsError(err instanceof Error ? err.message : "Failed to load gate sign-off details");
+    } finally {
+      setDetailsLoading(false);
     }
   };
 
   useEffect(() => {
     void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gateId]);
 
   const handleSignRole = async () => {
@@ -274,7 +370,7 @@ function GateRoleSignOffPanel({ gateId, onSigned }: { gateId: string; onSigned: 
       await api.signGateRole(gateId, {
         rmf_role: rmfRole,
         status: roleStatus,
-        decision_type: rmfRole === "AO" ? decisionType : undefined,
+        decision_type: isAoRole ? decisionType : undefined,
         outcome_code: outcomeCode.trim() || undefined,
         comment: comment.trim() || undefined,
       });
@@ -290,13 +386,22 @@ function GateRoleSignOffPanel({ gateId, onSigned }: { gateId: string; onSigned: 
   };
 
   return (
-    <div className="mt-5 border-t border-slate-200 pt-4 space-y-4">
+    <div className="mt-5 border-t border-border pt-4 space-y-4">
+      {detailsError && (
+        <Alert variant="destructive">
+          <AlertCircle className="h-4 w-4" />
+          <AlertDescription>{detailsError}</AlertDescription>
+        </Alert>
+      )}
+
       <div className="space-y-2">
-        <div className="text-xs font-semibold uppercase tracking-wide text-slate-600">
+        <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
           Role-Gated Sign-Offs ({approvals.length})
         </div>
-        {approvals.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-500">
+        {detailsLoading ? (
+          <Skeleton className="h-12 w-full" />
+        ) : approvals.length === 0 ? (
+          <div className="rounded-lg border border-dashed border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
             No individual role sign-offs recorded yet for this gate.
           </div>
         ) : (
@@ -304,15 +409,17 @@ function GateRoleSignOffPanel({ gateId, onSigned }: { gateId: string; onSigned: 
             {approvals.map((a) => (
               <div
                 key={a.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs"
               >
                 <div>
-                  <span className="font-mono font-semibold text-blue-700">{a.rmf_role}</span> ·{" "}
-                  <span className="font-medium text-slate-900">{a.approver}</span>
-                  {a.comment && <span className="text-slate-600"> — {a.comment}</span>}
+                  <span className="font-mono font-semibold text-primary">{a.rmf_role}</span> ·{" "}
+                  <span className="font-medium text-foreground">{a.approver}</span>
+                  {a.comment && <span className="text-muted-foreground"> — {a.comment}</span>}
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className="text-[11px] text-slate-500">{a.decided_at.slice(0, 10)}</span>
+                  <span className="text-[11px] text-muted-foreground">
+                    {a.decided_at.slice(0, 10)}
+                  </span>
                   <StatusBadge label={a.status} />
                 </div>
               </div>
@@ -323,17 +430,17 @@ function GateRoleSignOffPanel({ gateId, onSigned }: { gateId: string; onSigned: 
 
       {outcomes.length > 0 && (
         <div className="space-y-1.5">
-          <div className="text-xs font-semibold uppercase tracking-wide text-slate-600">
+          <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
             SP 800-160 Vol. 1 SSE Outcomes ({outcomes.length})
           </div>
           {outcomes.map((o) => (
             <div
               key={o.id}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-1.5 text-xs"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/40 px-3 py-1.5 text-xs"
             >
               <div className="min-w-0">
-                <span className="font-mono font-semibold text-slate-800">{o.outcome_code}</span>{" "}
-                <span className="text-slate-700">{o.title}</span>
+                <span className="font-mono font-semibold text-foreground">{o.outcome_code}</span>{" "}
+                <span className="text-muted-foreground">{o.title}</span>
               </div>
               <StatusBadge label={o.status} />
             </div>
@@ -341,67 +448,56 @@ function GateRoleSignOffPanel({ gateId, onSigned }: { gateId: string; onSigned: 
         </div>
       )}
 
-      <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 space-y-2.5">
-        <div className="text-xs font-semibold text-slate-800">Record Role Sign-Off</div>
+      <div className="rounded-lg border border-border bg-muted/40 p-3 space-y-2.5">
+        <div className="text-xs font-semibold text-foreground">Record Role Sign-Off</div>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-          <select
+          <Select
+            ariaLabel="RMF signing role"
+            variant="compact"
             value={rmfRole}
-            onChange={(e) => setRmfRole(e.target.value)}
-            aria-label="RMF signing role"
-            className="h-8 rounded-lg border border-slate-300 bg-white px-2 text-xs font-medium"
-          >
-            <option value="ISSO">ISSO</option>
-            <option value="ISSM">ISSM</option>
-            <option value="SCA">SCA</option>
-            <option value="PM">PM</option>
-            <option value="AO">AO (Writes ATO/IATT)</option>
-          </select>
-          <select
+            onChange={setRmfRole}
+            options={toSelectOptions(RMF_ROLES)}
+          />
+          <Select
+            ariaLabel="Role approval status"
+            variant="compact"
             value={roleStatus}
-            onChange={(e) => setRoleStatus(e.target.value)}
-            aria-label="Role approval status"
-            className="h-8 rounded-lg border border-slate-300 bg-white px-2 text-xs font-medium"
-          >
-            <option value="Approved">Approved</option>
-            <option value="Approved with conditions">Approved with conditions</option>
-            <option value="Deferred">Deferred</option>
-          </select>
-          {rmfRole === "AO" ? (
-            <select
+            onChange={setRoleStatus}
+            options={toSelectOptions(["Approved", "Approved with conditions", "Deferred"])}
+          />
+          {isAoRole ? (
+            <Select
+              ariaLabel="AO decision type"
+              variant="compact"
               value={decisionType}
-              onChange={(e) => setDecisionType(e.target.value)}
-              aria-label="AO decision type"
-              className="h-8 rounded-lg border border-slate-300 bg-white px-2 text-xs font-medium"
-            >
-              <option value="IATT">IATT</option>
-              <option value="ATO">ATO</option>
-              <option value="Approved">Approved</option>
-            </select>
+              onChange={setDecisionType}
+              options={toSelectOptions(["IATT", "ATO", "Approved"])}
+            />
           ) : (
-            <input
+            <Input
               value={outcomeCode}
               onChange={(e) => setOutcomeCode(e.target.value)}
               placeholder="SSE-OUT-01 (optional)"
               aria-label="SSE outcome code"
-              className="h-8 rounded-lg border border-slate-300 bg-white px-2 text-xs font-mono"
+              className="h-8 font-mono text-xs bg-background"
             />
           )}
         </div>
         <div className="flex items-center gap-2">
-          <input
+          <Input
             value={comment}
             onChange={(e) => setComment(e.target.value)}
             placeholder="Role review rationale / conditions…"
-            className="h-8 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 text-xs"
+            className="h-8 flex-1 text-xs bg-background"
           />
-          <button
+          <Button
             type="button"
+            size="sm"
             disabled={busy}
             onClick={() => void handleSignRole()}
-            className="h-8 shrink-0 rounded-lg bg-[#0b5cff] px-3 text-xs font-semibold text-white hover:bg-[#0a4fdb] disabled:opacity-60 cursor-pointer"
           >
             {busy ? "Signing…" : `Sign as ${rmfRole}`}
-          </button>
+          </Button>
         </div>
       </div>
     </div>

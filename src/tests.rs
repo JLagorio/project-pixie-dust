@@ -508,6 +508,7 @@ async fn extended_screens_persistence_workflows() {
             dest_zone: None,
             justification: Some("Synchronized flight telemetry bus.".into()),
             status: None,
+            cal_level: None,
         }),
     )
     .await
@@ -1327,4 +1328,227 @@ async fn record_utilities_bar_comments_tasks_and_activity_history_work() {
     assert!(!bundle_after.comments.iter().any(|c| c.id == created_cmt.id));
     assert!(bundle_after.audit_events.iter().any(|e| e.action == "task.update"));
     assert!(bundle_after.audit_events.iter().any(|e| e.action == "comment.delete"));
+}
+
+async fn send_router(
+    app: &mut axum::Router,
+    method: &str,
+    path: &str,
+    body: Option<&str>,
+) -> (u16, HeaderMap, String) {
+    use axum::body::Body;
+    use axum::http::Request;
+    use tower_service::Service;
+
+    let mut builder = Request::builder()
+        .method(method)
+        .uri(path)
+        .header("x-actor", "Ingrid Solberg");
+    if body.is_some() {
+        builder = builder.header("content-type", "application/json");
+    }
+    let req = builder
+        .body(Body::from(body.unwrap_or("").to_string()))
+        .unwrap();
+    let resp = app.call(req).await.unwrap();
+    let status = resp.status().as_u16();
+    let headers = resp.headers().clone();
+    let bytes = to_bytes(resp.into_body(), 10 * 1024 * 1024).await.unwrap();
+    (status, headers, String::from_utf8_lossy(&bytes).to_string())
+}
+
+#[tokio::test]
+async fn router_regressions_and_contracts() {
+    let st = make_test_state();
+    let mut app = crate::routes::api_router(st.clone());
+
+    // 1. POST /api/programs/PRG-1090/offer-upstream -> 201 Created + valid ai_drafts row
+    let (code, _hdr, body) = send_router(
+        &mut app,
+        "POST",
+        "/api/programs/PRG-1090/offer-upstream",
+        Some(r#"{"control_code":"AC-2","title":"Hardened AC-2 flow","narrative":"Updated account lifecycle automation"}"#),
+    )
+    .await;
+    assert_eq!(code, 201, "offer-upstream failed: {body}");
+    let v: serde_json::Value = serde_json::from_str(&body).unwrap();
+    let draft_id = v["id"].as_str().unwrap();
+    {
+        let db = st.db();
+        let (agent_id, target_code, status): (String, String, String) = db
+            .query_row(
+                "SELECT agent_id, target_code, status FROM ai_drafts WHERE id = ?1",
+                [draft_id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!(agent_id, "ai-upstream");
+        assert_eq!(target_code, "AC-2");
+        assert_eq!(status, "Pending");
+    }
+
+    // 2. GET /api/programs/PRG-1090/export/sctm -> 200 OK text/csv
+    let (code, hdr, body) = send_router(&mut app, "GET", "/api/programs/PRG-1090/export/sctm", None).await;
+    assert_eq!(code, 200, "sctm export failed: {body}");
+    assert!(
+        hdr.get(header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("")
+            .contains("text/csv")
+    );
+    assert!(body.starts_with("Control,Title,Family,"));
+    assert!(body.contains("AC-2"));
+
+    // 3. PATCH /api/risks/{id} without response preserves existing response & GET returns extended fields
+    let risk_id: String = {
+        let db = st.db();
+        db.query_row(
+            "SELECT id FROM risks WHERE program_id = 'PRG-1090' LIMIT 1",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap()
+    };
+    let (code, _hdr, body) = send_router(
+        &mut app,
+        "PATCH",
+        &format!("/api/risks/{risk_id}"),
+        Some(r#"{"response":"Accept","accepted_until":"2027-09-01"}"#),
+    )
+    .await;
+    assert_eq!(code, 200, "risk set response failed: {body}");
+    let (code, _hdr, body) = send_router(
+        &mut app,
+        "PATCH",
+        &format!("/api/risks/{risk_id}"),
+        Some(r#"{"rationale":"Preserved acceptance rationale"}"#),
+    )
+    .await;
+    assert_eq!(code, 200, "risk patch rationale failed: {body}");
+    let rv: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(rv["response"].as_str(), Some("Accept"));
+    assert_eq!(rv["accepted_until"].as_str(), Some("2027-09-01"));
+
+    // 4. GET /api/programs/nonexistent/ssp -> 404 Not Found (not 500)
+    let (code, _hdr, body) = send_router(&mut app, "GET", "/api/programs/nonexistent/ssp", None).await;
+    assert_eq!(code, 404, "expected 404 for nonexistent SSP: {body}");
+
+    // 5. Duplicate unique program code -> 409 Conflict (not 500)
+    let (code, _hdr, body) = send_router(
+        &mut app,
+        "POST",
+        "/api/programs",
+        Some(r#"{"code":"WS-X90","name":"Duplicate code test"}"#),
+    )
+    .await;
+    assert_eq!(code, 409, "expected 409 for duplicate program code: {body}");
+
+    // 6. Unknown /api/* route -> 404 JSON
+    let (code, _hdr, body) = send_router(&mut app, "GET", "/api/does-not-exist", None).await;
+    assert_eq!(code, 404);
+    assert!(body.contains("API route not found"));
+
+    // 7. POST /api/programs/wizard persists roles into program_roles & customer_requirements into requirement_control_mappings
+    let (code, _hdr, body) = send_router(
+        &mut app,
+        "POST",
+        "/api/programs/wizard",
+        Some(r#"{
+            "code":"WZ-801",
+            "name":"Wizard Relational Check",
+            "profile_ids":["nist-low"],
+            "roles":{"ao":"Ingrid Solberg","issm":"Nadia Fournier","isso":"Priya Raghavan","assessors":["D. Okafor"]},
+            "customer_requirements":[{"title":"Enforce MFA on cockpit console","statement":"All operators require hardware tokens.","allocated_to":"SUB-01","control_codes":["IA-2","AC-2"]}]
+        }"#),
+    )
+    .await;
+    assert_eq!(code, 201, "wizard create failed: {body}");
+    let wv: serde_json::Value = serde_json::from_str(&body).unwrap();
+    let wiz_pid = wv["program"]["id"].as_str().unwrap();
+    {
+        let db = st.db();
+        let role_cnt: i64 = db
+            .query_row("SELECT COUNT(*) FROM program_roles WHERE program_id = ?1", [wiz_pid], |r| r.get(0))
+            .unwrap();
+        assert_eq!(role_cnt, 4, "wizard must write program_roles");
+        let rcm_cnt: i64 = db
+            .query_row("SELECT COUNT(*) FROM requirement_control_mappings WHERE program_id = ?1", [wiz_pid], |r| r.get(0))
+            .unwrap();
+        assert_eq!(rcm_cnt, 2, "wizard must write requirement_control_mappings");
+    }
+
+    // 8. POST /api/reset preserves all seed layers, canonical families, casing, and zero dangling component pointers
+    let (code, _hdr, body) = send_router(&mut app, "POST", "/api/reset", None).await;
+    assert_eq!(code, 204, "reset failed: {body}");
+    {
+        let db = st.db();
+        let layers: i64 = db.query_row("SELECT COUNT(*) FROM program_baseline_layers", [], |r| r.get(0)).unwrap();
+        let prod_els: i64 = db.query_row("SELECT COUNT(*) FROM product_elements", [], |r| r.get(0)).unwrap();
+        let fed_arts: i64 = db.query_row("SELECT COUNT(*) FROM federated_artifacts", [], |r| r.get(0)).unwrap();
+        let dangling: i64 = db
+            .query_row(
+                "SELECT COUNT(*) FROM product_elements WHERE extracted_component_id != '' AND NOT EXISTS (SELECT 1 FROM components c WHERE c.id = product_elements.extracted_component_id)",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        let bad_case: i64 = db
+            .query_row("SELECT COUNT(*) FROM controls WHERE implementation_status = 'Partially Implemented'", [], |r| r.get(0))
+            .unwrap();
+        let distinct_families: i64 = db
+            .query_row("SELECT COUNT(DISTINCT family) FROM controls", [], |r| r.get(0))
+            .unwrap();
+        assert!(layers > 0, "baseline layers lost on reset");
+        assert!(prod_els > 0, "product_elements lost on reset");
+        assert!(fed_arts > 0, "federated_artifacts lost on reset");
+        assert_eq!(dangling, 0, "dangling extracted_component_id after reset");
+        assert_eq!(bad_case, 0, "capital-I Partially Implemented after reset");
+        assert!(distinct_families <= 20, "expected <= 20 canonical families, got {distinct_families}");
+    }
+}
+
+#[test]
+fn migration_v6_upgrades_existing_database_cleanly() {
+    let src_db = std::path::Path::new("data/program-assurance.db");
+    if !src_db.exists() {
+        return;
+    }
+    let tmp_db = std::env::temp_dir().join(format!("ppd-mig-check-{}.db", std::process::id()));
+    let _ = std::fs::remove_file(&tmp_db);
+    std::fs::copy(src_db, &tmp_db).expect("copy existing db");
+
+    let conn = crate::db::init_db(&tmp_db).expect("init_db on existing db copy");
+    let ver: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
+    assert_eq!(ver, 6);
+
+    let legacy_tables: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('changes','connection_ports')",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(legacy_tables, 0, "legacy tables must be dropped");
+
+    let distinct_families: i64 = conn
+        .query_row("SELECT COUNT(DISTINCT family) FROM controls", [], |r| r.get(0))
+        .unwrap();
+    assert!(distinct_families <= 20, "got {distinct_families} families");
+
+    let bad_case: i64 = conn
+        .query_row("SELECT COUNT(*) FROM controls WHERE implementation_status = 'Partially Implemented'", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(bad_case, 0);
+
+    let dangling: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM product_elements WHERE extracted_component_id != '' AND NOT EXISTS (SELECT 1 FROM components c WHERE c.id = product_elements.extracted_component_id)",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(dangling, 0, "dangling component pointers must be repaired");
+
+    drop(conn);
+    let _ = std::fs::remove_file(&tmp_db);
 }

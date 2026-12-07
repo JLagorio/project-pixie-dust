@@ -41,6 +41,8 @@ pub(crate) fn map_asset(r: &rusqlite::Row<'_>) -> rusqlite::Result<InventoryAsse
         owner: r.get(9)?,
         status: r.get(10)?,
         updated_at: r.get(11)?,
+        system_id: r.get(12)?,
+        sha256: r.get(13)?,
     })
 }
 
@@ -74,6 +76,7 @@ pub(crate) fn map_ppsm(r: &rusqlite::Row<'_>) -> rusqlite::Result<PpsmEntry> {
         justification: r.get(8)?,
         status: r.get(9)?,
         updated_at: r.get(10)?,
+        cal_level: r.get(11)?,
     })
 }
 
@@ -112,13 +115,13 @@ pub(crate) async fn get_system_hub(
 ) -> AppResult<Json<SystemHubBundle>> {
     let db = state.db();
     let mut s_stmt = db.prepare(
-        "SELECT id, program_id, code, name, kind, baseline_name, owner, status, description, created_at
+        "SELECT id, program_id, code, name, kind, baseline_name, owner, status, description, created_at, boundary_status
          FROM systems WHERE program_id = ?1 ORDER BY code ASC",
     )?;
     let systems = s_stmt.query_map([&program_id], map_system)?.collect::<rusqlite::Result<Vec<_>>>()?;
 
     let mut a_stmt = db.prepare(
-        "SELECT id, program_id, code, name, asset_type, vendor, version, enclave, sbom_status, owner, status, updated_at
+        "SELECT id, program_id, code, name, asset_type, vendor, version, enclave, sbom_status, owner, status, updated_at, system_id, sha256
          FROM inventory_assets WHERE program_id = ?1 ORDER BY code ASC",
     )?;
     let assets = a_stmt.query_map([&program_id], map_asset)?.collect::<rusqlite::Result<Vec<_>>>()?;
@@ -130,7 +133,7 @@ pub(crate) async fn get_system_hub(
     let interconnections = i_stmt.query_map([&program_id], map_interconnection)?.collect::<rusqlite::Result<Vec<_>>>()?;
 
     let mut p_stmt = db.prepare(
-        "SELECT id, program_id, port, protocol, service_name, direction, source_zone, dest_zone, justification, status, updated_at
+        "SELECT id, program_id, port, protocol, service_name, direction, source_zone, dest_zone, justification, status, updated_at, cal_level
          FROM ppsm_entries WHERE program_id = ?1 ORDER BY CAST(port AS INTEGER) ASC",
     )?;
     let ppsm = p_stmt.query_map([&program_id], map_ppsm)?.collect::<rusqlite::Result<Vec<_>>>()?;
@@ -202,10 +205,6 @@ pub(crate) async fn create_inventory_asset(
     let ts = now_iso();
     let id = state.next_id("ast");
     let mut db = state.db();
-    let code = match req.code.map(|s| s.trim().to_uppercase()).filter(|s| !s.is_empty()) {
-        Some(c) => c,
-        None => next_code_seq(&db, "inventory_assets", Some(&program_id), "LRU", 1)?,
-    };
     let prog_host: String = db
         .query_row("SELECT host FROM programs WHERE id = ?1", [&program_id], |r| r.get(0))
         .unwrap_or_else(|_| "Program Enclave".into());
@@ -222,6 +221,10 @@ pub(crate) async fn create_inventory_asset(
     let sha256 = req.sha256.unwrap_or_default();
 
     let tx = db.transaction()?;
+    let code = match req.code.map(|s| s.trim().to_uppercase()).filter(|s| !s.is_empty()) {
+        Some(c) => c,
+        None => next_code_seq(&tx, "inventory_assets", Some(&program_id), "LRU", 1)?,
+    };
     tx.execute(
         "INSERT INTO inventory_assets (id, program_id, code, name, asset_type, vendor, version, enclave, sbom_status, owner, status, updated_at, system_id, sha256)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 'Active', ?11, ?12, ?13)",
@@ -245,6 +248,8 @@ pub(crate) async fn create_inventory_asset(
             owner,
             status: "Active".into(),
             updated_at: ts,
+            system_id,
+            sha256,
         }),
     ))
 }
@@ -260,7 +265,7 @@ async fn update_inventory_asset(
     let mut db = state.db();
     let mut cur = db
         .query_row(
-            "SELECT id, program_id, code, name, asset_type, vendor, version, enclave, sbom_status, owner, status, updated_at FROM inventory_assets WHERE id = ?1",
+            "SELECT id, program_id, code, name, asset_type, vendor, version, enclave, sbom_status, owner, status, updated_at, system_id, sha256 FROM inventory_assets WHERE id = ?1",
             [&id],
             map_asset,
         )
@@ -274,12 +279,14 @@ async fn update_inventory_asset(
     if let Some(sb) = req.sbom_status { cur.sbom_status = sb; }
     if let Some(st) = req.status { cur.status = st; }
     if let Some(ow) = req.owner { cur.owner = ow; }
+    if let Some(sid) = req.system_id { cur.system_id = sid; }
+    if let Some(sh) = req.sha256 { cur.sha256 = sh; }
     cur.updated_at = ts.clone();
 
     let tx = db.transaction()?;
     tx.execute(
-        "UPDATE inventory_assets SET code=?1, name=?2, asset_type=?3, vendor=?4, version=?5, enclave=?6, sbom_status=?7, status=?8, owner=?9, system_id=COALESCE(NULLIF(?10, ''), system_id), sha256=COALESCE(NULLIF(?11, ''), sha256), updated_at=?12 WHERE id=?13",
-        params![cur.code, cur.name, cur.asset_type, cur.vendor, cur.version, cur.enclave, cur.sbom_status, cur.status, cur.owner, req.system_id.unwrap_or_default(), req.sha256.unwrap_or_default(), ts, id],
+        "UPDATE inventory_assets SET code=?1, name=?2, asset_type=?3, vendor=?4, version=?5, enclave=?6, sbom_status=?7, status=?8, owner=?9, system_id=?10, sha256=?11, updated_at=?12 WHERE id=?13",
+        params![cur.code, cur.name, cur.asset_type, cur.vendor, cur.version, cur.enclave, cur.sbom_status, cur.status, cur.owner, cur.system_id, cur.sha256, ts, id],
     )?;
     record_audit(&tx, &actor, "inventory.update", "inventory_asset", &id, Some(&cur.program_id), &format!("Updated asset {} (SBOM: {})", cur.code, cur.sbom_status))?;
     tx.commit()?;
@@ -446,6 +453,7 @@ pub struct CreatePpsmReq {
     pub dest_zone: Option<String>,
     pub justification: Option<String>,
     pub status: Option<String>,
+    pub cal_level: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -481,13 +489,14 @@ pub(crate) async fn create_ppsm(
     let dest_zone = req.dest_zone.unwrap_or_else(|| "Mission Enclave".into());
     let justification = req.justification.unwrap_or_default();
     let status = req.status.unwrap_or_else(|| "Approved".into());
+    let cal_level = req.cal_level.filter(|s| !s.trim().is_empty()).unwrap_or_else(|| "Green".into());
 
     let mut db = state.db();
     let tx = db.transaction()?;
     tx.execute(
-        "INSERT INTO ppsm_entries (id, program_id, port, protocol, service_name, direction, source_zone, dest_zone, justification, status, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
-        params![id, program_id, port, protocol, service_name, direction, source_zone, dest_zone, justification, status, ts],
+        "INSERT INTO ppsm_entries (id, program_id, port, protocol, service_name, direction, source_zone, dest_zone, justification, status, updated_at, cal_level)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+        params![id, program_id, port, protocol, service_name, direction, source_zone, dest_zone, justification, status, ts, cal_level],
     )?;
     record_audit(&tx, &actor, "ppsm.create", "ppsm", &id, Some(&program_id), &format!("Added PPSM {protocol}/{port} ({service_name})"))?;
     tx.commit()?;
@@ -506,6 +515,7 @@ pub(crate) async fn create_ppsm(
             justification,
             status,
             updated_at: ts,
+            cal_level,
         }),
     ))
 }
@@ -521,7 +531,7 @@ async fn update_ppsm(
     let mut db = state.db();
     let mut cur = db
         .query_row(
-            "SELECT id, program_id, port, protocol, service_name, direction, source_zone, dest_zone, justification, status, updated_at FROM ppsm_entries WHERE id = ?1",
+            "SELECT id, program_id, port, protocol, service_name, direction, source_zone, dest_zone, justification, status, updated_at, cal_level FROM ppsm_entries WHERE id = ?1",
             [&id],
             map_ppsm,
         )
@@ -534,12 +544,13 @@ async fn update_ppsm(
     if let Some(dz) = req.dest_zone { cur.dest_zone = dz; }
     if let Some(st) = req.status { cur.status = st; }
     if let Some(j) = req.justification { cur.justification = j; }
+    if let Some(cl) = req.cal_level.filter(|s| !s.trim().is_empty()) { cur.cal_level = cl; }
     cur.updated_at = ts.clone();
 
     let tx = db.transaction()?;
     tx.execute(
-        "UPDATE ppsm_entries SET port=?1, protocol=?2, service_name=?3, direction=?4, source_zone=?5, dest_zone=?6, status=?7, justification=?8, cal_level=COALESCE(NULLIF(?9, ''), cal_level), updated_at=?10 WHERE id=?11",
-        params![cur.port, cur.protocol, cur.service_name, cur.direction, cur.source_zone, cur.dest_zone, cur.status, cur.justification, req.cal_level.unwrap_or_default(), ts, id],
+        "UPDATE ppsm_entries SET port=?1, protocol=?2, service_name=?3, direction=?4, source_zone=?5, dest_zone=?6, status=?7, justification=?8, cal_level=?9, updated_at=?10 WHERE id=?11",
+        params![cur.port, cur.protocol, cur.service_name, cur.direction, cur.source_zone, cur.dest_zone, cur.status, cur.justification, cur.cal_level, ts, id],
     )?;
     record_audit(&tx, &actor, "ppsm.update", "ppsm", &id, Some(&cur.program_id), &format!("Updated PPSM {}/{} ({})", cur.protocol, cur.port, cur.status))?;
     tx.commit()?;

@@ -18,13 +18,38 @@ use crate::state::AppState;
 
 #[tokio::main]
 async fn main() {
-    let here = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let web_dir = env::var("PA_WEB_DIR")
+    let base_dir = env::current_dir().unwrap_or_else(|_| PathBuf::from(env!("CARGO_MANIFEST_DIR")));
+    let web_dir = env::var("PPD_WEB_DIR")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .or_else(|| env::var("PA_WEB_DIR").ok().filter(|s| !s.trim().is_empty()))
         .map(PathBuf::from)
-        .unwrap_or_else(|_| here.join("web/dist"));
-    let db_path = env::var("PA_DB")
+        .unwrap_or_else(|| {
+            let cwd_web = base_dir.join("web/dist");
+            if cwd_web.exists() {
+                cwd_web
+            } else {
+                PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("web/dist")
+            }
+        });
+    let db_path = env::var("PPD_DB")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .or_else(|| env::var("PA_DB").ok().filter(|s| !s.trim().is_empty()))
         .map(PathBuf::from)
-        .unwrap_or_else(|_| here.join("data/program-assurance.db"));
+        .unwrap_or_else(|| {
+            let ppd_db = base_dir.join("data/project-pixie-dust.db");
+            if ppd_db.exists() {
+                ppd_db
+            } else {
+                let pa_db = base_dir.join("data/program-assurance.db");
+                if pa_db.exists() {
+                    pa_db
+                } else {
+                    ppd_db
+                }
+            }
+        });
 
     let conn = init_db(&db_path).expect("failed to initialize SQLite database");
     let state = AppState::new(conn, db_path.clone(), web_dir.clone());
@@ -36,7 +61,7 @@ async fn main() {
         .unwrap_or(4000);
     let addr = SocketAddr::from(([127, 0, 0, 1], port));
     println!(
-        "Program Assurance on http://{addr}  (db: {}, web: {})",
+        "Project Pixie Dust on http://{addr}  (db: {}, web: {})",
         db_path.display(),
         web_dir.display()
     );

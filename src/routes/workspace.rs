@@ -1,3 +1,5 @@
+use std::collections::{HashMap, HashSet};
+
 use axum::{
     extract::{Path, Query, State},
     http::{header, HeaderMap, StatusCode},
@@ -9,16 +11,17 @@ use rusqlite::params;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use crate::db::seed::{clear_all_tables, seed_all};
 use crate::error::{AppError, AppResult};
 use crate::models::{
-    AssignProgramRoleReq, AuditEvent, Comment, CreateCommentReq, CreateTaskReq, CreateUserReq,
-    DashboardData, ProgramRole, ProgramSummaryRow, SearchResult, SetPrefReq, Task, UpdateTaskReq,
-    UpdateUserReq, User, WorkspaceHealth,
+    Assessment, AssignProgramRoleReq, AuditEvent, Comment, CreateCommentReq, CreateTaskReq,
+    CreateUserReq, DashboardData, ProgramRole, SearchResult, SetPrefReq, SspSection, Task,
+    UpdateTaskReq, UpdateUserReq, User, WorkspaceHealth,
 };
+use crate::routes::catalog::{map_component, map_product, map_supplier};
 use crate::services::assurance::{
-    compute_posture, csv_cell, map_audit, map_evidence, map_finding, map_gate, map_poam,
-    map_program, map_risk, search_workspace,
+    csv_cell, load_program_summaries, map_audit, map_control, map_evidence, map_finding,
+    map_gate, map_poam, map_program, map_requirement, map_risk, map_stig, map_system,
+    natural_control_sort_key, search_workspace,
 };
 use crate::state::{actor_from_headers, now_iso, record_audit, today_plus_days, AppState};
 
@@ -82,55 +85,7 @@ pub(crate) async fn health(State(state): State<AppState>) -> AppResult<Json<Work
 
 pub(crate) async fn dashboard(State(state): State<AppState>) -> AppResult<Json<DashboardData>> {
     let db = state.db();
-    let mut p_stmt = db.prepare(
-        "SELECT id, code, name, host, acq_phase, rmf_step, confidentiality, integrity, availability, owner, status, description, archived, created_at, updated_at
-         FROM programs WHERE archived = 0 ORDER BY CASE WHEN id='PRG-1090' THEN 0 ELSE 1 END, created_at DESC",
-    )?;
-    let programs = p_stmt
-        .query_map([], map_program)?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-
-    let mut rows = Vec::with_capacity(programs.len());
-    for p in programs {
-        let posture = compute_posture(&db, &p.id)?;
-        let open_findings: i64 = db.query_row(
-            "SELECT COUNT(*) FROM findings WHERE program_id = ?1 AND status != 'Closed'",
-            [&p.id],
-            |r| r.get(0),
-        )?;
-        let open_poam: i64 = db.query_row(
-            "SELECT COUNT(*) FROM poam_items WHERE program_id = ?1 AND status != 'Completed'",
-            [&p.id],
-            |r| r.get(0),
-        )?;
-        let open_risks: i64 = db.query_row(
-            "SELECT COUNT(*) FROM risks WHERE program_id = ?1 AND status NOT IN ('Closed', 'Accepted')",
-            [&p.id],
-            |r| r.get(0),
-        )?;
-        let systems_count: i64 = db.query_row(
-            "SELECT COUNT(*) FROM systems WHERE program_id = ?1",
-            [&p.id],
-            |r| r.get(0),
-        )?;
-        let next_gate = db
-            .query_row(
-                "SELECT id, program_id, seq, code, name, phase, status, owner, due_date, decided_by, decided_at, decision_type, conditions, criteria_json
-                 FROM lifecycle_gates WHERE program_id = ?1 AND status != 'Approved' ORDER BY seq ASC LIMIT 1",
-                [&p.id],
-                map_gate,
-            )
-            .ok();
-        rows.push(ProgramSummaryRow {
-            program: p,
-            posture,
-            open_findings,
-            open_poam,
-            open_risks,
-            systems_count,
-            next_gate,
-        });
-    }
+    let rows = load_program_summaries(&db, false)?;
 
     let mut t_stmt = db.prepare(
         "SELECT id, program_id, title, kind, status, priority, owner, due_date, source_type, source_id, notes, created_at
@@ -141,7 +96,9 @@ pub(crate) async fn dashboard(State(state): State<AppState>) -> AppResult<Json<D
         .collect::<rusqlite::Result<Vec<_>>>()?;
 
     let mut e_stmt = db.prepare(
-        "SELECT id, program_id, code, title, kind, requirement_code, control_code, owner, status, file_id, file_name, collected_at, renew_by, review_note, reviewed_by, reviewed_at
+        "SELECT id, program_id, code, title, kind, requirement_code, control_code, owner, status,
+                file_id, file_name, collected_at, renew_by, review_note, reviewed_by, reviewed_at,
+                source_system, external_id, external_url, content_preview, diagram_spec_json
          FROM evidence WHERE status IN ('Pending review', 'Needs revision') ORDER BY collected_at DESC LIMIT 12",
     )?;
     let pending_evidence = e_stmt
@@ -149,7 +106,7 @@ pub(crate) async fn dashboard(State(state): State<AppState>) -> AppResult<Json<D
         .collect::<rusqlite::Result<Vec<_>>>()?;
 
     let mut f_stmt = db.prepare(
-        "SELECT id, program_id, assessment_id, title, kind, severity, control_code, asset, status, owner, due_date, description, created_at
+        "SELECT id, program_id, assessment_id, title, kind, severity, control_code, asset, status, owner, due_date, description, created_at, deactivated_reason, reactivate_on
          FROM findings WHERE status NOT IN ('Closed', 'Fixed', 'Deactivated') AND severity IN ('Critical', 'High')
          ORDER BY CASE severity WHEN 'Critical' THEN 0 WHEN 'High' THEN 1 ELSE 2 END, due_date ASC LIMIT 20",
     )?;
@@ -213,19 +170,15 @@ pub(crate) async fn list_tasks(
             "SELECT id, program_id, title, kind, status, priority, owner, due_date, source_type, source_id, notes, created_at
              FROM tasks WHERE program_id = ?1 ORDER BY due_date ASC",
         )?;
-        let out = stmt
-            .query_map([&pid], map_task)?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-        out
+        stmt.query_map([&pid], map_task)?
+            .collect::<rusqlite::Result<Vec<_>>>()?
     } else {
         let mut stmt = db.prepare(
             "SELECT id, program_id, title, kind, status, priority, owner, due_date, source_type, source_id, notes, created_at
              FROM tasks ORDER BY due_date ASC",
         )?;
-        let out = stmt
-            .query_map([], map_task)?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-        out
+        stmt.query_map([], map_task)?
+            .collect::<rusqlite::Result<Vec<_>>>()?
     };
     let filtered = rows
         .into_iter()
@@ -856,10 +809,147 @@ async fn export_program_csv(
                 lines.push(cols.iter().map(|s| csv_cell(s)).collect::<Vec<_>>().join(","));
             }
         }
+        "sctm" => {
+            lines.push(
+                "Control,Title,Family,Baseline,Responsibility,Implementation,Assessment,Requirements,Evidence,Open Findings,Owner,Parameters,Narrative"
+                    .to_string(),
+            );
+            let mut ctl_stmt = db.prepare(
+                "SELECT id, program_id, code, title, family, baseline_status, implementation_status,
+                        assessment_status, responsibility, owner, narrative, parameter_values, updated_at
+                 FROM controls WHERE program_id = ?1",
+            )?;
+            let mut controls = ctl_stmt
+                .query_map([&program_id], map_control)?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            controls.sort_by_key(|c| natural_control_sort_key(&c.code));
+
+            let mut reqs_by_ctl: HashMap<String, Vec<String>> = HashMap::new();
+            let mut req_seen: HashMap<String, HashSet<String>> = HashMap::new();
+            {
+                let mut r_stmt = db.prepare(
+                    "SELECT code, control_codes FROM requirements WHERE program_id = ?1 ORDER BY code ASC",
+                )?;
+                for row in r_stmt.query_map([&program_id], |r| {
+                    Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+                })? {
+                    let (rcode, raw) = row?;
+                    if let Ok(list) = serde_json::from_str::<Vec<String>>(&raw) {
+                        for cc in list {
+                            let up = cc.trim().to_uppercase();
+                            if !up.is_empty()
+                                && req_seen.entry(up.clone()).or_default().insert(rcode.clone())
+                            {
+                                reqs_by_ctl.entry(up).or_default().push(rcode.clone());
+                            }
+                        }
+                    }
+                }
+                let mut rm_stmt = db.prepare(
+                    "SELECT r.code, UPPER(m.control_code)
+                     FROM requirement_control_mappings m
+                     JOIN requirements r ON r.id = m.requirement_id
+                     WHERE m.program_id = ?1
+                     ORDER BY r.code ASC",
+                )?;
+                for row in rm_stmt.query_map([&program_id], |r| {
+                    Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+                })? {
+                    let (rcode, up) = row?;
+                    if !up.is_empty()
+                        && req_seen.entry(up.clone()).or_default().insert(rcode.clone())
+                    {
+                        reqs_by_ctl.entry(up).or_default().push(rcode);
+                    }
+                }
+            }
+
+            let mut ev_by_ctl: HashMap<String, Vec<String>> = HashMap::new();
+            let mut ev_seen: HashMap<String, HashSet<String>> = HashMap::new();
+            {
+                let mut e_stmt = db.prepare(
+                    "SELECT code, control_code FROM evidence WHERE program_id = ?1 ORDER BY code ASC",
+                )?;
+                for row in e_stmt.query_map([&program_id], |r| {
+                    Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+                })? {
+                    let (ecode, ctl_raw) = row?;
+                    for part in ctl_raw.split([',', ';']) {
+                        let up = part.trim().to_uppercase();
+                        if !up.is_empty()
+                            && ev_seen.entry(up.clone()).or_default().insert(ecode.clone())
+                        {
+                            ev_by_ctl.entry(up).or_default().push(ecode.clone());
+                        }
+                    }
+                }
+                let mut ec_stmt = db.prepare(
+                    "SELECT e.code, UPPER(ec.control_code)
+                     FROM evidence_citations ec
+                     JOIN evidence e ON e.id = ec.evidence_id
+                     WHERE ec.program_id = ?1
+                     ORDER BY e.code ASC",
+                )?;
+                for row in ec_stmt.query_map([&program_id], |r| {
+                    Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+                })? {
+                    let (ecode, up) = row?;
+                    if !up.is_empty()
+                        && ev_seen.entry(up.clone()).or_default().insert(ecode.clone())
+                    {
+                        ev_by_ctl.entry(up).or_default().push(ecode);
+                    }
+                }
+            }
+
+            let mut open_fnd_by_ctl: HashMap<String, i64> = HashMap::new();
+            {
+                let mut f_stmt = db.prepare(
+                    "SELECT UPPER(control_code), COUNT(*)
+                     FROM findings
+                     WHERE program_id = ?1 AND status NOT IN ('Closed', 'Fixed', 'Deactivated')
+                     GROUP BY UPPER(control_code)",
+                )?;
+                for row in f_stmt.query_map([&program_id], |r| {
+                    Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))
+                })? {
+                    let (up, cnt) = row?;
+                    open_fnd_by_ctl.insert(up, cnt);
+                }
+            }
+
+            for c in controls {
+                let up = c.code.trim().to_uppercase();
+                let reqs = reqs_by_ctl.get(&up).map(|v| v.join(", ")).unwrap_or_default();
+                let evs = ev_by_ctl.get(&up).map(|v| v.join(", ")).unwrap_or_default();
+                let open_fnd = open_fnd_by_ctl.get(&up).copied().unwrap_or(0).to_string();
+                lines.push(
+                    [
+                        c.code,
+                        c.title,
+                        c.family,
+                        c.baseline_status,
+                        c.responsibility,
+                        c.implementation_status,
+                        c.assessment_status,
+                        reqs,
+                        evs,
+                        open_fnd,
+                        c.owner,
+                        c.parameter_values,
+                        c.narrative,
+                    ]
+                    .iter()
+                    .map(|s| csv_cell(s))
+                    .collect::<Vec<_>>()
+                    .join(","),
+                );
+            }
+        }
         "risks" => {
             lines.push("Title,Control,Severity,Status,Owner,Due Date,AO Decision".to_string());
             let mut stmt = db.prepare(
-                "SELECT id, program_id, title, severity, likelihood, impact, status, owner, control_code, finding_id, poam_id, due_date, ao_decision, rationale, created_at FROM risks WHERE program_id = ?1 ORDER BY created_at DESC",
+                "SELECT id, program_id, title, severity, likelihood, impact, status, owner, control_code, finding_id, poam_id, due_date, ao_decision, rationale, created_at, response, accepted_until FROM risks WHERE program_id = ?1 ORDER BY created_at DESC",
             )?;
             for row in stmt.query_map([&program_id], map_risk)? {
                 let r = row?;
@@ -898,31 +988,152 @@ async fn export_program_csv(
 
 async fn export_workspace(State(state): State<AppState>) -> AppResult<Response> {
     let db = state.db();
-    let mut p_stmt = db.prepare(
-        "SELECT id, code, name, host, acq_phase, rmf_step, confidentiality, integrity, availability, owner, status, description, archived, created_at, updated_at FROM programs",
-    )?;
-    let programs = p_stmt
+    let programs = db
+        .prepare("SELECT id, code, name, host, acq_phase, rmf_step, confidentiality, integrity, availability, owner, status, description, archived, created_at, updated_at, business_line, sponsor, start_date, target_date FROM programs")?
         .query_map([], map_program)?
         .collect::<rusqlite::Result<Vec<_>>>()?;
 
-    let mut poam_stmt = db.prepare(
-        "SELECT id, program_id, code, title, control_code, finding_id, severity, status, owner, due_date, milestones, resources, created_at FROM poam_items",
-    )?;
-    let poam_items = poam_stmt
+    let systems = db
+        .prepare("SELECT id, program_id, code, name, kind, baseline_name, owner, status, description, created_at, boundary_status FROM systems")?
+        .query_map([], map_system)?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+
+    let controls = db
+        .prepare("SELECT id, program_id, code, title, family, baseline_status, implementation_status, assessment_status, responsibility, owner, narrative, parameter_values, updated_at FROM controls")?
+        .query_map([], map_control)?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+
+    let requirements = db
+        .prepare("SELECT id, program_id, code, title, statement, allocated_to, control_codes, owner, status, created_at, origin FROM requirements")?
+        .query_map([], map_requirement)?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+
+    let evidence = db
+        .prepare("SELECT id, program_id, code, title, kind, requirement_code, control_code, owner, status, file_id, file_name, collected_at, renew_by, review_note, reviewed_by, reviewed_at, source_system, external_id, external_url, content_preview, diagram_spec_json FROM evidence")?
+        .query_map([], map_evidence)?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+
+    let assessments = db
+        .prepare("SELECT id, program_id, title, kind, lead_assessor, status, window_start, window_end, summary, created_at FROM assessments")?
+        .query_map([], |r| {
+            Ok(Assessment {
+                id: r.get(0)?,
+                program_id: r.get(1)?,
+                title: r.get(2)?,
+                kind: r.get(3)?,
+                lead_assessor: r.get(4)?,
+                status: r.get(5)?,
+                window_start: r.get(6)?,
+                window_end: r.get(7)?,
+                summary: r.get(8)?,
+                created_at: r.get(9)?,
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+
+    let findings = db
+        .prepare("SELECT id, program_id, assessment_id, title, kind, severity, control_code, asset, status, owner, due_date, description, created_at, deactivated_reason, reactivate_on FROM findings")?
+        .query_map([], map_finding)?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+
+    let risks = db
+        .prepare("SELECT id, program_id, title, severity, likelihood, impact, status, owner, control_code, finding_id, poam_id, due_date, ao_decision, rationale, created_at, response, accepted_until FROM risks")?
+        .query_map([], map_risk)?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+
+    let poam_items = db
+        .prepare("SELECT id, program_id, code, title, control_code, finding_id, severity, status, owner, due_date, milestones, resources, created_at FROM poam_items")?
         .query_map([], map_poam)?
         .collect::<rusqlite::Result<Vec<_>>>()?;
 
-    let mut a_stmt = db.prepare(
-        "SELECT id, actor, action, entity_type, entity_id, program_id, summary, created_at FROM audit_events ORDER BY id DESC LIMIT 500",
-    )?;
-    let audit = a_stmt
+    let ssp_sections = db
+        .prepare("SELECT id, program_id, section_key, title, content, status, updated_by, updated_at FROM ssp_sections")?
+        .query_map([], |r| {
+            Ok(SspSection {
+                id: r.get(0)?,
+                program_id: r.get(1)?,
+                section_key: r.get(2)?,
+                title: r.get(3)?,
+                content: r.get(4)?,
+                status: r.get(5)?,
+                updated_by: r.get(6)?,
+                updated_at: r.get(7)?,
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+
+    let stig_rules = db
+        .prepare("SELECT id, program_id, system_id, rule_id, vuln_id, severity, title, control_code, status, finding_details, comments, updated_at FROM stig_rules")?
+        .query_map([], map_stig)?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+
+    let products = db
+        .prepare("SELECT id, code, name, business_line, owner, status, compliance_pct, description, updated_at FROM products")?
+        .query_map([], map_product)?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+
+    let components = db
+        .prepare("SELECT id, code, name, kind, version, offered_version, owner, status, adopted_programs, description, updated_at FROM components")?
+        .query_map([], map_component)?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+
+    let suppliers = db
+        .prepare("SELECT id, code, name, cmmc_level, nist_171_score, scrm_status, risk_level, contact, notes, updated_at FROM suppliers")?
+        .query_map([], map_supplier)?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+
+    let users = db
+        .prepare("SELECT id, name, email, workspace_role, title, dod_8140_role, qualified, created_at FROM users")?
+        .query_map([], |r| {
+            Ok(User {
+                id: r.get(0)?,
+                name: r.get(1)?,
+                email: r.get(2)?,
+                workspace_role: r.get(3)?,
+                title: r.get(4)?,
+                dod_8140_role: r.get(5)?,
+                qualified: r.get::<_, i64>(6)? != 0,
+                created_at: r.get(7)?,
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+
+    let program_roles = db
+        .prepare("SELECT id, program_id, user_name, rmf_role, assigned_at FROM program_roles")?
+        .query_map([], |r| {
+            Ok(ProgramRole {
+                id: r.get(0)?,
+                program_id: r.get(1)?,
+                user_name: r.get(2)?,
+                rmf_role: r.get(3)?,
+                assigned_at: r.get(4)?,
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+
+    let audit = db
+        .prepare("SELECT id, actor, action, entity_type, entity_id, program_id, summary, created_at FROM audit_events ORDER BY id DESC LIMIT 500")?
         .query_map([], map_audit)?
         .collect::<rusqlite::Result<Vec<_>>>()?;
 
     let payload = json!({
         "exported_at": now_iso(),
         "programs": programs,
+        "systems": systems,
+        "controls": controls,
+        "requirements": requirements,
+        "evidence": evidence,
+        "assessments": assessments,
+        "findings": findings,
+        "risks": risks,
         "poam_items": poam_items,
+        "ssp_sections": ssp_sections,
+        "stig_rules": stig_rules,
+        "products": products,
+        "components": components,
+        "suppliers": suppliers,
+        "users": users,
+        "program_roles": program_roles,
         "audit_events": audit,
     });
     let body = serde_json::to_string_pretty(&payload).map_err(AppError::internal)?;
@@ -931,7 +1142,7 @@ async fn export_workspace(State(state): State<AppState>) -> AppResult<Response> 
         .header(header::CONTENT_TYPE, "application/json; charset=utf-8")
         .header(
             header::CONTENT_DISPOSITION,
-            "attachment; filename=\"program-assurance-workspace.json\"",
+            "attachment; filename=\"project-pixie-dust-workspace.json\"",
         )
         .body(axum::body::Body::from(body))
         .unwrap())
@@ -943,9 +1154,8 @@ pub(crate) async fn reset_workspace(
 ) -> AppResult<StatusCode> {
     let actor = actor_from_headers(&headers);
     let mut db = state.db();
+    crate::db::reseed_workspace(&mut db)?;
     let tx = db.transaction()?;
-    clear_all_tables(&tx)?;
-    seed_all(&tx)?;
     record_audit(
         &tx,
         &actor,

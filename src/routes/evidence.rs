@@ -63,7 +63,6 @@ pub(crate) async fn create_evidence(
     let actor = actor_from_headers(&headers);
     let mut db = state.db();
     let id = state.next_id("ev");
-    let code = next_code_seq(&db, "evidence", Some(&program_id), "EV", 101)?;
     let kind = req.kind.unwrap_or_else(|| "Document".into());
     let requirement_code = req.requirement_code.unwrap_or_default().to_uppercase();
     let control_code = req.control_code.unwrap_or_default().to_uppercase();
@@ -78,10 +77,11 @@ pub(crate) async fn create_evidence(
         .unwrap_or_else(|| today_plus_days(0));
     let renew_by = req.renew_by.unwrap_or_else(|| today_plus_days(180));
 
+    let tx = db.transaction()?;
+    let code = next_code_seq(&tx, "evidence", Some(&program_id), "EV", 101)?;
     let preview_stub = format!(
         "# {code} · {title}\n\n| Field | Value |\n| --- | --- |\n| Kind | {kind} |\n| Linked Control | `{control_code}` |\n| Linked Requirement | `{requirement_code}` |\n| Owner | {owner} |\n| File | `{file_name}` |"
     );
-    let tx = db.transaction()?;
     tx.execute(
         "INSERT INTO evidence (id, program_id, code, title, kind, requirement_code, control_code, owner, status, file_id, file_name, collected_at, renew_by, review_note, source_system, content_preview)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'Pending review', ?9, ?10, ?11, ?12, '', 'Local', ?13)",
@@ -1009,8 +1009,10 @@ pub(crate) async fn pull_federated_evidence(
     let mut created_req_ids = Vec::new();
     let mut touched_controls: HashSet<String> = HashSet::new();
 
+    let tx = db.transaction()?;
+
     for item in &req.items {
-        let fed = db
+        let fed = tx
             .query_row(
                 "SELECT id, source_system, external_id, title, artifact_type, project_space, author, external_url,
                         last_modified, classification, version_label, sha256, summary, content_markdown,
@@ -1033,6 +1035,7 @@ pub(crate) async fn pull_federated_evidence(
         for c in &ctl_list {
             touched_controls.insert(c.clone());
         }
+        let primary_ctl = ctl_list.first().cloned().unwrap_or_default();
         let ctl_csv = ctl_list.join(", ");
 
         let mut req_code = item
@@ -1041,8 +1044,6 @@ pub(crate) async fn pull_federated_evidence(
             .unwrap_or("")
             .trim()
             .to_uppercase();
-
-        let tx = db.transaction()?;
 
         if item.also_create_requirement == Some(true) {
             let new_req_id = state.next_id("req");
@@ -1095,7 +1096,7 @@ pub(crate) async fn pull_federated_evidence(
                         external_url = ?8, source_system = ?9
                  WHERE id = ?10",
                 params![
-                    ctl_csv,
+                    primary_ctl,
                     req_code,
                     file_id,
                     file_name,
@@ -1123,7 +1124,7 @@ pub(crate) async fn pull_federated_evidence(
                     fed.title,
                     fed.artifact_type,
                     req_code,
-                    ctl_csv,
+                    primary_ctl,
                     actor,
                     file_id,
                     file_name,
@@ -1198,12 +1199,21 @@ pub(crate) async fn pull_federated_evidence(
             .unwrap_or_else(|| vec![fed.suggested_objectives.first().cloned().unwrap_or_default()]);
         for cc in &ctl_list {
             for oid in &obj_ids {
-                let cid = state.next_id("cit");
-                tx.execute(
-                    "INSERT INTO evidence_citations (id, evidence_id, program_id, control_code, objective_id, locator, excerpt)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-                    params![cid, ev_id, program_id, cc, oid, locator, excerpt],
-                )?;
+                let exists_cit: i64 = tx
+                    .query_row(
+                        "SELECT COUNT(*) FROM evidence_citations WHERE evidence_id = ?1 AND UPPER(control_code) = UPPER(?2) AND objective_id = ?3",
+                        params![&ev_id, cc, oid],
+                        |r| r.get(0),
+                    )
+                    .unwrap_or(0);
+                if exists_cit == 0 {
+                    let cid = state.next_id("cit");
+                    tx.execute(
+                        "INSERT INTO evidence_citations (id, evidence_id, program_id, control_code, objective_id, locator, excerpt)
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                        params![cid, ev_id, program_id, cc, oid, locator, excerpt],
+                    )?;
+                }
             }
             tx.execute(
                 "UPDATE controls SET assessment_status = 'Not assessed', updated_at = ?1
@@ -1221,9 +1231,10 @@ pub(crate) async fn pull_federated_evidence(
             Some(&program_id),
             &format!("Pulled {} artifact {} ({}) -> {}", fed.source_system, fed.external_id, fed.title, ctl_csv),
         )?;
-        tx.commit()?;
         pulled_evidence_ids.push(ev_id);
     }
+
+    tx.commit()?;
 
     if !touched_controls.is_empty() {
         recalculate_program_control_statuses(&db, &program_id)?;

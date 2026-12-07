@@ -57,12 +57,14 @@ export const EVIDENCE_STATUSES = [
 
 export const EVIDENCE_KINDS = [
   "Test report",
+  "Test Execution Report",
   "Configuration export",
   "Scan result",
   "Design document",
   "STIG checklist",
   "Policy / SOP",
   "Audit log",
+  "Access Review Sheet",
   "Screenshot",
   "Document",
 ] as const;
@@ -82,6 +84,8 @@ export const FINDING_KINDS = [
   "Operational issue",
   "Assessment finding",
   "Vulnerability",
+  "Vulnerability / SBOM",
+  "SCA Observation",
   "STIG finding",
 ] as const;
 
@@ -106,6 +110,7 @@ export const POAM_STATUSES = [
 export const RISK_STATUSES = [
   "Open",
   "Mitigating",
+  "Mitigated",
   "Pending AO",
   "Accepted",
   "Transferred",
@@ -114,8 +119,10 @@ export const RISK_STATUSES = [
 
 export const RISK_AO_DECISIONS = [
   "Pending review",
+  "Requested",
   "Accepted",
   "Accepted with conditions",
+  "Condition of ATO",
   "Mitigate required",
   "Rejected",
 ] as const;
@@ -125,6 +132,7 @@ export const RISK_RESPONSES = ["Mitigate", "Accept", "Transfer"] as const;
 export const RISK_LEVEL_5 = ["Very Low", "Low", "Moderate", "High", "Very High"] as const;
 
 export const ASSESSMENT_STATUSES = [
+  "Planned",
   "Draft",
   "Plan in review",
   "Approved",
@@ -135,13 +143,44 @@ export const ASSESSMENT_STATUSES = [
   "Completed",
 ] as const;
 
-export const DOC_STATUSES = ["Draft", "In review", "Approved", "Effective", "Archived"] as const;
+export const DOC_STATUSES = [
+  "Draft",
+  "In progress",
+  "In review",
+  "Reviewed",
+  "Approved",
+  "Effective",
+  "Archived",
+] as const;
 
-export const ASSET_STATUSES = ["Active", "In baseline", "Maintenance", "Planned", "Retired"] as const;
+export const ASSET_STATUSES = [
+  "Active",
+  "In baseline",
+  "Modified here",
+  "Maintenance",
+  "Planned",
+  "Retired",
+] as const;
 
-export const SBOM_STATUSES = ["Verified", "Pending", "Stale", "Missing", "N/A"] as const;
+export const SBOM_STATUSES = [
+  "Verified",
+  "Pending",
+  "Pending update",
+  "Update offered",
+  "Needs remediation",
+  "Stale",
+  "Missing",
+  "N/A",
+] as const;
 
-export const PRODUCT_STATUSES = ["Active", "In Assessment", "Authorized", "Fielded", "Sunset"] as const;
+export const PRODUCT_STATUSES = [
+  "Active",
+  "Authorized",
+  "Qualified",
+  "In Assessment",
+  "Fielded",
+  "Sunset",
+] as const;
 
 export const RMF_ROLES = [
   "Authorizing Official (AO)",
@@ -151,10 +190,63 @@ export const RMF_ROLES = [
   "ISSO",
   "System Owner (SO)",
   "Security Engineer (ISSE)",
+  "Cyber Resiliency Lead",
   "Program Manager",
 ] as const;
 
+export const TASK_PRIORITIES = ["Critical", "High", "Medium", "Normal", "Low"] as const;
+
+export const TASK_STATUSES = ["Open", "In progress", "Blocked", "Done"] as const;
+
+export const SYSTEM_KINDS = [
+  "Subsystem",
+  "Enclave",
+  "LRU",
+  "Avionics",
+  "Payload",
+  "Guard",
+  "Ground Station",
+  "Cloud Service",
+  "Weapon Variant",
+] as const;
+
+export const SYSTEM_STATUSES = ["Active", "In baseline", "Planned", "Inactive", "Retired"] as const;
+
+export const SUPPLIER_RISK_LEVELS = ["Low", "Moderate", "High", "Critical"] as const;
+
+export const COMMENT_VISIBILITIES = ["Internal", "Assessor", "External"] as const;
+
 export const PPSM_CAL_LEVELS = ["Green", "Yellow", "Red", "Temporary", "Not listed"] as const;
+
+export const CONTROL_FAMILY_NAMES: Record<string, string> = {
+  AC: "Access Control",
+  AT: "Awareness and Training",
+  AU: "Audit and Accountability",
+  CA: "Assessment, Authorization, and Monitoring",
+  CM: "Configuration Management",
+  CP: "Contingency Planning",
+  IA: "Identification and Authentication",
+  IR: "Incident Response",
+  MA: "Maintenance",
+  MP: "Media Protection",
+  PE: "Physical and Environmental Protection",
+  PL: "Planning",
+  PM: "Program Management",
+  PS: "Personnel Security",
+  PT: "PII Processing and Transparency",
+  RA: "Risk Assessment",
+  SA: "System and Services Acquisition",
+  SC: "System and Communications Protection",
+  SI: "System and Information Integrity",
+  SR: "Supply Chain Risk Management",
+};
+
+export function canonicalControlFamily(codeOrFamily: string): string {
+  const trimmed = codeOrFamily.trim();
+  const prefix = trimmed.split("-")[0]?.toUpperCase() || "";
+  if (CONTROL_FAMILY_NAMES[prefix]) return CONTROL_FAMILY_NAMES[prefix];
+  return trimmed;
+}
 
 export const toSelectOptions = (items: readonly string[]) =>
   items.map((v) => ({ value: v, label: v }));

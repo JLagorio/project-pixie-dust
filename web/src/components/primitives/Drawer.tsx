@@ -1,6 +1,9 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowUpRight, ChevronLeft, ChevronRight, Maximize2, Minimize2, X } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { cn } from "cn";
 import { registerEscapeHandler } from "../../lib/escape-stack";
 
 interface DrawerProps {
@@ -62,82 +65,100 @@ export function Drawer({
       role="dialog"
       aria-modal={modal}
       aria-label={title}
-      className={`pointer-events-auto flex h-full w-full ${resolvedWidth} flex-col border-l border-[#e3e5e9] bg-white transition-[max-width] duration-150 shadow-[0_0_0_1px_rgb(24_24_29/0.06),-16px_0_32px_-16px_rgb(24_24_29/0.16)]`}
+      className={cn(
+        "pointer-events-auto flex h-full w-full flex-col border-l border-border bg-background text-foreground shadow-lg transition-[max-width] duration-150",
+        resolvedWidth,
+      )}
     >
-      <div className="border-b border-[#ebedf0] bg-white px-5 py-3">
+      <div className="border-b border-border bg-background px-5 py-3">
         <div className="flex items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-2 text-[12px] font-medium text-[#6e7380]">
+          <div className="flex min-w-0 items-center gap-2 text-xs font-medium text-muted-foreground">
             {onBack && (
-              <button
+              <Button
                 type="button"
+                variant="outline"
+                size="xs"
                 onClick={onBack}
-                className="inline-flex h-6 shrink-0 items-center gap-1 rounded-lg border border-[#e3e5e9] bg-white px-2 text-[11.5px] font-semibold text-[#353a46] hover:bg-[#f4f5f7] cursor-pointer"
+                className="h-6 rounded-lg px-2 text-[11.5px] font-semibold"
               >
                 <ChevronLeft className="h-3 w-3" />
                 <span>{backLabel}</span>
-              </button>
+              </Button>
             )}
             <span className="truncate">{eyebrow}</span>
             {positionLabel && (
-              <span className="num shrink-0 rounded-full bg-[#f4f5f7] px-2 py-0.5 text-[11px] font-semibold text-[#4a4f5c]">
+              <Badge
+                variant="secondary"
+                className="num shrink-0 px-2 py-0.5 text-[11px] font-semibold text-muted-foreground"
+              >
                 {positionLabel}
-              </span>
+              </Badge>
             )}
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
             {(onPrev || onNext) && (
-              <div className="inline-flex items-center rounded-lg border border-[#e3e5e9] bg-white p-0.5">
-                <button
+              <div className="inline-flex items-center rounded-lg border border-border bg-background p-0.5">
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="icon-xs"
                   onClick={onPrev}
                   disabled={!onPrev}
                   aria-label="Previous record"
-                  className="inline-grid h-6 w-6 place-items-center rounded-full text-[#4a4f5c] hover:bg-[#f2f3f5] disabled:opacity-35 cursor-pointer"
+                  className="rounded-md text-muted-foreground hover:text-foreground"
                 >
                   <ChevronLeft className="h-3.5 w-3.5" />
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="icon-xs"
                   onClick={onNext}
                   disabled={!onNext}
                   aria-label="Next record"
-                  className="inline-grid h-6 w-6 place-items-center rounded-full text-[#4a4f5c] hover:bg-[#f2f3f5] disabled:opacity-35 cursor-pointer"
+                  className="rounded-md text-muted-foreground hover:text-foreground"
                 >
                   <ChevronRight className="h-3.5 w-3.5" />
-                </button>
+                </Button>
               </div>
             )}
             {onOpenFull && (
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="sm"
                 onClick={onOpenFull}
-                className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#e8efff] px-3 text-[12px] font-semibold text-[#0b5cff] transition hover:bg-[#dbe6ff] cursor-pointer whitespace-nowrap"
+                className="h-8 rounded-lg bg-primary-soft px-3 text-xs font-semibold text-primary hover:bg-primary-soft/80 hover:text-primary whitespace-nowrap"
               >
                 <span>{openFullLabel}</span>
                 <ArrowUpRight className="h-3.5 w-3.5" />
-              </button>
+              </Button>
             )}
             {actions}
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="icon-sm"
               onClick={() => setExpanded((e) => !e)}
               title={expanded ? "Restore standard width" : "Expand preview sheet"}
               aria-label={expanded ? "Restore preview width" : "Expand preview sheet"}
-              className="hidden sm:inline-grid h-8 w-8 place-items-center rounded-full border border-[#e3e5e9] bg-white text-[#4a4f5c] hover:bg-[#f2f3f5] hover:text-[#1f2128] cursor-pointer"
+              className="hidden sm:inline-flex rounded-lg text-muted-foreground hover:text-foreground"
             >
               {expanded ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant="outline"
+              size="icon-sm"
               onClick={onClose}
               aria-label={`Close ${title}`}
-              className="inline-grid h-8 w-8 place-items-center rounded-full border border-[#e3e5e9] bg-white text-[#4a4f5c] hover:bg-[#f2f3f5] hover:text-[#1f2128] cursor-pointer"
+              className="rounded-lg text-muted-foreground hover:text-foreground"
             >
               <X className="h-4 w-4" />
-            </button>
+            </Button>
           </div>
         </div>
-        <h3 className="mt-1.5 truncate text-[15px] font-semibold text-[#1f2128]">{title}</h3>
+        <h3 className="mt-1.5 truncate text-[15px] font-semibold text-foreground">{title}</h3>
       </div>
       <div className="flex-1 overflow-y-auto px-5 py-5">{children}</div>
     </aside>
@@ -154,7 +175,7 @@ export function Drawer({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-[#1f2128]/20"
+      className="fixed inset-0 z-50 flex justify-end bg-foreground/20"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}

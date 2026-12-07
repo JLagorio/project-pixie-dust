@@ -328,7 +328,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "program-assurance"
+name = "project-pixie-dust"
 version = "0.1.0"
 dependencies = [
  "axum",
@@ -336,6 +336,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
+ "tower-service",
 ]
 
 [[package]]

@@ -171,10 +171,10 @@ pub fn next_code_seq(
         let up = c.trim().to_uppercase();
         if let Some(rest) = up.strip_prefix(&prefix_upper) {
             let digits: String = rest.chars().take_while(|ch| ch.is_ascii_digit()).collect();
-            if let Ok(n) = digits.parse::<i64>() {
-                if n > max_num {
-                    max_num = n;
-                }
+            if let Ok(n) = digits.parse::<i64>()
+                && n > max_num
+            {
+                max_num = n;
             }
         }
     }

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import {
+  AlertCircle,
   CheckCircle2,
   Download,
   Lock,
@@ -10,13 +11,35 @@ import {
 import { api } from "../api/client";
 import { useApp } from "../context/AppContext";
 import type { AuthorizationBundle, ChangeImpact, PackageShare } from "../types";
+import { ConfirmDialog } from "../components/primitives/ConfirmDialog";
 import { DataTable, type ColumnDef } from "../components/primitives/DataTable";
 import { DatePicker } from "../components/primitives/DatePicker";
 import { Dialog } from "../components/primitives/Dialog";
-import { EditableDate, EditableProse, EditableSelect, EditableText } from "../components/primitives/Editable";
+import {
+  EditableDate,
+  EditableProse,
+  EditableSelect,
+  EditableText,
+} from "../components/primitives/Editable";
 import { LineTabs } from "../components/primitives/LineTabs";
 import { Select } from "../components/primitives/Select";
 import { StatusBadge } from "../components/primitives/StatusBadge";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Progress } from "@/components/ui/progress";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
+import { toSelectOptions } from "../lib/vocabulary";
 
 type AuthTab = "decision" | "package-room" | "sia";
 
@@ -24,12 +47,16 @@ export function AuthorizationPage({ initialTab = "decision" }: { initialTab?: Au
   const { activeProgramId, revision, bump, toast, navigate } = useApp();
   const [tab, setTab] = useState<AuthTab>(initialTab);
   const [bundle, setBundle] = useState<AuthorizationBundle | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const [shareOpen, setShareOpen] = useState(false);
   const [sOrg, setSOrg] = useState("");
   const [sEmail, setSEmail] = useState("");
   const [sScope, setSScope] = useState("Full Authorization Package (SSP + SAR + POA&M)");
   const [sExpires, setSExpires] = useState("2027-06-30");
+  const [shareToRevoke, setShareToRevoke] = useState<PackageShare | null>(null);
+  const [revokingShare, setRevokingShare] = useState(false);
 
   const [chgOpen, setChgOpen] = useState(false);
   const [cTitle, setCTitle] = useState("");
@@ -68,15 +95,29 @@ export function AuthorizationPage({ initialTab = "decision" }: { initialTab?: Au
   }, [initialTab]);
 
   useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setLoadError(null);
     void Promise.all([
       api.getAuthorization(activeProgramId),
-      api.getAuthLedger(activeProgramId).catch(() => ({ decisions: [], conditions: [] })),
+      api.getAuthLedger(activeProgramId),
     ])
       .then(([res, led]) => {
+        if (cancelled) return;
         setBundle(res);
         setLedger(led);
       })
-      .catch(() => {});
+      .catch((err) => {
+        if (!cancelled) {
+          setLoadError(err instanceof Error ? err.message : "Failed to load authorization data");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [activeProgramId, revision]);
 
   const switchTab = (next: AuthTab) => {
@@ -127,7 +168,10 @@ export function AuthorizationPage({ initialTab = "decision" }: { initialTab?: Au
   const handleReportChange = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      const ctls = cCtls.split(",").map((s) => s.trim()).filter(Boolean);
+      const ctls = cCtls
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
       const created = await api.createChange(activeProgramId, {
         title: cTitle,
         change_type: cType,
@@ -150,35 +194,49 @@ export function AuthorizationPage({ initialTab = "decision" }: { initialTab?: Au
       key: "org",
       header: "Recipient",
       sortValue: (s) => s.recipient_org,
-      render: (s) => <span className="font-semibold text-slate-900">{s.recipient_org}</span>,
+      render: (s) => <span className="font-semibold text-foreground">{s.recipient_org}</span>,
     },
     {
       key: "email",
       header: "Email",
       sortValue: (s) => s.recipient_email,
-      render: (s) => <span className="text-xs text-slate-600">{s.recipient_email}</span>,
+      render: (s) => <span className="text-xs text-muted-foreground">{s.recipient_email}</span>,
     },
-    { key: "scope", header: "Access scope", render: (s) => <span className="text-xs text-slate-700">{s.access_scope}</span> },
-    { key: "exp", header: "Expires", sortValue: (s) => s.expires_on, render: (s) => <span className="text-xs text-slate-600">{s.expires_on}</span> },
-    { key: "status", header: "Status", sortValue: (s) => s.status, render: (s) => <StatusBadge label={s.status} /> },
+    {
+      key: "scope",
+      header: "Access scope",
+      render: (s) => <span className="text-xs text-foreground">{s.access_scope}</span>,
+    },
+    {
+      key: "exp",
+      header: "Expires",
+      sortValue: (s) => s.expires_on,
+      render: (s) => <span className="text-xs text-muted-foreground">{s.expires_on}</span>,
+    },
+    {
+      key: "status",
+      header: "Status",
+      sortValue: (s) => s.status,
+      render: (s) => <StatusBadge label={s.status} />,
+    },
     {
       key: "act",
       header: "Revoke",
       align: "right",
       render: (s) => (
-        <button
+        <Button
           type="button"
-          onClick={async (e) => {
+          variant="ghost"
+          size="icon-xs"
+          onClick={(e) => {
             e.stopPropagation();
-            await api.deleteShare(s.id);
-            bump();
-            toast(`Revoked access for ${s.recipient_org}`);
+            setShareToRevoke(s);
           }}
           aria-label={`Revoke ${s.recipient_org}`}
-          className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+          className="text-muted-foreground hover:bg-danger-soft hover:text-danger"
         >
           <Trash2 className="h-3.5 w-3.5" />
-        </button>
+        </Button>
       ),
     },
   ];
@@ -188,37 +246,54 @@ export function AuthorizationPage({ initialTab = "decision" }: { initialTab?: Au
       key: "title",
       header: "Change / Delta",
       sortValue: (c) => c.title,
-      render: (c) => <span className="font-semibold text-slate-900">{c.title}</span>,
+      render: (c) => <span className="font-semibold text-foreground">{c.title}</span>,
     },
     {
       key: "type",
       header: "Type",
       nowrap: true,
       sortValue: (c) => c.change_type,
-      render: (c) => <span className="text-xs text-slate-600">{c.change_type}</span>,
+      render: (c) => <span className="text-xs text-muted-foreground">{c.change_type}</span>,
     },
     {
       key: "controls",
       header: "Controls",
       render: (c) => (
-        <span className="font-mono text-xs text-slate-700">
+        <span className="font-mono text-xs text-foreground">
           {c.affected_controls.join(", ") || "—"}
         </span>
       ),
     },
-    { key: "impact", header: "Impact", nowrap: true, sortValue: (c) => c.impact_level, render: (c) => <StatusBadge label={c.impact_level} /> },
-    { key: "status", header: "SIA Decision", nowrap: true, sortValue: (c) => c.sia_status, render: (c) => <StatusBadge label={c.sia_status} /> },
+    {
+      key: "impact",
+      header: "Impact",
+      nowrap: true,
+      sortValue: (c) => c.impact_level,
+      render: (c) => <StatusBadge label={c.impact_level} />,
+    },
+    {
+      key: "status",
+      header: "SIA Decision",
+      nowrap: true,
+      sortValue: (c) => c.sia_status,
+      render: (c) => <StatusBadge label={c.sia_status} />,
+    },
     {
       key: "act",
       header: "Evaluate SIA",
       align: "right",
       nowrap: true,
       render: (c) => (
-        <div className="flex items-center justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
+        <div
+          className="flex items-center justify-end gap-1.5"
+          onClick={(e) => e.stopPropagation()}
+        >
           {c.sia_status === "Pending SIA" && (
             <>
-              <button
+              <Button
                 type="button"
+                size="xs"
+                className="bg-success text-success-foreground hover:bg-success/90"
                 onClick={async () => {
                   try {
                     await api.updateChange(c.id, { sia_status: "Approved (No Re-ATO)" });
@@ -228,12 +303,14 @@ export function AuthorizationPage({ initialTab = "decision" }: { initialTab?: Au
                     toast(err instanceof Error ? err.message : "Failed to update SIA", "error");
                   }
                 }}
-                className="shrink-0 whitespace-nowrap rounded-md bg-emerald-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-emerald-700 cursor-pointer"
               >
                 Approve SIA
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
+                variant="outline"
+                size="xs"
+                className="text-warning hover:bg-warning-soft"
                 onClick={async () => {
                   try {
                     await api.updateChange(c.id, { sia_status: "Requires Re-Assessment" });
@@ -243,10 +320,9 @@ export function AuthorizationPage({ initialTab = "decision" }: { initialTab?: Au
                     toast(err instanceof Error ? err.message : "Failed to update SIA", "error");
                   }
                 }}
-                className="shrink-0 whitespace-nowrap rounded-md border border-[#d6dae2] bg-white px-2.5 py-1 text-xs font-medium text-amber-700 hover:bg-amber-50 cursor-pointer"
               >
                 Trigger Re-Test
-              </button>
+              </Button>
             </>
           )}
         </div>
@@ -259,32 +335,23 @@ export function AuthorizationPage({ initialTab = "decision" }: { initialTab?: Au
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1>Authorization</h1>
         <div className="flex flex-wrap gap-2">
-          <a
-            href={`/api/programs/${encodeURIComponent(activeProgramId)}/ssp/export/oscal`}
-            className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#d6dae2] bg-white px-3 text-[12.5px] font-medium text-[#1f2128] hover:border-[#bcc2cf] hover:bg-[#fafbfc]"
-          >
-            <Download className="h-3.5 w-3.5 text-[#5e6370]" />
-            Export OSCAL
-          </a>
+          <Button variant="outline" size="sm" asChild>
+            <a href={api.exportSspUrl(activeProgramId, "json")} download>
+              <Download className="h-3.5 w-3.5" />
+              Export OSCAL
+            </a>
+          </Button>
           {tab === "package-room" && (
-            <button
-              type="button"
-              onClick={() => setShareOpen(true)}
-              className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#0b5cff] px-3 text-[12.5px] font-medium text-white hover:bg-[#0a4fdb] cursor-pointer"
-            >
+            <Button type="button" size="sm" onClick={() => setShareOpen(true)}>
               <Plus className="h-3.5 w-3.5" />
               Grant access
-            </button>
+            </Button>
           )}
           {tab === "sia" && (
-            <button
-              type="button"
-              onClick={() => setChgOpen(true)}
-              className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#0b5cff] px-3 text-[12.5px] font-medium text-white hover:bg-[#0a4fdb] cursor-pointer"
-            >
+            <Button type="button" size="sm" onClick={() => setChgOpen(true)}>
               <Plus className="h-3.5 w-3.5" />
               Report change
-            </button>
+            </Button>
           )}
         </div>
       </div>
@@ -293,270 +360,368 @@ export function AuthorizationPage({ initialTab = "decision" }: { initialTab?: Au
         ariaLabel="Authorization views"
         tabs={[
           { id: "decision" as AuthTab, label: "ATO decision" },
-          { id: "package-room" as AuthTab, label: "Package room", count: bundle?.shares.length || 0 },
+          {
+            id: "package-room" as AuthTab,
+            label: "Package room",
+            count: bundle?.shares.length || 0,
+          },
           { id: "sia" as AuthTab, label: "Change SIA", count: bundle?.changes.length || 0 },
         ]}
         active={tab}
         onChange={switchTab}
       />
 
-      {tab === "decision" && bundle && (
-        <div className="space-y-6">
+      {loadError && (
+        <Alert variant="destructive">
+          <AlertCircle className="h-4 w-4" />
+          <AlertTitle>Unable to load authorization package</AlertTitle>
+          <AlertDescription>{loadError}</AlertDescription>
+        </Alert>
+      )}
+
+      {tab === "decision" && (
+        loading && !bundle ? (
           <div className="grid gap-6 lg:grid-cols-3">
-            <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-5 space-y-4">
-              <div className="flex items-center justify-between">
-                <h2 className="text-sm font-semibold text-slate-900">Authorization Readiness</h2>
-                <span className="text-sm font-bold text-blue-700">{bundle.package.readiness_pct}%</span>
-              </div>
-              <div className="space-y-3">
-                {bundle.checklist.map((item) => (
-                  <div key={item.key} className="flex items-start gap-2.5 rounded-lg border border-slate-100 bg-slate-50 p-3">
-                    {item.ready ? (
-                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-                    ) : (
-                      <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
-                    )}
-                    <div className="min-w-0">
-                      <div className="text-xs font-semibold text-slate-900">{item.label}</div>
-                      <div className="text-[11px] text-slate-500">{item.detail}</div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="min-w-0 lg:col-span-2 rounded-xl border border-slate-200 bg-white p-5 space-y-4">
-              <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
-                <div>
-                  <h2 className="text-sm font-semibold text-slate-900">Authorizing Official Determination</h2>
-                  <p className="text-[11.5px] text-slate-500">Click any field to update · Auto-saves immediately</p>
-                </div>
-                <StatusBadge label={bundle.package.decision_status} />
-              </div>
-              <div className="grid gap-4 sm:grid-cols-3">
-                <div>
-                  <div className="mb-1 text-xs font-medium text-slate-500">Decision type</div>
-                  <EditableSelect
-                    ariaLabel="Decision type"
-                    value={bundle.package.decision_type}
-                    onSave={(next) => saveDecisionPatch({ decision_type: next }, "Decision type updated")}
-                    options={[
-                      { value: "ATO", label: "ATO" },
-                      { value: "IATT", label: "IATT" },
-                      { value: "IATT -> ATO", label: "IATT → ATO" },
-                      { value: "ATO with Conditions", label: "ATO with Conditions" },
-                      { value: "DATO", label: "DATO" },
-                    ]}
-                  />
-                </div>
-                <div>
-                  <div className="mb-1 text-xs font-medium text-slate-500">Status</div>
-                  <EditableSelect
-                    ariaLabel="Decision status"
-                    value={bundle.package.decision_status}
-                    onSave={(next) => saveDecisionPatch({ decision_status: next }, "Authorization status updated")}
-                    renderValue={(sel) => <StatusBadge label={sel?.label || bundle.package.decision_status} />}
-                    options={["In Preparation", "In Assessment", "Authorized", "Conditioned", "Denied"].map((v) => ({
-                      value: v,
-                      label: v,
-                    }))}
-                  />
-                </div>
-                <div>
-                  <div className="mb-1 text-xs font-medium text-slate-500">Authorizing Official</div>
-                  <EditableText
-                    value={bundle.package.ao_name}
-                    ariaLabel="Authorizing Official"
-                    onSave={(next) => saveDecisionPatch({ ao_name: next }, "Authorizing Official updated")}
-                  />
-                </div>
-              </div>
-              <div>
-                <div className="mb-1 text-xs font-medium text-slate-500">SCA Recommendation</div>
-                <EditableText
-                  value={bundle.package.sca_recommendation}
-                  ariaLabel="SCA Recommendation"
-                  placeholder="Click to enter SCA recommendation…"
-                  onSave={(next) => saveDecisionPatch({ sca_recommendation: next }, "SCA recommendation saved")}
-                />
-              </div>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <div className="mb-1 text-xs font-medium text-slate-500">Issued date</div>
-                  <EditableDate
-                    value={bundle.package.issued_on || "2026-11-15"}
-                    ariaLabel="Authorization issued date"
-                    onSave={(next) => saveDecisionPatch({ issued_on: next }, "Issued date saved")}
-                  />
-                </div>
-                <div>
-                  <div className="mb-1 text-xs font-medium text-slate-500">Expiration date</div>
-                  <EditableDate
-                    value={bundle.package.expires_on || "2029-11-15"}
-                    ariaLabel="Authorization expiration date"
-                    onSave={(next) => saveDecisionPatch({ expires_on: next }, "Expiration date saved")}
-                  />
-                </div>
-              </div>
-              <div>
-                <div className="mb-1 text-xs font-medium text-slate-500">Conditions / AO Stipulations</div>
-                <EditableProse
-                  value={bundle.package.conditions}
-                  ariaLabel="Conditions or AO stipulations"
-                  rows={3}
-                  placeholder="Click to record AO stipulations or conditions…"
-                  onSave={(next) => saveDecisionPatch({ conditions: next }, "Conditions saved")}
-                />
-              </div>
-            </div>
+            <Skeleton className="h-72 w-full rounded-xl" />
+            <Skeleton className="h-72 w-full rounded-xl lg:col-span-2" />
           </div>
-
-          <div className="grid gap-6 lg:grid-cols-2">
-            <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <h2 className="text-sm font-semibold text-slate-900">
-                    Conditions of Authorization ({ledger.conditions.length})
-                  </h2>
-                  <p className="text-xs text-slate-500">
-                    Track AO stipulations tied to POA&amp;M milestones and closure dates.
-                  </p>
-                </div>
-              </div>
-              {ledger.conditions.length === 0 ? (
-                <div className="rounded-lg border border-dashed border-slate-200 bg-slate-50 px-3 py-4 text-center text-xs text-slate-500">
-                  No structured conditions recorded yet.
-                </div>
-              ) : (
-                <div className="divide-y divide-slate-100">
-                  {ledger.conditions.map((c) => {
-                    const nextStatus = c.status === "Satisfied" ? "Open" : "Satisfied";
-                    return (
-                      <div key={c.id} className="flex items-start justify-between gap-3 py-2.5 text-xs">
+        ) : (
+          bundle && (
+            <div className="space-y-6">
+              <div className="grid gap-6 lg:grid-cols-3">
+                <Card className="min-w-0 py-5">
+                  <CardHeader className="px-5 pb-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <CardTitle className="text-sm">Authorization Readiness</CardTitle>
+                      <span className="num text-sm font-bold text-primary">
+                        {bundle.package.readiness_pct}%
+                      </span>
+                    </div>
+                    <Progress value={bundle.package.readiness_pct} className="mt-2 h-1.5" />
+                  </CardHeader>
+                  <CardContent className="space-y-3 px-5">
+                    {bundle.checklist.map((item) => (
+                      <div
+                        key={item.key}
+                        className="flex items-start gap-2.5 rounded-lg border border-border bg-muted/40 p-3"
+                      >
+                        {item.ready ? (
+                          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" />
+                        ) : (
+                          <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+                        )}
                         <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="font-mono font-semibold text-blue-700">{c.code}</span>
-                            {c.poam_code && (
-                              <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10.5px] text-slate-600">
-                                {c.poam_code}
-                              </span>
-                            )}
-                            {c.due_date && (
-                              <span className="text-[11px] text-slate-500">Due {c.due_date}</span>
+                          <div className="text-xs font-semibold text-foreground">{item.label}</div>
+                          <div className="text-[11px] text-muted-foreground">{item.detail}</div>
+                        </div>
+                      </div>
+                    ))}
+                  </CardContent>
+                </Card>
+
+                <Card className="min-w-0 lg:col-span-2 py-5">
+                  <CardHeader className="border-b border-border px-5 pb-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <CardTitle className="text-sm">
+                          Authorizing Official Determination
+                        </CardTitle>
+                        <CardDescription className="text-[11.5px]">
+                          Click any field to update · Auto-saves immediately
+                        </CardDescription>
+                      </div>
+                      <StatusBadge label={bundle.package.decision_status} />
+                    </div>
+                  </CardHeader>
+                  <CardContent className="space-y-4 px-5 pt-4">
+                    <div className="grid gap-4 sm:grid-cols-3">
+                      <div>
+                        <div className="mb-1 text-xs font-medium text-muted-foreground">
+                          Decision type
+                        </div>
+                        <EditableSelect
+                          ariaLabel="Decision type"
+                          value={bundle.package.decision_type}
+                          onSave={(next) =>
+                            saveDecisionPatch({ decision_type: next }, "Decision type updated")
+                          }
+                          options={[
+                            { value: "ATO", label: "ATO" },
+                            { value: "IATT", label: "IATT" },
+                            { value: "IATT -> ATO", label: "IATT → ATO" },
+                            { value: "ATO with Conditions", label: "ATO with Conditions" },
+                            { value: "DATO", label: "DATO" },
+                          ]}
+                        />
+                      </div>
+                      <div>
+                        <div className="mb-1 text-xs font-medium text-muted-foreground">
+                          Status
+                        </div>
+                        <EditableSelect
+                          ariaLabel="Decision status"
+                          value={bundle.package.decision_status}
+                          onSave={(next) =>
+                            saveDecisionPatch(
+                              { decision_status: next },
+                              "Authorization status updated",
+                            )
+                          }
+                          renderValue={(sel) => (
+                            <StatusBadge label={sel?.label || bundle.package.decision_status} />
+                          )}
+                          options={toSelectOptions([
+                            "In Preparation",
+                            "In Assessment",
+                            "Authorized",
+                            "Conditioned",
+                            "Denied",
+                          ])}
+                        />
+                      </div>
+                      <div>
+                        <div className="mb-1 text-xs font-medium text-muted-foreground">
+                          Authorizing Official
+                        </div>
+                        <EditableText
+                          value={bundle.package.ao_name}
+                          ariaLabel="Authorizing Official"
+                          onSave={(next) =>
+                            saveDecisionPatch({ ao_name: next }, "Authorizing Official updated")
+                          }
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <div className="mb-1 text-xs font-medium text-muted-foreground">
+                        SCA Recommendation
+                      </div>
+                      <EditableText
+                        value={bundle.package.sca_recommendation}
+                        ariaLabel="SCA Recommendation"
+                        placeholder="Click to enter SCA recommendation…"
+                        onSave={(next) =>
+                          saveDecisionPatch(
+                            { sca_recommendation: next },
+                            "SCA recommendation saved",
+                          )
+                        }
+                      />
+                    </div>
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <div>
+                        <div className="mb-1 text-xs font-medium text-muted-foreground">
+                          Issued date
+                        </div>
+                        <EditableDate
+                          value={bundle.package.issued_on || "2026-11-15"}
+                          ariaLabel="Authorization issued date"
+                          onSave={(next) =>
+                            saveDecisionPatch({ issued_on: next }, "Issued date saved")
+                          }
+                        />
+                      </div>
+                      <div>
+                        <div className="mb-1 text-xs font-medium text-muted-foreground">
+                          Expiration date
+                        </div>
+                        <EditableDate
+                          value={bundle.package.expires_on || "2029-11-15"}
+                          ariaLabel="Authorization expiration date"
+                          onSave={(next) =>
+                            saveDecisionPatch({ expires_on: next }, "Expiration date saved")
+                          }
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <div className="mb-1 text-xs font-medium text-muted-foreground">
+                        Conditions / AO Stipulations
+                      </div>
+                      <EditableProse
+                        value={bundle.package.conditions}
+                        ariaLabel="Conditions or AO stipulations"
+                        rows={3}
+                        placeholder="Click to record AO stipulations or conditions…"
+                        onSave={(next) =>
+                          saveDecisionPatch({ conditions: next }, "Conditions saved")
+                        }
+                      />
+                    </div>
+                  </CardContent>
+                </Card>
+              </div>
+
+              <div className="grid gap-6 lg:grid-cols-2">
+                <Card className="py-5">
+                  <CardHeader className="px-5 pb-3">
+                    <CardTitle className="text-sm">
+                      Conditions of Authorization ({ledger.conditions.length})
+                    </CardTitle>
+                    <CardDescription className="text-xs">
+                      Track AO stipulations tied to POA&amp;M milestones and closure dates.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-3 px-5">
+                    {ledger.conditions.length === 0 ? (
+                      <div className="rounded-lg border border-dashed border-border bg-muted/40 px-3 py-4 text-center text-xs text-muted-foreground">
+                        No structured conditions recorded yet.
+                      </div>
+                    ) : (
+                      <div className="divide-y divide-border">
+                        {ledger.conditions.map((c) => {
+                          const nextStatus = c.status === "Satisfied" ? "Open" : "Satisfied";
+                          return (
+                            <div
+                              key={c.id}
+                              className="flex items-start justify-between gap-3 py-2.5 text-xs"
+                            >
+                              <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="font-mono font-semibold text-primary">
+                                    {c.code}
+                                  </span>
+                                  {c.poam_code && (
+                                    <Badge
+                                      variant="secondary"
+                                      className="font-mono text-[10.5px]"
+                                    >
+                                      {c.poam_code}
+                                    </Badge>
+                                  )}
+                                  {c.due_date && (
+                                    <span className="text-[11px] text-muted-foreground">
+                                      Due {c.due_date}
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="mt-1 text-foreground">{c.description}</div>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  try {
+                                    await api.updateAuthCondition(c.id, nextStatus);
+                                    toast(`Condition ${c.code} marked ${nextStatus}`);
+                                    bump();
+                                  } catch (err) {
+                                    toast(
+                                      err instanceof Error
+                                        ? err.message
+                                        : "Failed to update condition",
+                                      "error",
+                                    );
+                                  }
+                                }}
+                                className="shrink-0 cursor-pointer"
+                              >
+                                <StatusBadge label={c.status} />
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                    <form
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        if (!condDesc.trim()) return;
+                        setCondBusy(true);
+                        try {
+                          await api.createAuthCondition(activeProgramId, {
+                            description: condDesc.trim(),
+                            poam_code: condPoam.trim() || undefined,
+                            due_date: condDue || undefined,
+                          });
+                          toast("Condition of authorization added");
+                          setCondDesc("");
+                          setCondPoam("");
+                          setCondDue("");
+                          bump();
+                        } catch (err) {
+                          toast(
+                            err instanceof Error ? err.message : "Failed to add condition",
+                            "error",
+                          );
+                        } finally {
+                          setCondBusy(false);
+                        }
+                      }}
+                      className="grid grid-cols-1 gap-2 sm:grid-cols-3 border-t border-border pt-3"
+                    >
+                      <Input
+                        required
+                        value={condDesc}
+                        onChange={(e) => setCondDesc(e.target.value)}
+                        placeholder="Condition stipulation…"
+                        className="sm:col-span-3 h-8 text-xs"
+                      />
+                      <Input
+                        value={condPoam}
+                        onChange={(e) => setCondPoam(e.target.value)}
+                        placeholder="POA&M code (optional)"
+                        className="h-8 text-xs font-mono"
+                      />
+                      <DatePicker
+                        value={condDue}
+                        onChange={setCondDue}
+                        placeholder="Due date…"
+                        ariaLabel="Condition due date"
+                      />
+                      <Button type="submit" size="sm" disabled={condBusy} className="h-8">
+                        {condBusy ? "Adding…" : "+ Add condition"}
+                      </Button>
+                    </form>
+                  </CardContent>
+                </Card>
+
+                <Card className="py-5">
+                  <CardHeader className="px-5 pb-3">
+                    <CardTitle className="text-sm">
+                      Authorization Decision Ledger ({ledger.decisions.length})
+                    </CardTitle>
+                    <CardDescription className="text-xs">
+                      Immutable history of IATT, ATO, and AO gate determinations.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="px-5">
+                    {ledger.decisions.length === 0 ? (
+                      <div className="rounded-lg border border-dashed border-border bg-muted/40 px-3 py-4 text-center text-xs text-muted-foreground">
+                        No historical authorization decisions logged yet. Sign an AO gate decision on
+                        Lifecycle to append entries.
+                      </div>
+                    ) : (
+                      <div className="divide-y divide-border">
+                        {ledger.decisions.map((d) => (
+                          <div key={d.id} className="py-2.5 text-xs space-y-1">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex items-center gap-2">
+                                <span className="font-mono font-semibold text-primary">
+                                  {d.decision_type}
+                                </span>
+                                <span className="font-medium text-foreground">
+                                  AO: {d.ao_name}
+                                </span>
+                              </div>
+                              <StatusBadge label={d.status} />
+                            </div>
+                            <div className="text-[11px] text-muted-foreground">
+                              Issued {d.issued_on || d.created_at.slice(0, 10)} · Expires{" "}
+                              {d.expires_on || "TBD"}
+                            </div>
+                            {d.conditions_summary && (
+                              <div className="text-foreground">{d.conditions_summary}</div>
                             )}
                           </div>
-                          <div className="mt-1 text-slate-800">{c.description}</div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            try {
-                              await api.updateAuthCondition(c.id, nextStatus);
-                              toast(`Condition ${c.code} marked ${nextStatus}`);
-                              bump();
-                            } catch (err) {
-                              toast(err instanceof Error ? err.message : "Failed to update condition", "error");
-                            }
-                          }}
-                          className="shrink-0 cursor-pointer"
-                        >
-                          <StatusBadge label={c.status} />
-                        </button>
+                        ))}
                       </div>
-                    );
-                  })}
-                </div>
-              )}
-              <form
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  if (!condDesc.trim()) return;
-                  setCondBusy(true);
-                  try {
-                    await api.createAuthCondition(activeProgramId, {
-                      description: condDesc.trim(),
-                      poam_code: condPoam.trim() || undefined,
-                      due_date: condDue || undefined,
-                    });
-                    toast("Condition of authorization added");
-                    setCondDesc("");
-                    setCondPoam("");
-                    setCondDue("");
-                    bump();
-                  } catch (err) {
-                    toast(err instanceof Error ? err.message : "Failed to add condition", "error");
-                  } finally {
-                    setCondBusy(false);
-                  }
-                }}
-                className="grid grid-cols-1 gap-2 sm:grid-cols-3 border-t border-slate-100 pt-3"
-              >
-                <input
-                  required
-                  value={condDesc}
-                  onChange={(e) => setCondDesc(e.target.value)}
-                  placeholder="Condition stipulation…"
-                  className="sm:col-span-3 h-8 rounded-lg border border-slate-300 px-2.5 text-xs"
-                />
-                <input
-                  value={condPoam}
-                  onChange={(e) => setCondPoam(e.target.value)}
-                  placeholder="POA&M code (optional)"
-                  className="h-8 rounded-lg border border-slate-300 px-2.5 text-xs font-mono"
-                />
-                <input
-                  type="date"
-                  value={condDue}
-                  onChange={(e) => setCondDue(e.target.value)}
-                  className="h-8 rounded-lg border border-slate-300 px-2.5 text-xs"
-                />
-                <button
-                  type="submit"
-                  disabled={condBusy}
-                  className="h-8 rounded-lg bg-blue-600 px-3 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-60 cursor-pointer"
-                >
-                  {condBusy ? "Adding…" : "+ Add condition"}
-                </button>
-              </form>
-            </div>
-
-            <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-3">
-              <div>
-                <h2 className="text-sm font-semibold text-slate-900">
-                  Authorization Decision Ledger ({ledger.decisions.length})
-                </h2>
-                <p className="text-xs text-slate-500">
-                  Immutable history of IATT, ATO, and AO gate determinations.
-                </p>
+                    )}
+                  </CardContent>
+                </Card>
               </div>
-              {ledger.decisions.length === 0 ? (
-                <div className="rounded-lg border border-dashed border-slate-200 bg-slate-50 px-3 py-4 text-center text-xs text-slate-500">
-                  No historical authorization decisions logged yet. Sign an AO gate decision on Lifecycle to append entries.
-                </div>
-              ) : (
-                <div className="divide-y divide-slate-100">
-                  {ledger.decisions.map((d) => (
-                    <div key={d.id} className="py-2.5 text-xs space-y-1">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono font-semibold text-blue-700">{d.decision_type}</span>
-                          <span className="font-medium text-slate-900">AO: {d.ao_name}</span>
-                        </div>
-                        <StatusBadge label={d.status} />
-                      </div>
-                      <div className="text-[11px] text-slate-500">
-                        Issued {d.issued_on || d.created_at.slice(0, 10)} · Expires {d.expires_on || "TBD"}
-                      </div>
-                      {d.conditions_summary && (
-                        <div className="text-slate-700">{d.conditions_summary}</div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
             </div>
-          </div>
-        </div>
+          )
+        )
       )}
 
       {tab === "package-room" && (
@@ -566,25 +731,25 @@ export function AuthorizationPage({ initialTab = "decision" }: { initialTab?: Au
               {
                 title: "System Security Plan (HTML)",
                 desc: "13-section printable SSP & Section 11 appendix",
-                href: `/api/programs/${encodeURIComponent(activeProgramId)}/ssp/export/html`,
+                href: api.exportSspUrl(activeProgramId, "html"),
                 badge: "SSP",
               },
               {
                 title: "OSCAL SSP JSON",
                 desc: "Machine-readable NIST OSCAL system-security-plan",
-                href: `/api/programs/${encodeURIComponent(activeProgramId)}/ssp/export/oscal`,
+                href: api.exportSspUrl(activeProgramId, "json"),
                 badge: "OSCAL",
               },
               {
                 title: "OSCAL POA&M JSON",
                 desc: "Open POA&M items, milestones & date slips",
-                href: `/api/programs/${encodeURIComponent(activeProgramId)}/poam/export/oscal`,
+                href: api.exportPoamOscalUrl(activeProgramId),
                 badge: "POA&M",
               },
               {
                 title: "DISA STIG Checklist (.ckl)",
                 desc: "Latest enclave STIG rule checklist export",
-                href: `/api/programs/${encodeURIComponent(activeProgramId)}/stig/export.ckl`,
+                href: api.exportStigCklUrl(activeProgramId),
                 badge: "STIG",
               },
             ].map((art) => (
@@ -592,26 +757,33 @@ export function AuthorizationPage({ initialTab = "decision" }: { initialTab?: Au
                 key={art.title}
                 href={art.href}
                 download
-                className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-4 transition hover:border-blue-300 hover:shadow-xs"
+                className="flex flex-col justify-between rounded-xl border border-border bg-card p-4 transition hover:border-primary/50 hover:shadow-xs"
               >
                 <div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="rounded bg-blue-50 px-2 py-0.5 font-mono text-[10.5px] font-semibold text-blue-700">
+                    <Badge
+                      variant="secondary"
+                      className="bg-info-soft text-primary font-mono text-[10.5px]"
+                    >
                       {art.badge}
-                    </span>
-                    <Download className="h-3.5 w-3.5 text-slate-400" />
+                    </Badge>
+                    <Download className="h-3.5 w-3.5 text-muted-foreground" />
                   </div>
-                  <div className="mt-2 text-xs font-semibold text-slate-900">{art.title}</div>
-                  <div className="mt-0.5 text-[11px] text-slate-500">{art.desc}</div>
+                  <div className="mt-2 text-xs font-semibold text-foreground">{art.title}</div>
+                  <div className="mt-0.5 text-[11px] text-muted-foreground">{art.desc}</div>
                 </div>
               </a>
             ))}
           </div>
-          <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs text-slate-600">
-            <Lock className="h-4 w-4 text-blue-600" />
-            Controlled external access for AO Boards, Independent SCAs, and Partner Program Offices.
-          </div>
+          <Card className="py-3">
+            <CardContent className="flex items-center gap-2 px-4 text-xs text-muted-foreground">
+              <Lock className="h-4 w-4 text-primary" />
+              Controlled external access for AO Boards, Independent SCAs, and Partner Program
+              Offices.
+            </CardContent>
+          </Card>
           <DataTable
+            loading={loading}
             rows={bundle?.shares || []}
             columns={shareCols}
             rowKey={(s) => s.id}
@@ -623,6 +795,7 @@ export function AuthorizationPage({ initialTab = "decision" }: { initialTab?: Au
 
       {tab === "sia" && (
         <DataTable
+          loading={loading}
           rows={bundle?.changes || []}
           columns={changeCols}
           rowKey={(c) => c.id}
@@ -637,35 +810,61 @@ export function AuthorizationPage({ initialTab = "decision" }: { initialTab?: Au
         title="Grant Package Room access"
         footer={
           <>
-            <button type="button" onClick={() => setShareOpen(false)} className="rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-medium text-slate-700 cursor-pointer">Cancel</button>
-            <button type="submit" form="share-form" className="rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-blue-700 cursor-pointer">Grant access</button>
+            <Button type="button" variant="outline" size="sm" onClick={() => setShareOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" form="share-form" size="sm">
+              Grant access
+            </Button>
           </>
         }
       >
         <form id="share-form" onSubmit={handleGrantShare} className="space-y-3">
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">Recipient organization</label>
-            <input type="text" required value={sOrg} onChange={(e) => setSOrg(e.target.value)} placeholder="USAF 46th Test Squadron" className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+          <div className="space-y-1.5">
+            <Label htmlFor="share-org" className="text-xs">
+              Recipient organization
+            </Label>
+            <Input
+              id="share-org"
+              type="text"
+              required
+              value={sOrg}
+              onChange={(e) => setSOrg(e.target.value)}
+              placeholder="USAF 46th Test Squadron"
+            />
           </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">Recipient email</label>
-            <input type="email" required value={sEmail} onChange={(e) => setSEmail(e.target.value)} placeholder="sca-office@us.af.mil" className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+          <div className="space-y-1.5">
+            <Label htmlFor="share-email" className="text-xs">
+              Recipient email
+            </Label>
+            <Input
+              id="share-email"
+              type="email"
+              required
+              value={sEmail}
+              onChange={(e) => setSEmail(e.target.value)}
+              placeholder="sca-office@us.af.mil"
+            />
           </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">Access scope</label>
+          <div className="space-y-1.5">
+            <Label className="text-xs">Access scope</Label>
             <Select
               value={sScope}
               onChange={setSScope}
-              options={[
+              options={toSelectOptions([
                 "Full Authorization Package (SSP + SAR + POA&M)",
                 "Assessment Evidence & STIG Checklists",
                 "Executive ATO Summary & POA&M",
-              ].map((v) => ({ value: v, label: v }))}
+              ])}
             />
           </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">Access expires</label>
-            <DatePicker value={sExpires} onChange={setSExpires} ariaLabel="Share expiration date" />
+          <div className="space-y-1.5">
+            <Label className="text-xs">Access expires</Label>
+            <DatePicker
+              value={sExpires}
+              onChange={setSExpires}
+              ariaLabel="Share expiration date"
+            />
           </div>
         </form>
       </Dialog>
@@ -676,36 +875,111 @@ export function AuthorizationPage({ initialTab = "decision" }: { initialTab?: Au
         title="Report system change (Security Impact Analysis)"
         footer={
           <>
-            <button type="button" onClick={() => setChgOpen(false)} className="rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-medium text-slate-700 cursor-pointer">Cancel</button>
-            <button type="submit" form="chg-form" className="rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-blue-700 cursor-pointer">Submit SIA</button>
+            <Button type="button" variant="outline" size="sm" onClick={() => setChgOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" form="chg-form" size="sm">
+              Submit SIA
+            </Button>
           </>
         }
       >
         <form id="chg-form" onSubmit={handleReportChange} className="space-y-3">
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">Change summary</label>
-            <input type="text" required value={cTitle} onChange={(e) => setCTitle(e.target.value)} placeholder="Update kernel & OpenSSL FIPS module across LRU-001" className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+          <div className="space-y-1.5">
+            <Label htmlFor="chg-title" className="text-xs">
+              Change summary
+            </Label>
+            <Input
+              id="chg-title"
+              type="text"
+              required
+              value={cTitle}
+              onChange={(e) => setCTitle(e.target.value)}
+              placeholder="Update kernel & OpenSSL FIPS module across LRU-001"
+            />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Change category</label>
-              <Select value={cType} onChange={setCType} options={["Software / Patch", "Network / PPSM", "Hardware / LRU", "Crypto / Firmware"].map((v) => ({ value: v, label: v }))} />
+            <div className="space-y-1.5">
+              <Label className="text-xs">Change category</Label>
+              <Select
+                value={cType}
+                onChange={setCType}
+                options={toSelectOptions([
+                  "Software / Patch",
+                  "Network / PPSM",
+                  "Hardware / LRU",
+                  "Crypto / Firmware",
+                ])}
+              />
             </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Estimated impact</label>
-              <Select value={cImpact} onChange={setCImpact} options={["Minor", "Moderate", "Major"].map((v) => ({ value: v, label: v }))} />
+            <div className="space-y-1.5">
+              <Label className="text-xs">Estimated impact</Label>
+              <Select
+                value={cImpact}
+                onChange={setCImpact}
+                options={toSelectOptions(["Minor", "Moderate", "Major"])}
+              />
             </div>
           </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">Affected controls</label>
-            <input type="text" value={cCtls} onChange={(e) => setCCtls(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+          <div className="space-y-1.5">
+            <Label htmlFor="chg-ctls" className="text-xs">
+              Affected controls
+            </Label>
+            <Input
+              id="chg-ctls"
+              type="text"
+              value={cCtls}
+              onChange={(e) => setCCtls(e.target.value)}
+            />
           </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">Impact notes</label>
-            <textarea rows={2} value={cNote} onChange={(e) => setCNote(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+          <div className="space-y-1.5">
+            <Label htmlFor="chg-note" className="text-xs">
+              Impact notes
+            </Label>
+            <Textarea
+              id="chg-note"
+              rows={2}
+              value={cNote}
+              onChange={(e) => setCNote(e.target.value)}
+            />
           </div>
         </form>
       </Dialog>
+
+      <ConfirmDialog
+        open={!!shareToRevoke}
+        title={
+          shareToRevoke
+            ? `Revoke access for ${shareToRevoke.recipient_org}?`
+            : "Revoke Package Room access?"
+        }
+        message={
+          shareToRevoke
+            ? `This immediately revokes Package Room access for ${shareToRevoke.recipient_email}.`
+            : ""
+        }
+        confirmLabel="Revoke access"
+        tone="danger"
+        busy={revokingShare}
+        onCancel={() => setShareToRevoke(null)}
+        onConfirm={async () => {
+          if (!shareToRevoke) return;
+          setRevokingShare(true);
+          try {
+            await api.deleteShare(shareToRevoke.id);
+            toast(`Revoked access for ${shareToRevoke.recipient_org}`);
+            setShareToRevoke(null);
+            bump();
+          } catch (err) {
+            toast(
+              err instanceof Error ? err.message : "Failed to revoke package share",
+              "error",
+            );
+          } finally {
+            setRevokingShare(false);
+          }
+        }}
+      />
     </div>
   );
 }

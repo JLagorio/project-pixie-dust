@@ -1,6 +1,8 @@
-use rusqlite::Connection;
+use rusqlite::{params, Connection};
 
 use crate::error::AppResult;
+use crate::services::assurance::canonical_control_family;
+use crate::state::now_iso;
 
 pub fn migrate(conn: &Connection) -> AppResult<()> {
     conn.execute_batch(
@@ -31,7 +33,12 @@ pub fn migrate(conn: &Connection) -> AppResult<()> {
             description     TEXT NOT NULL DEFAULT '',
             archived        INTEGER NOT NULL DEFAULT 0,
             created_at      TEXT NOT NULL,
-            updated_at      TEXT NOT NULL
+            updated_at      TEXT NOT NULL,
+            business_line   TEXT NOT NULL DEFAULT 'AD',
+            sponsor         TEXT NOT NULL DEFAULT '',
+            start_date      TEXT NOT NULL DEFAULT '',
+            target_date     TEXT NOT NULL DEFAULT '',
+            roles_json      TEXT NOT NULL DEFAULT '{}'
         );
 
         CREATE TABLE IF NOT EXISTS program_roles (
@@ -43,16 +50,18 @@ pub fn migrate(conn: &Connection) -> AppResult<()> {
         );
 
         CREATE TABLE IF NOT EXISTS systems (
-            id            TEXT PRIMARY KEY,
-            program_id    TEXT NOT NULL REFERENCES programs(id) ON DELETE CASCADE,
-            code          TEXT NOT NULL,
-            name          TEXT NOT NULL,
-            kind          TEXT NOT NULL DEFAULT 'Subsystem',
-            baseline_name TEXT NOT NULL DEFAULT 'NIST SP 800-53 Rev 5 High',
-            owner         TEXT NOT NULL DEFAULT '',
-            status        TEXT NOT NULL DEFAULT 'Active',
-            description   TEXT NOT NULL DEFAULT '',
-            created_at    TEXT NOT NULL
+            id               TEXT PRIMARY KEY,
+            program_id       TEXT NOT NULL REFERENCES programs(id) ON DELETE CASCADE,
+            code             TEXT NOT NULL,
+            name             TEXT NOT NULL,
+            kind             TEXT NOT NULL DEFAULT 'Subsystem',
+            baseline_name    TEXT NOT NULL DEFAULT 'NIST SP 800-53 Rev 5 High',
+            owner            TEXT NOT NULL DEFAULT '',
+            status           TEXT NOT NULL DEFAULT 'Active',
+            description      TEXT NOT NULL DEFAULT '',
+            created_at       TEXT NOT NULL,
+            parent_system_id TEXT NOT NULL DEFAULT '',
+            boundary_status  TEXT NOT NULL DEFAULT 'In Boundary'
         );
 
         CREATE TABLE IF NOT EXISTS controls (
@@ -62,13 +71,16 @@ pub fn migrate(conn: &Connection) -> AppResult<()> {
             title                 TEXT NOT NULL,
             family                TEXT NOT NULL,
             baseline_status       TEXT NOT NULL DEFAULT 'In baseline',
-            implementation_status TEXT NOT NULL DEFAULT 'Partially Implemented',
+            implementation_status TEXT NOT NULL DEFAULT 'Partially implemented',
             assessment_status     TEXT NOT NULL DEFAULT 'Not assessed',
             responsibility        TEXT NOT NULL DEFAULT 'System-specific',
             owner                 TEXT NOT NULL DEFAULT '',
             narrative             TEXT NOT NULL DEFAULT '',
             parameter_values      TEXT NOT NULL DEFAULT '',
             updated_at            TEXT NOT NULL,
+            sort_key              TEXT NOT NULL DEFAULT '',
+            provider_id           TEXT NOT NULL DEFAULT '',
+            tailoring_rationale   TEXT NOT NULL DEFAULT '',
             UNIQUE(program_id, code)
         );
 
@@ -83,6 +95,7 @@ pub fn migrate(conn: &Connection) -> AppResult<()> {
             owner         TEXT NOT NULL DEFAULT '',
             status        TEXT NOT NULL DEFAULT 'Approved',
             created_at    TEXT NOT NULL,
+            origin        TEXT NOT NULL DEFAULT 'Customer-specific',
             UNIQUE(program_id, code)
         );
 
@@ -137,19 +150,21 @@ pub fn migrate(conn: &Connection) -> AppResult<()> {
         );
 
         CREATE TABLE IF NOT EXISTS findings (
-            id            TEXT PRIMARY KEY,
-            program_id    TEXT NOT NULL REFERENCES programs(id) ON DELETE CASCADE,
-            assessment_id TEXT REFERENCES assessments(id) ON DELETE SET NULL,
-            title         TEXT NOT NULL,
-            kind          TEXT NOT NULL DEFAULT 'Operational issue',
-            severity      TEXT NOT NULL DEFAULT 'Moderate',
-            control_code  TEXT NOT NULL DEFAULT '',
-            asset         TEXT NOT NULL DEFAULT '',
-            status        TEXT NOT NULL DEFAULT 'Open',
-            owner         TEXT NOT NULL DEFAULT '',
-            due_date      TEXT NOT NULL DEFAULT '',
-            description   TEXT NOT NULL DEFAULT '',
-            created_at    TEXT NOT NULL
+            id                 TEXT PRIMARY KEY,
+            program_id         TEXT NOT NULL REFERENCES programs(id) ON DELETE CASCADE,
+            assessment_id      TEXT REFERENCES assessments(id) ON DELETE SET NULL,
+            title              TEXT NOT NULL,
+            kind               TEXT NOT NULL DEFAULT 'Operational issue',
+            severity           TEXT NOT NULL DEFAULT 'Moderate',
+            control_code       TEXT NOT NULL DEFAULT '',
+            asset              TEXT NOT NULL DEFAULT '',
+            status             TEXT NOT NULL DEFAULT 'Open',
+            owner              TEXT NOT NULL DEFAULT '',
+            due_date           TEXT NOT NULL DEFAULT '',
+            description        TEXT NOT NULL DEFAULT '',
+            created_at         TEXT NOT NULL,
+            deactivated_reason TEXT NOT NULL DEFAULT '',
+            reactivate_on      TEXT NOT NULL DEFAULT ''
         );
 
         CREATE TABLE IF NOT EXISTS stig_rules (
@@ -168,21 +183,23 @@ pub fn migrate(conn: &Connection) -> AppResult<()> {
         );
 
         CREATE TABLE IF NOT EXISTS risks (
-            id           TEXT PRIMARY KEY,
-            program_id   TEXT NOT NULL REFERENCES programs(id) ON DELETE CASCADE,
-            title        TEXT NOT NULL,
-            severity     TEXT NOT NULL DEFAULT 'Moderate',
-            likelihood   TEXT NOT NULL DEFAULT 'Low',
-            impact       TEXT NOT NULL DEFAULT 'Moderate',
-            status       TEXT NOT NULL DEFAULT 'Open',
-            owner        TEXT NOT NULL DEFAULT '',
-            control_code TEXT NOT NULL DEFAULT '',
-            finding_id   TEXT,
-            poam_id      TEXT,
-            due_date     TEXT NOT NULL DEFAULT '',
-            ao_decision  TEXT,
-            rationale    TEXT NOT NULL DEFAULT '',
-            created_at   TEXT NOT NULL
+            id             TEXT PRIMARY KEY,
+            program_id     TEXT NOT NULL REFERENCES programs(id) ON DELETE CASCADE,
+            title          TEXT NOT NULL,
+            severity       TEXT NOT NULL DEFAULT 'Moderate',
+            likelihood     TEXT NOT NULL DEFAULT 'Low',
+            impact         TEXT NOT NULL DEFAULT 'Moderate',
+            status         TEXT NOT NULL DEFAULT 'Open',
+            owner          TEXT NOT NULL DEFAULT '',
+            control_code   TEXT NOT NULL DEFAULT '',
+            finding_id     TEXT,
+            poam_id        TEXT,
+            due_date       TEXT NOT NULL DEFAULT '',
+            ao_decision    TEXT,
+            rationale      TEXT NOT NULL DEFAULT '',
+            created_at     TEXT NOT NULL,
+            response       TEXT NOT NULL DEFAULT 'Mitigate',
+            accepted_until TEXT NOT NULL DEFAULT ''
         );
 
         CREATE TABLE IF NOT EXISTS poam_items (
@@ -304,21 +321,26 @@ pub fn migrate(conn: &Connection) -> AppResult<()> {
             status          TEXT NOT NULL DEFAULT 'Active',
             compliance_pct  INTEGER NOT NULL DEFAULT 0,
             description     TEXT NOT NULL DEFAULT '',
-            updated_at      TEXT NOT NULL
+            updated_at      TEXT NOT NULL,
+            version         INTEGER NOT NULL DEFAULT 1,
+            published_on    TEXT NOT NULL DEFAULT '2026-11-13',
+            configs_json    TEXT NOT NULL DEFAULT '[]'
         );
 
         CREATE TABLE IF NOT EXISTS components (
-            id                TEXT PRIMARY KEY,
-            code              TEXT NOT NULL UNIQUE,
-            name              TEXT NOT NULL,
-            kind              TEXT NOT NULL DEFAULT 'Software',
-            version           TEXT NOT NULL DEFAULT '1.0.0',
-            offered_version   TEXT NOT NULL DEFAULT '',
-            owner             TEXT NOT NULL DEFAULT '',
-            status            TEXT NOT NULL DEFAULT 'Active',
-            adopted_programs  TEXT NOT NULL DEFAULT '[]',
-            description       TEXT NOT NULL DEFAULT '',
-            updated_at        TEXT NOT NULL
+            id                    TEXT PRIMARY KEY,
+            code                  TEXT NOT NULL UNIQUE,
+            name                  TEXT NOT NULL,
+            kind                  TEXT NOT NULL DEFAULT 'Software',
+            version               TEXT NOT NULL DEFAULT '1.0.0',
+            offered_version       TEXT NOT NULL DEFAULT '',
+            owner                 TEXT NOT NULL DEFAULT '',
+            status                TEXT NOT NULL DEFAULT 'Active',
+            adopted_programs      TEXT NOT NULL DEFAULT '[]',
+            description           TEXT NOT NULL DEFAULT '',
+            updated_at            TEXT NOT NULL,
+            source_product_id     TEXT NOT NULL DEFAULT '',
+            claimed_controls_json TEXT NOT NULL DEFAULT '[]'
         );
 
         CREATE TABLE IF NOT EXISTS suppliers (
@@ -419,7 +441,8 @@ pub fn migrate(conn: &Connection) -> AppResult<()> {
             status        TEXT NOT NULL DEFAULT 'Pending',
             decided_by    TEXT,
             decided_at    TEXT,
-            created_at    TEXT NOT NULL
+            created_at    TEXT NOT NULL,
+            previous_text TEXT NOT NULL DEFAULT ''
         );
 
         -- Extended Workspace Governance: Enclaves & Common Control Providers
@@ -461,7 +484,9 @@ pub fn migrate(conn: &Connection) -> AppResult<()> {
             sbom_status TEXT NOT NULL DEFAULT 'Verified',
             owner       TEXT NOT NULL DEFAULT '',
             status      TEXT NOT NULL DEFAULT 'Active',
-            updated_at  TEXT NOT NULL
+            updated_at  TEXT NOT NULL,
+            system_id   TEXT NOT NULL DEFAULT '',
+            sha256      TEXT NOT NULL DEFAULT ''
         );
 
         CREATE TABLE IF NOT EXISTS interconnections (
@@ -490,7 +515,8 @@ pub fn migrate(conn: &Connection) -> AppResult<()> {
             dest_zone     TEXT NOT NULL DEFAULT '',
             justification TEXT NOT NULL DEFAULT '',
             status        TEXT NOT NULL DEFAULT 'Approved',
-            updated_at    TEXT NOT NULL
+            updated_at    TEXT NOT NULL,
+            cal_level     TEXT NOT NULL DEFAULT 'Green'
         );
 
         CREATE TABLE IF NOT EXISTS itcsc_fields (
@@ -719,16 +745,53 @@ pub fn migrate(conn: &Connection) -> AppResult<()> {
             updated_at TEXT NOT NULL
         );
 
-        CREATE TABLE IF NOT EXISTS connection_ports (
-            id                 TEXT PRIMARY KEY,
-            interconnection_id TEXT NOT NULL REFERENCES interconnections(id) ON DELETE CASCADE,
-            program_id         TEXT NOT NULL REFERENCES programs(id) ON DELETE CASCADE,
-            port               TEXT NOT NULL,
-            protocol           TEXT NOT NULL DEFAULT 'TCP',
-            service            TEXT NOT NULL DEFAULT '',
-            direction          TEXT NOT NULL DEFAULT 'Bidirectional',
-            cal_level          TEXT NOT NULL DEFAULT 'Green'
+        CREATE TABLE IF NOT EXISTS product_elements (
+            id                     TEXT PRIMARY KEY,
+            product_id             TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+            code                   TEXT NOT NULL,
+            name                   TEXT NOT NULL,
+            kind                   TEXT NOT NULL DEFAULT 'Subsystem',
+            claimed_controls_json  TEXT NOT NULL DEFAULT '[]',
+            extracted_component_id TEXT NOT NULL DEFAULT '',
+            description            TEXT NOT NULL DEFAULT '',
+            created_at             TEXT NOT NULL,
+            parent_code            TEXT NOT NULL DEFAULT '',
+            configs_json           TEXT NOT NULL DEFAULT '[]',
+            library_pin            TEXT NOT NULL DEFAULT '',
+            library_pin_version    INTEGER NOT NULL DEFAULT 0
         );
+
+        CREATE TABLE IF NOT EXISTS product_control_assessments (
+            id               TEXT PRIMARY KEY,
+            product_id       TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+            element_id       TEXT NOT NULL DEFAULT '',
+            control_code     TEXT NOT NULL,
+            determination    TEXT NOT NULL DEFAULT 'Not assessed',
+            rationale        TEXT NOT NULL DEFAULT '',
+            evidence_summary TEXT NOT NULL DEFAULT '',
+            assessed_by      TEXT NOT NULL DEFAULT '',
+            assessed_at      TEXT NOT NULL,
+            published        INTEGER NOT NULL DEFAULT 0,
+            UNIQUE(product_id, control_code)
+        );
+
+        CREATE TABLE IF NOT EXISTS program_adoptions (
+            id                    TEXT PRIMARY KEY,
+            program_id            TEXT NOT NULL REFERENCES programs(id) ON DELETE CASCADE,
+            source_kind           TEXT NOT NULL DEFAULT 'product',
+            source_id             TEXT NOT NULL,
+            source_code           TEXT NOT NULL,
+            source_name           TEXT NOT NULL,
+            version               TEXT NOT NULL DEFAULT '1.0.0',
+            delta_status          TEXT NOT NULL DEFAULT 'Inherited',
+            modified_note         TEXT NOT NULL DEFAULT '',
+            claimed_controls_json TEXT NOT NULL DEFAULT '[]',
+            adopted_at            TEXT NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_prod_el_prod ON product_elements(product_id);
+        CREATE INDEX IF NOT EXISTS idx_prod_asmt_prod ON product_control_assessments(product_id);
+        CREATE INDEX IF NOT EXISTS idx_prog_adopt_prog ON program_adoptions(program_id);
 
         CREATE TABLE IF NOT EXISTS program_baseline_layers (
             id          TEXT PRIMARY KEY,
@@ -1125,6 +1188,111 @@ fn run_versioned_migrations(conn: &Connection) -> AppResult<()> {
         add_column_if_missing(conn, "programs", "target_date TEXT NOT NULL DEFAULT ''", "target_date")?;
         add_column_if_missing(conn, "programs", "roles_json TEXT NOT NULL DEFAULT '{}'", "roles_json")?;
         conn.execute_batch("PRAGMA user_version = 5;")?;
+    }
+
+    if current_ver < 6 {
+        let tx = conn.unchecked_transaction()?;
+        tx.execute_batch(
+            "
+            DROP TABLE IF EXISTS changes;
+            DROP TABLE IF EXISTS connection_ports;
+
+            INSERT OR IGNORE INTO ai_agents (id, code, name, capability, model_name, description, enabled, runs_count)
+            VALUES ('ai-upstream', 'AGT-UPSTREAM', 'Upstream Component Sync', 'Component Reuse & Upstream Offers', 'Deterministic Diff', 'Queues program-level control narrative improvements for upstream component maintainers.', 1, 0);
+
+            UPDATE controls SET implementation_status = 'Partially implemented' WHERE LOWER(implementation_status) = 'partially implemented';
+            UPDATE suppliers SET risk_level = 'Moderate' WHERE LOWER(risk_level) = 'medium';
+
+            UPDATE product_elements
+            SET extracted_component_id = CASE extracted_component_id
+                WHEN 'lib-07' THEN 'cmp-1'
+                WHEN 'lib-10' THEN 'cmp-3'
+                WHEN 'lib-19' THEN 'cmp-2'
+                WHEN 'lib-28' THEN 'cmp-7'
+                ELSE extracted_component_id
+            END
+            WHERE extracted_component_id IN ('lib-07', 'lib-10', 'lib-19', 'lib-28')
+              AND NOT EXISTS (
+                  SELECT 1 FROM components c WHERE c.id = product_elements.extracted_component_id
+              );
+            ",
+        )?;
+
+        let ctl_rows: Vec<(String, String, String)> = {
+            let mut st = tx.prepare("SELECT id, code, family FROM controls")?;
+            st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+                .collect::<rusqlite::Result<Vec<_>>>()?
+        };
+        for (cid, code, fam) in ctl_rows {
+            let by_code = canonical_control_family(&code);
+            let next_fam = if by_code != "Program Control" {
+                by_code
+            } else {
+                canonical_control_family(&fam)
+            };
+            if fam != next_fam {
+                tx.execute(
+                    "UPDATE controls SET family = ?1 WHERE id = ?2",
+                    params![next_fam, cid],
+                )?;
+            }
+        }
+
+        let prog_roles_rows: Vec<(String, String, String)> = {
+            let mut st = tx.prepare(
+                "SELECT p.id, p.roles_json, p.created_at FROM programs p
+                 WHERE TRIM(p.roles_json) NOT IN ('', '{}')
+                   AND (SELECT COUNT(*) FROM program_roles pr WHERE pr.program_id = p.id) = 0",
+            )?;
+            st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+                .collect::<rusqlite::Result<Vec<_>>>()?
+        };
+        let fallback_ts = now_iso();
+        for (pid, raw_roles, created_at) in prog_roles_rows {
+            let assigned_at = if created_at.trim().is_empty() {
+                fallback_ts.as_str()
+            } else {
+                created_at.as_str()
+            };
+            if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw_roles) {
+                for (key, rmf_role) in [
+                    ("ao", "Authorizing Official (AO)"),
+                    ("issm", "ISSM"),
+                    ("isso", "ISSO"),
+                    ("owner", "System Owner (SO)"),
+                    ("lead", "Lead Assessor (SCA)"),
+                ] {
+                    if let Some(name) = val
+                        .get(key)
+                        .and_then(|v| v.as_str())
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                    {
+                        let rid = format!("{pid}-role-{key}");
+                        tx.execute(
+                            "INSERT OR IGNORE INTO program_roles (id, program_id, user_name, rmf_role, assigned_at)
+                             VALUES (?1, ?2, ?3, ?4, ?5)",
+                            params![rid, pid, name, rmf_role, assigned_at],
+                        )?;
+                    }
+                }
+                if let Some(arr) = val.get("assessors").and_then(|v| v.as_array()) {
+                    for (idx, item) in arr.iter().enumerate() {
+                        if let Some(name) = item.as_str().map(str::trim).filter(|s| !s.is_empty()) {
+                            let rid = format!("{pid}-role-asmt-{idx}");
+                            tx.execute(
+                                "INSERT OR IGNORE INTO program_roles (id, program_id, user_name, rmf_role, assigned_at)
+                                 VALUES (?1, ?2, ?3, 'Assessor (SCA)', ?4)",
+                                params![rid, pid, name, assigned_at],
+                            )?;
+                        }
+                    }
+                }
+            }
+        }
+
+        tx.execute_batch("PRAGMA user_version = 6;")?;
+        tx.commit()?;
     }
 
     Ok(())

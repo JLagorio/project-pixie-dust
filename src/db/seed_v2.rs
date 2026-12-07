@@ -66,8 +66,8 @@ pub fn ensure_v2_seed(conn: &Connection) -> AppResult<()> {
         ("PRG-1007-lyr-1", "PRG-1007", "nist-low", 1, "Amara Bell"),
         ("PRG-0994-lyr-1", "PRG-0994", "nist-moderate", 1, "Priya Raghavan"),
         ("PRG-2101-lyr-1", "PRG-2101", "nist-high", 1, "Sarah Chen"),
-        ("PRG-2102-lyr-1", "PRG-2102", "nist-moderate", 1, "Amara Bell"),
-        ("PRG-2201-lyr-1", "PRG-2201", "nist-high", 1, "Ingrid Solberg"),
+        ("PRG-2102-lyr-1", "PRG-2102", "nist-high", 1, "Amara Bell"),
+        ("PRG-2201-lyr-1", "PRG-2201", "nist-moderate", 1, "Ingrid Solberg"),
     ];
     for (id, pid, prof, ord, by) in layers {
         tx.execute(
@@ -103,6 +103,27 @@ pub fn ensure_v2_seed(conn: &Connection) -> AppResult<()> {
                  VALUES (?1, 'PRG-1090', ?2, ?3, ?4, 'Priya Raghavan', ?5)",
                 params![id, ctl_code, pid, val, ts],
             )?;
+            let pairs: Vec<String> = {
+                let mut st = tx.prepare(
+                    "SELECT param_id, value_text FROM program_parameter_values
+                     WHERE program_id = 'PRG-1090' AND UPPER(control_code) = UPPER(?1)
+                     ORDER BY param_id",
+                )?;
+                let rows = st
+                    .query_map([ctl_code], |r| {
+                        Ok(format!("{}={}", r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+                    })?
+                    .collect::<rusqlite::Result<Vec<_>>>()?;
+                rows.into_iter().filter(|s| !s.ends_with('=')).collect()
+            };
+            if !pairs.is_empty() {
+                let summary = pairs.join("; ");
+                tx.execute(
+                    "UPDATE controls SET parameter_values = ?1, updated_at = ?2
+                     WHERE program_id = 'PRG-1090' AND UPPER(code) = UPPER(?3)",
+                    params![summary, ts, ctl_code],
+                )?;
+            }
         }
     }
 
@@ -268,10 +289,8 @@ pub fn ensure_v2_seed(conn: &Connection) -> AppResult<()> {
             let mut ost = tx.prepare(
                 "SELECT part_id FROM ref_objectives WHERE control_code = ?1 ORDER BY part_id LIMIT 4",
             )?;
-            let rows = ost
-                .query_map([c], |r| r.get::<_, String>(0))?
-                .collect::<rusqlite::Result<Vec<_>>>()?;
-            rows
+            ost.query_map([c], |r| r.get::<_, String>(0))?
+                .collect::<rusqlite::Result<Vec<_>>>()?
         };
         for oid in obj_ids {
             let det = if c == "SI-2" { "Other than satisfied" } else { "Satisfied" };
@@ -288,7 +307,7 @@ pub fn ensure_v2_seed(conn: &Connection) -> AppResult<()> {
     // 8. Seed STIG checklists, POA&M milestones, ConMon runs, Gate approvals & Outcomes
     tx.execute(
         "INSERT OR IGNORE INTO stig_checklists (id, program_id, system_id, asset_code, benchmark_id, title, version, imported_by, imported_at, total_rules, open_count, naf_count)
-         VALUES ('chk-1090-1', 'PRG-1090', 'SYS-WSX90-01', 'LRU-001', 'RHEL_9_STIG', 'DISA RHEL 9 Security Technical Implementation Guide', 'V2R1', 'Joel Barrantes', '2026-11-12', 4, 2, 2)",
+         VALUES ('chk-1090-1', 'PRG-1090', 'SYS-WSX90-01', 'LRU-001', 'RHEL_9_STIG', 'DISA RHEL 9 Security Technical Implementation Guide', 'V2R1', 'Joel Barrantes', '2026-11-12', 8, 3, 5)",
         [],
     )?;
 

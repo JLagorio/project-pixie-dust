@@ -14,8 +14,8 @@ use crate::models::{
     Control, CreateRequirementReq, Requirement, TraceChain, UpdateControlReq, UpdateRequirementReq,
 };
 use crate::services::assurance::{
-    build_trace_chain, map_control, map_requirement, natural_control_sort_key,
-    recalculate_program_control_statuses,
+    build_trace_chain, canonical_control_family, map_control, map_requirement,
+    natural_control_sort_key, recalculate_program_control_statuses,
 };
 use crate::state::{actor_from_headers, next_code_seq, now_iso, record_audit, AppState};
 
@@ -58,7 +58,7 @@ async fn list_controls(
     let mut rows = stmt
         .query_map([&program_id], map_control)?
         .collect::<rusqlite::Result<Vec<_>>>()?;
-    rows.sort_by(|a, b| natural_control_sort_key(&a.code).cmp(&natural_control_sort_key(&b.code)));
+    rows.sort_by_key(|c| natural_control_sort_key(&c.code));
     Ok(Json(rows))
 }
 
@@ -83,6 +83,7 @@ pub(crate) async fn update_control(
     let responsibility = req.responsibility.unwrap_or(existing.responsibility);
     let owner = req.owner.unwrap_or(existing.owner);
     let narrative = req.narrative.unwrap_or(existing.narrative);
+    let param_values_updated = req.parameter_values.is_some();
     let parameter_values = req.parameter_values.unwrap_or(existing.parameter_values);
 
     let tx = db.transaction()?;
@@ -90,6 +91,50 @@ pub(crate) async fn update_control(
         "UPDATE controls SET baseline_status=?1, implementation_status=?2, assessment_status=?3, responsibility=?4, owner=?5, narrative=?6, parameter_values=?7, updated_at=?8 WHERE id=?9",
         params![baseline_status, implementation_status, assessment_status, responsibility, owner, narrative, parameter_values, ts, id],
     )?;
+    if param_values_updated {
+        let trimmed = parameter_values.trim();
+        if trimmed.is_empty() {
+            tx.execute(
+                "DELETE FROM program_parameter_values WHERE program_id = ?1 AND UPPER(control_code) = UPPER(?2)",
+                params![&existing.program_id, &existing.code],
+            )?;
+        } else {
+            let mut matched_kv = false;
+            for part in trimmed.split(';') {
+                if let Some((k, v)) = part.split_once('=') {
+                    let pid = k.trim();
+                    let val = v.trim();
+                    if !pid.is_empty() {
+                        matched_kv = true;
+                        let pid_row = format!("{}-odp-{pid}", existing.program_id);
+                        tx.execute(
+                            "INSERT INTO program_parameter_values (id, program_id, control_code, param_id, value_text, updated_by, updated_at)
+                             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+                             ON CONFLICT(program_id, param_id) DO UPDATE SET value_text = excluded.value_text, updated_by = excluded.updated_by, updated_at = excluded.updated_at",
+                            params![pid_row, &existing.program_id, &existing.code, pid, val, &actor, &ts],
+                        )?;
+                    }
+                }
+            }
+            if !matched_kv
+                && let Ok(Some(first_pid)) = tx
+                    .query_row(
+                        "SELECT param_id FROM ref_parameters WHERE UPPER(control_code) = UPPER(?1) ORDER BY param_id LIMIT 1",
+                        [&existing.code],
+                        |r| r.get::<_, String>(0),
+                    )
+                    .optional()
+            {
+                let pid_row = format!("{}-odp-{first_pid}", existing.program_id);
+                tx.execute(
+                    "INSERT INTO program_parameter_values (id, program_id, control_code, param_id, value_text, updated_by, updated_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+                     ON CONFLICT(program_id, param_id) DO UPDATE SET value_text = excluded.value_text, updated_by = excluded.updated_by, updated_at = excluded.updated_at",
+                    params![pid_row, &existing.program_id, &existing.code, first_pid, trimmed, &actor, &ts],
+                )?;
+            }
+        }
+    }
     record_audit(
         &tx,
         &actor,
@@ -124,7 +169,7 @@ async fn list_requirements(
 ) -> AppResult<Json<Vec<Requirement>>> {
     let db = state.db();
     let mut stmt = db.prepare(
-        "SELECT id, program_id, code, title, statement, allocated_to, control_codes, owner, status, created_at
+        "SELECT id, program_id, code, title, statement, allocated_to, control_codes, owner, status, created_at, origin
          FROM requirements WHERE program_id = ?1 ORDER BY code ASC",
     )?;
     let rows = stmt
@@ -145,10 +190,6 @@ pub(crate) async fn create_requirement(
     }
     let actor = actor_from_headers(&headers);
     let mut db = state.db();
-    let code = match req.code.map(|s| s.trim().to_uppercase()).filter(|s| !s.is_empty()) {
-        Some(c) => c,
-        None => next_code_seq(&db, "requirements", Some(&program_id), "REQ", 110)?,
-    };
     let id = state.next_id("req");
     let statement = req.statement.unwrap_or_default();
     let allocated_to = req.allocated_to.unwrap_or_else(|| "System Enclave".into());
@@ -162,6 +203,10 @@ pub(crate) async fn create_requirement(
     let ts = now_iso();
 
     let tx = db.transaction()?;
+    let code = match req.code.map(|s| s.trim().to_uppercase()).filter(|s| !s.is_empty()) {
+        Some(c) => c,
+        None => next_code_seq(&tx, "requirements", Some(&program_id), "REQ", 110)?,
+    };
     tx.execute(
         "INSERT INTO requirements (id, program_id, code, title, statement, allocated_to, control_codes, owner, status, created_at)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
@@ -197,7 +242,7 @@ pub(crate) async fn create_requirement(
     recalculate_program_control_statuses(&db, &program_id)?;
 
     let created = db.query_row(
-        "SELECT id, program_id, code, title, statement, allocated_to, control_codes, owner, status, created_at
+        "SELECT id, program_id, code, title, statement, allocated_to, control_codes, owner, status, created_at, origin
          FROM requirements WHERE id = ?1",
         [&id],
         map_requirement,
@@ -214,7 +259,7 @@ pub(crate) async fn update_requirement(
     let actor = actor_from_headers(&headers);
     let mut db = state.db();
     let existing = db.query_row(
-        "SELECT id, program_id, code, title, statement, allocated_to, control_codes, owner, status, created_at
+        "SELECT id, program_id, code, title, statement, allocated_to, control_codes, owner, status, created_at, origin
          FROM requirements WHERE id = ?1",
         [&id],
         map_requirement,
@@ -281,7 +326,7 @@ pub(crate) async fn update_requirement(
     recalculate_program_control_statuses(&db, &existing.program_id)?;
 
     let updated = db.query_row(
-        "SELECT id, program_id, code, title, statement, allocated_to, control_codes, owner, status, created_at
+        "SELECT id, program_id, code, title, statement, allocated_to, control_codes, owner, status, created_at, origin
          FROM requirements WHERE id = ?1",
         [&id],
         map_requirement,
@@ -297,7 +342,7 @@ async fn delete_requirement(
     let actor = actor_from_headers(&headers);
     let mut db = state.db();
     let existing = db.query_row(
-        "SELECT id, program_id, code, title, statement, allocated_to, control_codes, owner, status, created_at
+        "SELECT id, program_id, code, title, statement, allocated_to, control_codes, owner, status, created_at, origin
          FROM requirements WHERE id = ?1",
         [&id],
         map_requirement,
@@ -616,12 +661,13 @@ pub(crate) async fn apply_baseline_layers(
                         |r| Ok((r.get(0)?, r.get(1)?)),
                     )
                     .optional()?;
-                let (title, fam) = ref_row.unwrap_or_else(|| {
+                let (title, raw_fam) = ref_row.unwrap_or_else(|| {
                     (
                         format!("{code} Control"),
                         code.split('-').next().unwrap_or("CM").to_string(),
                     )
                 });
+                let fam = canonical_control_family(&raw_fam);
                 let safe = code.to_lowercase().replace(['(', ')', ' '], "_");
                 let cid = format!("{program_id}-ctl-{safe}");
                 let skey = natural_control_sort_key(code);
@@ -717,13 +763,14 @@ async fn tailor_control(
         )?;
         eid
     } else {
-        let (title, fam): (String, String) = tx
+        let (title, raw_fam): (String, String) = tx
             .query_row(
                 "SELECT title, family FROM ref_controls WHERE UPPER(code) = UPPER(?1) LIMIT 1",
                 [&code],
                 |r| Ok((r.get(0)?, r.get(1)?)),
             )
             .map_err(|_| AppError::NotFound(format!("Catalog control '{code}' not found")))?;
+        let fam = canonical_control_family(&raw_fam);
         let safe = code.to_lowercase().replace(['(', ')', ' '], "_");
         let new_id = format!("{program_id}-ctl-{safe}");
         let skey = natural_control_sort_key(&code);
@@ -1143,7 +1190,7 @@ async fn set_requirement_objectives(
     let actor = actor_from_headers(&headers);
     let mut db = state.db();
     let existing = db.query_row(
-        "SELECT id, program_id, code, title, statement, allocated_to, control_codes, owner, status, created_at
+        "SELECT id, program_id, code, title, statement, allocated_to, control_codes, owner, status, created_at, origin
          FROM requirements WHERE id = ?1",
         [&req_id],
         map_requirement,
@@ -1188,7 +1235,7 @@ async fn set_requirement_objectives(
     recalculate_program_control_statuses(&db, &existing.program_id)?;
 
     let updated = db.query_row(
-        "SELECT id, program_id, code, title, statement, allocated_to, control_codes, owner, status, created_at
+        "SELECT id, program_id, code, title, statement, allocated_to, control_codes, owner, status, created_at, origin
          FROM requirements WHERE id = ?1",
         [&req_id],
         map_requirement,

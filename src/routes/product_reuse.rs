@@ -14,7 +14,10 @@ use crate::db::seed::seed_program_starters;
 use crate::error::{AppError, AppResult};
 use crate::models::{ComponentRecord, ProductRecord, Program};
 use crate::routes::catalog::{map_component, map_product};
-use crate::services::assurance::{map_program, natural_control_sort_key};
+use crate::services::assurance::{
+    canonical_control_family, map_program, natural_control_sort_key,
+    recalculate_program_control_statuses,
+};
 use crate::state::{actor_from_headers, next_code_seq, now_iso, record_audit, AppState};
 
 pub fn router() -> Router<AppState> {
@@ -232,9 +235,7 @@ fn load_assessments(conn: &rusqlite::Connection, product_id: &str) -> AppResult<
             })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
-    rows.sort_by(|a, b| {
-        natural_control_sort_key(&a.control_code).cmp(&natural_control_sort_key(&b.control_code))
-    });
+    rows.sort_by_key(|a| natural_control_sort_key(&a.control_code));
     Ok(rows)
 }
 
@@ -274,7 +275,7 @@ async fn list_product_catalog(
             ctl_set.insert(a.control_code.to_uppercase());
         }
         let mut claimed_controls: Vec<String> = ctl_set.into_iter().collect();
-        claimed_controls.sort_by(|a, b| natural_control_sort_key(a).cmp(&natural_control_sort_key(b)));
+        claimed_controls.sort_by_key(|a| natural_control_sort_key(a));
 
         let satisfied_count = assessments
             .iter()
@@ -861,9 +862,9 @@ fn compute_program_adoptions(
     };
 
     let mut inherited_controls: Vec<String> = inherited_set.into_iter().collect();
-    inherited_controls.sort_by(|a, b| natural_control_sort_key(a).cmp(&natural_control_sort_key(b)));
+    inherited_controls.sort_by_key(|a| natural_control_sort_key(a));
     let mut modified_controls: Vec<String> = modified_set.into_iter().collect();
-    modified_controls.sort_by(|a, b| natural_control_sort_key(a).cmp(&natural_control_sort_key(b)));
+    modified_controls.sort_by_key(|a| natural_control_sort_key(a));
 
     Ok(ProgramAdoptionsResp {
         adoptions,
@@ -887,21 +888,35 @@ async fn get_program_adoptions(
     Ok(Json(compute_program_adoptions(&db, &program_id)?))
 }
 
+struct AdoptionParams<'a> {
+    program_id: &'a str,
+    source_kind: &'a str,
+    source_id: &'a str,
+    delta_status: &'a str,
+    modified_note: &'a str,
+    owner: &'a str,
+    actor: &'a str,
+    ts: &'a str,
+}
+
 /// Apply one product or component adoption inside an active transaction:
 /// inserts `program_adoptions`, adds a `systems` entry if not already present,
 /// and propagates inherited control standing onto matching program `controls`.
 fn apply_adoption_tx(
     tx: &rusqlite::Transaction<'_>,
     state: &AppState,
-    program_id: &str,
-    source_kind: &str,
-    source_id: &str,
-    delta_status: &str,
-    modified_note: &str,
-    owner: &str,
-    actor: &str,
-    ts: &str,
+    p: AdoptionParams<'_>,
 ) -> AppResult<usize> {
+    let AdoptionParams {
+        program_id,
+        source_kind,
+        source_id,
+        delta_status,
+        modified_note,
+        owner,
+        actor,
+        ts,
+    } = p;
     let mut claimed: Vec<String> = Vec::new();
     let mut assessments_map: HashMap<String, (String, String)> = HashMap::new();
     let (source_code, source_name, version, sys_kind, sys_desc): (String, String, String, String, String);
@@ -1094,14 +1109,16 @@ async fn adopt_into_program(
     apply_adoption_tx(
         &tx,
         &state,
-        &program_id,
-        req.source_kind.trim(),
-        req.source_id.trim(),
-        &delta,
-        &note,
-        &actor,
-        &actor,
-        &ts,
+        AdoptionParams {
+            program_id: &program_id,
+            source_kind: req.source_kind.trim(),
+            source_id: req.source_id.trim(),
+            delta_status: &delta,
+            modified_note: &note,
+            owner: &actor,
+            actor: &actor,
+            ts: &ts,
+        },
     )?;
     tx.commit()?;
 
@@ -1172,32 +1189,6 @@ async fn update_program_adoption(
 }
 
 // ---------- Atomic Full-Screen Program Creation Wizard ----------
-
-fn full_family_name(code_or_name: &str) -> String {
-    match code_or_name.trim().to_uppercase().as_str() {
-        "AC" => "Access Control".into(),
-        "AT" => "Awareness and Training".into(),
-        "AU" => "Audit and Accountability".into(),
-        "CA" => "Assessment, Authorization, and Monitoring".into(),
-        "CM" => "Configuration Management".into(),
-        "CP" => "Contingency Planning".into(),
-        "IA" => "Identification and Authentication".into(),
-        "IR" => "Incident Response".into(),
-        "MA" => "Maintenance".into(),
-        "MP" => "Media Protection".into(),
-        "PE" => "Physical and Environmental Protection".into(),
-        "PL" => "Planning".into(),
-        "PM" => "Program Management".into(),
-        "PS" => "Personnel Security".into(),
-        "PT" => "PII Processing and Transparency".into(),
-        "RA" => "Risk Assessment".into(),
-        "SA" => "System and Services Acquisition".into(),
-        "SC" => "System and Communications Protection".into(),
-        "SI" => "System and Information Integrity".into(),
-        "SR" => "Supply Chain Risk Management".into(),
-        _ => code_or_name.to_string(),
-    }
-}
 
 #[derive(Deserialize)]
 struct WizardAdoptionInput {
@@ -1361,58 +1352,95 @@ async fn create_program_wizard(
             params![ao_name, id],
         );
     }
+    if let Some(roles) = &req.roles {
+        let mut role_pairs: Vec<(&str, &str)> = Vec::new();
+        if let Some(u) = roles.ao.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            role_pairs.push((u, "Authorizing Official (AO)"));
+        }
+        if let Some(u) = roles.issm.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            role_pairs.push((u, "ISSM"));
+        }
+        if let Some(u) = roles.isso.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            role_pairs.push((u, "ISSO"));
+        }
+        if let Some(u) = roles.owner.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            role_pairs.push((u, "System Owner (SO)"));
+        }
+        if let Some(u) = roles.lead.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            role_pairs.push((u, "Lead Assessor (SCA)"));
+        }
+        if let Some(assessors) = &roles.assessors {
+            for a in assessors {
+                let trimmed = a.trim();
+                if !trimmed.is_empty() {
+                    role_pairs.push((trimmed, "Assessor (SCA)"));
+                }
+            }
+        }
+        let mut seen_roles: HashSet<(String, String)> = HashSet::new();
+        for (uname, rname) in role_pairs {
+            if seen_roles.insert((uname.to_lowercase(), rname.to_lowercase())) {
+                let pr_id = state.next_id("pr");
+                tx.execute(
+                    "INSERT INTO program_roles (id, program_id, user_name, rmf_role, assigned_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5)",
+                    params![pr_id, id, uname, rname, &ts[..10]],
+                )?;
+            }
+        }
+    }
 
     // Write wizard-defined systems and elements (replacing starter placeholder system when provided)
-    if let Some(systems) = &req.systems {
-        if !systems.is_empty() {
-            let _ = tx.execute("DELETE FROM systems WHERE program_id = ?1", [&id]);
-            for (s_idx, sys) in systems.iter().enumerate() {
-                let sys_id = state.next_id("sys");
-                let scode = if sys.code.trim().is_empty() {
-                    format!("{code}-SYS-{}", s_idx + 1)
-                } else {
-                    sys.code.trim().to_uppercase()
-                };
-                let sname = if sys.name.trim().is_empty() {
-                    format!("{name} Boundary")
-                } else {
-                    sys.name.trim().to_string()
-                };
-                let skind = sys.kind.as_deref().unwrap_or("Platform");
-                let sowner = sys.owner.as_deref().filter(|s| !s.is_empty()).unwrap_or(&owner);
-                let srat = sys.rationale.as_deref().unwrap_or("");
-                tx.execute(
-                    "INSERT INTO systems (id, program_id, code, name, kind, baseline_name, owner, status, description, created_at, boundary_status)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'Active', ?8, ?9, 'In Boundary')",
-                    params![sys_id, id, scode, sname, skind, format!("NIST 800-53 Rev 5 ({conf}/{integ}/{avail})"), sowner, srat, ts],
-                )?;
+    if let Some(systems) = &req.systems
+        && !systems.is_empty()
+    {
+        let _ = tx.execute("DELETE FROM systems WHERE program_id = ?1", [&id]);
+        for (s_idx, sys) in systems.iter().enumerate() {
+            let sys_id = state.next_id("sys");
+            let scode = if sys.code.trim().is_empty() {
+                format!("{code}-SYS-{}", s_idx + 1)
+            } else {
+                sys.code.trim().to_uppercase()
+            };
+            let sname = if sys.name.trim().is_empty() {
+                format!("{name} Boundary")
+            } else {
+                sys.name.trim().to_string()
+            };
+            let skind = sys.kind.as_deref().unwrap_or("Platform");
+            let sowner = sys.owner.as_deref().filter(|s| !s.is_empty()).unwrap_or(&owner);
+            let srat = sys.rationale.as_deref().unwrap_or("");
+            tx.execute(
+                "INSERT INTO systems (id, program_id, code, name, kind, baseline_name, owner, status, description, created_at, boundary_status)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'Active', ?8, ?9, 'In Boundary')",
+                params![sys_id, id, scode, sname, skind, format!("NIST 800-53 Rev 5 ({conf}/{integ}/{avail})"), sowner, srat, ts],
+            )?;
 
-                if let Some(elements) = &sys.elements {
-                    for el in elements {
-                        let st = el.state.as_deref().unwrap_or("kept");
-                        if st == "removed" {
-                            continue;
-                        }
-                        let aid = state.next_id("inv");
-                        let status = if st == "modified" { "Modified here" } else { "Active" };
-                        tx.execute(
-                            "INSERT INTO inventory_assets (id, program_id, code, name, asset_type, vendor, version, enclave, sbom_status, owner, status, updated_at, system_id)
-                             VALUES (?1, ?2, ?3, ?4, ?5, ?6, '1.0.0', ?7, 'Verified', ?8, ?9, ?10, ?11)",
-                            params![
-                                aid,
-                                id,
-                                el.code.trim().to_uppercase(),
-                                el.name.trim(),
-                                el.kind.as_deref().unwrap_or("Hardware"),
-                                el.from.as_deref().unwrap_or("Product"),
-                                scode,
-                                sowner,
-                                status,
-                                ts,
-                                sys_id,
-                            ],
-                        )?;
+            if let Some(elements) = &sys.elements {
+                for el in elements {
+                    let st = el.state.as_deref().unwrap_or("kept");
+                    if st == "removed" {
+                        continue;
                     }
+                    let aid = state.next_id("inv");
+                    let status = if st == "modified" { "Modified here" } else { "Active" };
+                    tx.execute(
+                        "INSERT INTO inventory_assets (id, program_id, code, name, asset_type, vendor, version, enclave, sbom_status, owner, status, updated_at, system_id)
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, '1.0.0', ?7, 'Verified', ?8, ?9, ?10, ?11)",
+                        params![
+                            aid,
+                            id,
+                            el.code.trim().to_uppercase(),
+                            el.name.trim(),
+                            el.kind.as_deref().unwrap_or("Hardware"),
+                            el.from.as_deref().unwrap_or("Product"),
+                            scode,
+                            sowner,
+                            status,
+                            ts,
+                            sys_id,
+                        ],
+                    )?;
                 }
             }
         }
@@ -1467,7 +1495,7 @@ async fn create_program_wizard(
                 let safe = cc.to_lowercase().replace(['(', ')', ' '], "_");
                 let cid = format!("{id}-ctl-{safe}");
                 let skey = natural_control_sort_key(cc);
-                let full_fam = full_family_name(&fam);
+                let full_fam = canonical_control_family(&fam);
                 tx.execute(
                     "INSERT OR IGNORE INTO controls
                      (id, program_id, code, title, family, baseline_status, implementation_status, assessment_status, responsibility, owner, narrative, parameter_values, updated_at, sort_key)
@@ -1514,7 +1542,7 @@ async fn create_program_wizard(
                         "INSERT OR IGNORE INTO controls
                          (id, program_id, code, title, family, baseline_status, implementation_status, assessment_status, responsibility, owner, narrative, parameter_values, updated_at, sort_key, tailoring_rationale)
                          VALUES (?1, ?2, ?3, ?4, ?5, 'Tailored in', 'Planned', 'Not assessed', 'System-specific', ?6, '', '', ?7, ?8, ?9)",
-                        params![cid, id, tcode, title, full_family_name(&fam), owner, ts, skey, why],
+                        params![cid, id, tcode, title, canonical_control_family(&fam), owner, ts, skey, why],
                     )?;
                 } else {
                     tx.execute(
@@ -1535,14 +1563,16 @@ async fn create_program_wizard(
         apply_adoption_tx(
             &tx,
             &state,
-            &id,
-            ad.source_kind.trim(),
-            ad.source_id.trim(),
-            delta,
-            note,
-            &owner,
-            &actor,
-            &ts,
+            AdoptionParams {
+                program_id: &id,
+                source_kind: ad.source_kind.trim(),
+                source_id: ad.source_id.trim(),
+                delta_status: delta,
+                modified_note: note,
+                owner: &owner,
+                actor: &actor,
+                ts: &ts,
+            },
         )?;
     }
 
@@ -1636,6 +1666,14 @@ async fn create_program_wizard(
                 ts
             ],
         )?;
+        for cc in &ctls {
+            let mid = format!("{req_id}-map-{cc}");
+            tx.execute(
+                "INSERT OR IGNORE INTO requirement_control_mappings (id, requirement_id, program_id, control_code, objective_id)
+                 VALUES (?1, ?2, ?3, ?4, '')",
+                params![mid, req_id, id, cc],
+            )?;
+        }
         requirements_created += 1;
     }
 
@@ -1652,9 +1690,10 @@ async fn create_program_wizard(
         ),
     )?;
     tx.commit()?;
+    recalculate_program_control_statuses(&db, &id)?;
 
     let created = db.query_row(
-        "SELECT id, code, name, host, acq_phase, rmf_step, confidentiality, integrity, availability, owner, status, description, archived, created_at, updated_at
+        "SELECT id, code, name, host, acq_phase, rmf_step, confidentiality, integrity, availability, owner, status, description, archived, created_at, updated_at, business_line, sponsor, start_date, target_date
          FROM programs WHERE id = ?1",
         [&id],
         map_program,

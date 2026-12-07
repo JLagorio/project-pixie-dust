@@ -70,6 +70,7 @@ import type {
   SspRevision,
   SspSection,
   SspSignoff,
+  StigChecklistSummary,
   StigRule,
   SupplierRecord,
   SystemHubBundle,
@@ -403,8 +404,18 @@ export const api = {
     return (await res.json()) as FileMeta;
   },
   listFiles: () => req<FileMeta[]>("/api/files"),
+  deleteFile: (id: string) => req<void>(`/api/files/${encodeURIComponent(id)}`, { method: "DELETE" }),
   fileUrl: (id: string, download = false) =>
     `/api/files/${encodeURIComponent(id)}${download ? "?download=1" : ""}`,
+  exportStigCklUrl: (programId: string) =>
+    `/api/programs/${encodeURIComponent(programId)}/stig/export.ckl`,
+  exportPoamOscalUrl: (programId: string) =>
+    `/api/programs/${encodeURIComponent(programId)}/poam/export/oscal`,
+  exportSspUrl: (programId: string, fmt: "md" | "json" | "doc" | "html" = "md") =>
+    `/api/programs/${encodeURIComponent(programId)}/ssp/export/${encodeURIComponent(fmt)}`,
+  exportProgramCsvUrl: (programId: string, kind: "controls" | "sctm" | "poam" | "risks") =>
+    `/api/programs/${encodeURIComponent(programId)}/export/${encodeURIComponent(kind)}`,
+  exportWorkspaceUrl: () => "/api/export/workspace",
 
   // Assessments, Findings, STIG, Risks, POA&M
   listAssessments: (programId: string) =>
@@ -521,19 +532,9 @@ export const api = {
       body: JSON.stringify(body),
     }),
   listStigChecklists: (programId: string) =>
-    req<
-      Array<{
-        id: string;
-        asset_code: string;
-        title: string;
-        version: string;
-        imported_by: string;
-        imported_at: string;
-        total_rules: number;
-        open_count: number;
-        naf_count: number;
-      }>
-    >(`/api/programs/${encodeURIComponent(programId)}/stig/checklists`),
+    req<StigChecklistSummary[]>(
+      `/api/programs/${encodeURIComponent(programId)}/stig/checklists`,
+    ),
 
   listRisks: (programId: string) =>
     req<Risk[]>(`/api/programs/${encodeURIComponent(programId)}/risks`),

@@ -1,6 +1,14 @@
-import { useEffect, useRef } from "react";
 import { AlertTriangle, X } from "lucide-react";
-import { registerEscapeHandler } from "../../lib/escape-stack";
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import { cn } from "cn";
 
 export function ConfirmDialog({
   open,
@@ -23,91 +31,79 @@ export function ConfirmDialog({
   onConfirm: () => void;
   onCancel: () => void;
 }) {
-  const cancelRef = useRef<HTMLButtonElement | null>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const prevFocus = document.activeElement as HTMLElement | null;
-    cancelRef.current?.focus();
-    const unsub = registerEscapeHandler(() => {
-      if (!busy) onCancel();
-    });
-    return () => {
-      unsub();
-      prevFocus?.focus?.();
-    };
-  }, [open, busy, onCancel]);
-
-  if (!open) return null;
-
-  const btnCls =
+  const iconToneCls =
     tone === "danger"
-      ? "bg-[#d33b39] text-white hover:bg-[#b52e2c]"
+      ? "bg-danger-soft text-danger"
       : tone === "warning"
-        ? "bg-[#c87600] text-white hover:bg-[#a66200]"
-        : "bg-[#0b5cff] text-white hover:bg-[#094ed4]";
+        ? "bg-warning-soft text-warning"
+        : "bg-primary-soft text-primary";
+
+  const confirmBtnCls =
+    tone === "danger"
+      ? "bg-danger text-danger-foreground hover:bg-danger/90"
+      : tone === "warning"
+        ? "bg-warning text-warning-foreground hover:bg-warning/90"
+        : "bg-primary text-primary-foreground hover:bg-primary/90";
 
   return (
-    <div
-      className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-[1px]"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget && !busy) onCancel();
+    <AlertDialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next && !busy) onCancel();
       }}
     >
-      <div
-        role="alertdialog"
-        aria-modal="true"
-        aria-labelledby="confirm-dialog-title"
-        className="w-full max-w-md rounded-xl border border-[#e3e5e9] bg-white p-5 shadow-xl"
-      >
+      <AlertDialogContent className="max-w-md gap-4 rounded-xl border-border bg-card p-5 text-card-foreground shadow-xl">
         <div className="flex items-start gap-3">
           <div
-            className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
-              tone === "danger"
-                ? "bg-[#ffefec] text-[#d33b39]"
-                : tone === "warning"
-                  ? "bg-[#fff3df] text-[#c87600]"
-                  : "bg-[#ebf6ff] text-[#0b5cff]"
-            }`}
+            className={cn(
+              "mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full",
+              iconToneCls,
+            )}
           >
             <AlertTriangle className="h-4.5 w-4.5" />
           </div>
-          <div className="min-w-0 flex-1">
-            <h3 id="confirm-dialog-title" className="text-sm font-semibold text-[#1f2128]">
+          <AlertDialogHeader className="min-w-0 flex-1 gap-1.5 text-left">
+            <AlertDialogTitle className="text-sm font-semibold text-foreground">
               {title}
-            </h3>
-            <p className="mt-1.5 text-[13px] leading-relaxed text-[#5e6370]">{message}</p>
-          </div>
-          <button
+            </AlertDialogTitle>
+            <AlertDialogDescription className="text-[13px] leading-relaxed text-muted-foreground">
+              {message}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <Button
             type="button"
+            variant="ghost"
+            size="icon-xs"
             onClick={onCancel}
             disabled={busy}
             aria-label="Close confirmation dialog"
-            className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
+            className="rounded-lg text-muted-foreground hover:text-foreground"
           >
             <X className="h-4 w-4" />
-          </button>
+          </Button>
         </div>
-        <div className="mt-5 flex justify-end gap-2">
-          <button
-            ref={cancelRef}
+        <AlertDialogFooter className="mt-1">
+          <Button
             type="button"
+            variant="outline"
+            size="sm"
             disabled={busy}
             onClick={onCancel}
-            className="h-9 rounded-full border border-[#e3e5e9] bg-white px-4 text-xs font-medium text-[#1f2128] hover:bg-[#f6f7f8] cursor-pointer"
+            className="rounded-lg"
           >
             {cancelLabel}
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
+            size="sm"
             disabled={busy}
             onClick={onConfirm}
-            className={`h-9 rounded-full px-4 text-xs font-semibold transition cursor-pointer disabled:opacity-60 ${btnCls}`}
+            className={cn("rounded-lg font-semibold", confirmBtnCls)}
           >
             {busy ? "Working…" : confirmLabel}
-          </button>
-        </div>
-      </div>
-    </div>
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }

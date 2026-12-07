@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronDown, Search, X } from "lucide-react";
+import { cn } from "cn";
 import { registerEscapeHandler } from "../../lib/escape-stack";
 
 export interface SelectOption {
@@ -137,20 +138,31 @@ export function Select({
 
   const btnClasses =
     variant === "filter"
-      ? `inline-flex max-w-full h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[12.5px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
+      ? cn(
+          "inline-flex max-w-full h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[12.5px] font-medium transition-colors cursor-pointer whitespace-nowrap",
           isFilterActive
-            ? "border-[#b9d0ff] bg-[#eef4ff] text-[#0b5cff] hover:bg-[#e2ecff] pr-7"
-            : "border-[#d6dae2] bg-white text-[#353a46] hover:border-[#bcc2cf] hover:bg-[#fafbfc]"
-        }`
+            ? "border-info-border bg-primary-soft text-primary hover:bg-primary-soft/80 pr-7"
+            : "border-input bg-background text-foreground hover:bg-accent",
+        )
       : variant === "compact"
-        ? `${isFullWidth ? "flex w-full" : "inline-flex"} max-w-full h-8 items-center justify-between gap-2 rounded-lg border border-[#d6dae2] bg-white px-2.5 text-xs font-medium text-[#1f2128] hover:border-[#bcc2cf] hover:bg-[#fafbfc] cursor-pointer whitespace-nowrap`
+        ? cn(
+            isFullWidth ? "flex w-full" : "inline-flex",
+            "max-w-full h-8 items-center justify-between gap-2 rounded-lg border border-input bg-background px-2.5 text-xs font-medium text-foreground hover:bg-accent cursor-pointer whitespace-nowrap",
+          )
         : variant === "inline"
-          ? `${isFullWidth ? "flex w-full" : "inline-flex"} max-w-full min-h-[28px] items-center justify-between gap-1.5 rounded-md border border-transparent bg-transparent px-1.5 py-0.5 text-[13px] font-medium text-[#1f2128] transition-colors hover:border-[#e3e5e9] hover:bg-[#f4f5f7] focus:border-[#0b5cff] focus:bg-white focus:outline-none cursor-pointer`
-          : "flex w-full max-w-full items-center justify-between gap-2 rounded-lg border border-[#d6dae2] bg-white px-3 py-2 text-sm text-[#1f2128] hover:border-[#bcc2cf] focus:border-[#0b5cff] focus:outline-none focus:ring-2 focus:ring-[#0b5cff]/20 cursor-pointer";
+          ? cn(
+              isFullWidth ? "flex w-full" : "inline-flex",
+              "max-w-full min-h-[28px] items-center justify-between gap-1.5 rounded-md border border-transparent bg-transparent px-1.5 py-0.5 text-[13px] font-medium text-foreground transition-colors hover:border-border hover:bg-muted focus:border-ring focus:bg-background focus:outline-none cursor-pointer",
+            )
+          : "flex h-9 w-full max-w-full items-center justify-between gap-2 rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground hover:bg-accent/50 focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring/20 cursor-pointer";
 
   return (
     <div
-      className={`relative max-w-full ${isFullWidth ? "w-full" : "inline-flex items-center"} ${className}`}
+      className={cn(
+        "relative max-w-full",
+        isFullWidth ? "w-full" : "inline-flex items-center",
+        className,
+      )}
       data-no-row-click="true"
     >
       <button
@@ -176,13 +188,13 @@ export function Select({
             handleMenuKeyDown(e);
           }
         }}
-        className={`${btnClasses} ${disabled ? "cursor-not-allowed opacity-60" : ""}`}
+        className={cn(btnClasses, disabled && "cursor-not-allowed opacity-60")}
       >
         <span className="min-w-0 truncate">
           {variant === "filter" ? (
             isFilterActive ? (
               <>
-                <span className="text-[#0b5cff]">{label || placeholder}:</span>{" "}
+                <span className="text-primary">{label || placeholder}:</span>{" "}
                 <span className="font-semibold">{selected?.label || value}</span>
               </>
             ) : (
@@ -193,10 +205,10 @@ export function Select({
           ) : selected ? (
             selected.label
           ) : (
-            <span className="text-slate-400">{placeholder}</span>
+            <span className="text-muted-foreground">{placeholder}</span>
           )}
         </span>
-        {!isFilterActive && <ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-400" />}
+        {!isFilterActive && <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />}
       </button>
 
       {isFilterActive && (
@@ -208,7 +220,7 @@ export function Select({
             onChange("");
             setOpen(false);
           }}
-          className="absolute right-1.5 inline-grid h-5 w-5 place-items-center rounded-full text-[#0b5cff] hover:bg-[#cfe0ff] cursor-pointer"
+          className="absolute right-1.5 inline-grid h-5 w-5 place-items-center rounded-full text-primary hover:bg-info-border/50 cursor-pointer"
         >
           <X className="h-3 w-3" />
         </button>
@@ -221,11 +233,11 @@ export function Select({
             onKeyDown={handleMenuKeyDown}
             onMouseDown={(e) => e.stopPropagation()}
             style={{ top: pos.top, left: pos.left, minWidth: pos.width }}
-            className="fixed z-[80] max-w-[340px] rounded-xl bg-white p-1.5 shadow-[0_0_0_1px_rgb(31_33_40/0.06),0_10px_30px_-8px_rgb(31_33_40/0.18)]"
+            className="fixed z-[80] max-w-[340px] rounded-xl border border-border bg-popover p-1.5 text-popover-foreground shadow-md"
           >
             {showSearch && (
-              <div className="mb-1.5 flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5">
-                <Search className="h-3.5 w-3.5 text-slate-400" />
+              <div className="mb-1.5 flex items-center gap-1.5 rounded-lg border border-input bg-muted/40 px-2.5 py-1.5">
+                <Search className="h-3.5 w-3.5 text-muted-foreground" />
                 <input
                   ref={searchRef}
                   type="text"
@@ -235,7 +247,7 @@ export function Select({
                     setActiveIdx(0);
                   }}
                   placeholder={`Search ${label?.toLowerCase() || "options"}…`}
-                  className="w-full bg-transparent text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none"
+                  className="w-full bg-transparent text-xs text-foreground placeholder:text-muted-foreground focus:outline-none"
                 />
               </div>
             )}
@@ -251,7 +263,7 @@ export function Select({
                       setOpen(false);
                       btnRef.current?.focus();
                     }}
-                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-slate-500 hover:bg-slate-100"
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-muted-foreground hover:bg-accent hover:text-accent-foreground cursor-pointer"
                   >
                     <X className="h-3.5 w-3.5" />
                     All ({label || "Reset"})
@@ -259,7 +271,7 @@ export function Select({
                 </li>
               )}
               {filtered.length === 0 ? (
-                <li className="px-3 py-2 text-xs text-slate-400">No matches</li>
+                <li className="px-3 py-2 text-xs text-muted-foreground">No matches</li>
               ) : (
                 filtered.map((opt, idx) => {
                   const isSel = opt.value === value;
@@ -276,21 +288,22 @@ export function Select({
                           setOpen(false);
                           btnRef.current?.focus();
                         }}
-                        className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm transition-colors cursor-pointer ${
+                        className={cn(
+                          "flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm transition-colors cursor-pointer",
                           isSel
-                            ? "bg-[#e8efff] font-medium text-[#0b5cff]"
+                            ? "bg-primary-soft font-medium text-primary"
                             : isActive
-                              ? "bg-[#f2f3f5] text-[#1f2128]"
-                              : "text-[#1f2128] hover:bg-[#f6f7f8]"
-                        }`}
+                              ? "bg-accent text-accent-foreground"
+                              : "text-popover-foreground hover:bg-accent",
+                        )}
                       >
                         <span className="truncate">
                           {opt.label}
                           {opt.hint && (
-                            <span className="ml-1.5 text-xs text-slate-400">{opt.hint}</span>
+                            <span className="ml-1.5 text-xs text-muted-foreground">{opt.hint}</span>
                           )}
                         </span>
-                        {isSel && <Check className="h-3.5 w-3.5 shrink-0 text-[#0b5cff]" />}
+                        {isSel && <Check className="h-3.5 w-3.5 shrink-0 text-primary" />}
                       </button>
                     </li>
                   );

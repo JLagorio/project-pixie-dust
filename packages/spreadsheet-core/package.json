@@ -1,5 +1,5 @@
 {
-  "name": "@ledger/spreadsheet-core",
+  "name": "@project-pixie-dust/spreadsheet-core",
   "version": "0.1.0",
   "private": true,
   "type": "module",

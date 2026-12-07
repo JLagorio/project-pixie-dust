@@ -1,8 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Search, X } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { cn } from "cn";
 import { api } from "../../api/client";
 import { useApp } from "../../context/AppContext";
-import { registerEscapeHandler } from "../../lib/escape-stack";
 import type { SearchResult } from "../../types";
 import { StatusBadge } from "./StatusBadge";
 
@@ -39,12 +48,10 @@ export function CommandPalette() {
     setResults([]);
     setActiveIdx(0);
     const timer = window.setTimeout(() => inputRef.current?.focus(), 15);
-    const unsub = registerEscapeHandler(() => setSearchOpen(false));
     return () => {
       window.clearTimeout(timer);
-      unsub();
     };
-  }, [searchOpen, setSearchOpen]);
+  }, [searchOpen]);
 
   useEffect(() => {
     if (!searchOpen) return;
@@ -66,8 +73,6 @@ export function CommandPalette() {
     }, 100);
     return () => clearTimeout(timer);
   }, [query, searchOpen]);
-
-  if (!searchOpen) return null;
 
   const isEmptyQuery = !query.trim();
   const itemsCount = isEmptyQuery ? QUICK_ROUTES.length : results.length;
@@ -99,44 +104,49 @@ export function CommandPalette() {
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-[#1f2128]/35 px-4 pt-20 backdrop-blur-[1.5px]"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) setSearchOpen(false);
-      }}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Search workspace"
-        style={{ boxShadow: "var(--sh-pop)" }}
-        className="w-full max-w-2xl overflow-hidden rounded-[16px] border border-[#e3e5e9] bg-white"
+    <Dialog open={searchOpen} onOpenChange={setSearchOpen}>
+      <DialogContent
+        showCloseButton={false}
+        onOpenAutoFocus={(e) => {
+          e.preventDefault();
+          inputRef.current?.focus();
+        }}
         onKeyDown={handleKeyDown}
+        className="top-[14%] translate-y-0 gap-0 overflow-hidden rounded-2xl border-border bg-popover p-0 text-popover-foreground shadow-xl sm:max-w-2xl"
       >
-        <div className="flex items-center gap-3 border-b border-[#ebedf0] px-4 py-3">
-          <Search className="h-4 w-4 text-[#8c92a0]" />
+        <DialogHeader className="sr-only">
+          <DialogTitle>Search workspace</DialogTitle>
+          <DialogDescription>
+            Search programs, controls, requirements, evidence, findings, and POA&amp;M items.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="flex items-center gap-3 border-b border-border px-4 py-3">
+          <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
           <input
             ref={inputRef}
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search programs, controls (e.g. SI-2), requirements, evidence, findings, POA&M…"
-            className="w-full text-[13.5px] text-[#1f2128] placeholder:text-[#8c92a0] focus:outline-none"
+            className="w-full bg-transparent text-[13.5px] text-foreground placeholder:text-muted-foreground focus:outline-none"
           />
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="icon-xs"
             onClick={() => setSearchOpen(false)}
             aria-label="Close search"
-            className="flex h-7 w-7 items-center justify-center rounded-full text-[#8c92a0] hover:bg-[#f2f3f5] hover:text-[#1f2128] cursor-pointer"
+            className="h-7 w-7 rounded-lg text-muted-foreground hover:text-foreground"
           >
             <X className="h-4 w-4" />
-          </button>
+          </Button>
         </div>
 
         <div className="max-h-96 overflow-y-auto p-2.5">
           {isEmptyQuery ? (
             <div className="p-1.5">
-              <div className="mb-2 px-2 text-[11px] font-semibold uppercase tracking-[0.04em] text-[#6e7380]">
+              <div className="mb-2 px-2 text-[11px] font-semibold uppercase tracking-[0.04em] text-muted-foreground">
                 Quick navigation · ↑↓ to select, Enter to open
               </div>
               <div className="grid gap-1 sm:grid-cols-2">
@@ -149,11 +159,12 @@ export function CommandPalette() {
                       navigate(item.route);
                       setSearchOpen(false);
                     }}
-                    className={`flex items-center justify-between rounded-[10px] px-3 py-2 text-left text-[13px] font-medium cursor-pointer ${
+                    className={cn(
+                      "flex items-center justify-between rounded-[10px] px-3 py-2 text-left text-[13px] font-medium transition-colors cursor-pointer",
                       idx === activeIdx
-                        ? "bg-[#e8efff] text-[#0b5cff]"
-                        : "text-[#373b47] hover:bg-[#e8efff] hover:text-[#0b5cff]"
-                    }`}
+                        ? "bg-primary-soft text-primary"
+                        : "text-foreground hover:bg-primary-soft hover:text-primary",
+                    )}
                   >
                     <span>{item.label}</span>
                     <ArrowRight className="h-3.5 w-3.5 opacity-60" />
@@ -162,13 +173,15 @@ export function CommandPalette() {
               </div>
             </div>
           ) : loading ? (
-            <div className="px-4 py-8 text-center text-[13px] text-[#6e7380]">Searching records…</div>
+            <div className="px-4 py-8 text-center text-[13px] text-muted-foreground">
+              Searching records…
+            </div>
           ) : results.length === 0 ? (
-            <div className="px-4 py-8 text-center text-[13px] text-[#6e7380]">
+            <div className="px-4 py-8 text-center text-[13px] text-muted-foreground">
               No records match “{query}”.
             </div>
           ) : (
-            <div className="divide-y divide-[#ebedf0]">
+            <div className="divide-y divide-border">
               {results.map((r, idx) => (
                 <button
                   key={`${r.kind}-${r.id}-${r.program_code || idx}`}
@@ -178,18 +191,24 @@ export function CommandPalette() {
                     navigate(r.route, r.program_code ? { programCode: r.program_code } : undefined);
                     setSearchOpen(false);
                   }}
-                  className={`flex w-full items-center justify-between gap-3 rounded-[10px] px-3 py-2.5 text-left cursor-pointer ${
-                    idx === activeIdx ? "bg-[#e8efff]/80" : "hover:bg-[#e8efff]/60"
-                  }`}
+                  className={cn(
+                    "flex w-full items-center justify-between gap-3 rounded-[10px] px-3 py-2.5 text-left transition-colors cursor-pointer",
+                    idx === activeIdx ? "bg-primary-soft/80" : "hover:bg-primary-soft/60",
+                  )}
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <span className="shrink-0 whitespace-nowrap rounded-full bg-[#f2f3f5] px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-wide text-[#4a4f5c]">
+                      <Badge
+                        variant="secondary"
+                        className="shrink-0 whitespace-nowrap bg-muted px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-wide text-muted-foreground"
+                      >
                         {r.kind}
+                      </Badge>
+                      <span className="truncate text-[13px] font-semibold text-foreground">
+                        {r.title}
                       </span>
-                      <span className="truncate text-[13px] font-semibold text-[#1f2128]">{r.title}</span>
                     </div>
-                    <div className="mt-0.5 truncate text-[12px] text-[#6e7380]">{r.subtitle}</div>
+                    <div className="mt-0.5 truncate text-xs text-muted-foreground">{r.subtitle}</div>
                   </div>
                   {r.status && <StatusBadge label={r.status} />}
                 </button>
@@ -197,7 +216,7 @@ export function CommandPalette() {
             </div>
           )}
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

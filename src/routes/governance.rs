@@ -1348,6 +1348,11 @@ pub(crate) async fn get_authorization(
         [&program_id],
         |r| r.get(0),
     )?;
+    let ssp_total: i64 = db.query_row(
+        "SELECT COUNT(*) FROM ssp_sections WHERE program_id = ?1",
+        [&program_id],
+        |r| r.get(0),
+    )?;
     let pending_sia = changes.iter().filter(|c| c.sia_status == "Pending SIA").count();
 
     let checklist = vec![
@@ -1366,8 +1371,8 @@ pub(crate) async fn get_authorization(
         AuthorizationChecklistItem {
             key: "ssp".into(),
             label: "All SSP sections reviewed or approved".into(),
-            ready: ssp_ready >= 4,
-            detail: format!("{ssp_ready} SSP sections reviewed or approved"),
+            ready: ssp_total > 0 && ssp_ready == ssp_total,
+            detail: format!("{ssp_ready}/{ssp_total} SSP sections reviewed or approved"),
         },
         AuthorizationChecklistItem {
             key: "sia".into(),
@@ -1453,13 +1458,13 @@ async fn create_auth_condition(
     let actor = actor_from_headers(&headers);
     let mut db = state.db();
     let id = state.next_id("cond");
-    let code = req
-        .code
-        .filter(|s| !s.trim().is_empty())
-        .unwrap_or_else(|| crate::state::next_code_seq(&db, "authorization_conditions", Some(&program_id), "COND", 1).unwrap_or_else(|_| "COND-01".into()));
     let poam_code = req.poam_code.unwrap_or_default();
     let due_date = req.due_date.unwrap_or_default();
     let tx = db.transaction()?;
+    let code = match req.code.filter(|s| !s.trim().is_empty()) {
+        Some(c) => c,
+        None => crate::state::next_code_seq(&tx, "authorization_conditions", Some(&program_id), "COND", 1)?,
+    };
     tx.execute(
         "INSERT INTO authorization_conditions (id, program_id, code, description, poam_code, due_date, status)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'Open')",
@@ -1477,14 +1482,37 @@ struct UpdateAuthConditionReq {
 
 async fn update_auth_condition(
     State(state): State<AppState>,
+    headers: HeaderMap,
     Path(id): Path<String>,
     Json(req): Json<UpdateAuthConditionReq>,
 ) -> AppResult<StatusCode> {
-    let db = state.db();
-    db.execute(
+    let actor = actor_from_headers(&headers);
+    let mut db = state.db();
+    let (program_id, code): (String, String) = db
+        .query_row(
+            "SELECT program_id, code FROM authorization_conditions WHERE id = ?1",
+            [&id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .map_err(|_| AppError::NotFound("Authorization condition not found".into()))?;
+    let tx = db.transaction()?;
+    let rows = tx.execute(
         "UPDATE authorization_conditions SET status = ?1 WHERE id = ?2",
         params![req.status, id],
     )?;
+    if rows == 0 {
+        return Err(AppError::NotFound("Authorization condition not found".into()));
+    }
+    record_audit(
+        &tx,
+        &actor,
+        "authorization.condition.update",
+        "authorization",
+        &id,
+        Some(&program_id),
+        &format!("Updated condition {code} -> {}", req.status),
+    )?;
+    tx.commit()?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -1536,7 +1564,7 @@ pub(crate) async fn update_authorization(
     if let Some(v) = req.expires_on { cur.expires_on = v; }
     if let Some(v) = req.conditions { cur.conditions = v; }
     if cur.decision_status == "Authorized" {
-        cur.readiness_pct = 98;
+        cur.readiness_pct = 100;
     }
     cur.updated_at = ts.clone();
 

@@ -74,7 +74,7 @@ pub(crate) async fn get_sctm_workbook(
 
     let requirements = {
         let mut st = db.prepare(
-            "SELECT id, program_id, code, title, statement, allocated_to, control_codes, owner, status, created_at
+            "SELECT id, program_id, code, title, statement, allocated_to, control_codes, owner, status, created_at, origin
              FROM requirements WHERE program_id = ?1 ORDER BY code ASC",
         )?;
         st.query_map([&program_id], map_requirement)?
@@ -95,7 +95,7 @@ pub(crate) async fn get_sctm_workbook(
     let findings = {
         let mut st = db.prepare(
             "SELECT id, program_id, assessment_id, title, kind, severity, control_code, asset, status,
-                    owner, due_date, description, created_at
+                    owner, due_date, description, created_at, deactivated_reason, reactivate_on
              FROM findings WHERE program_id = ?1 ORDER BY created_at DESC",
         )?;
         st.query_map([&program_id], map_finding)?
@@ -105,7 +105,7 @@ pub(crate) async fn get_sctm_workbook(
     let risks = {
         let mut st = db.prepare(
             "SELECT id, program_id, title, severity, likelihood, impact, status, owner, control_code,
-                    finding_id, poam_id, due_date, ao_decision, rationale, created_at
+                    finding_id, poam_id, due_date, ao_decision, rationale, created_at, response, accepted_until
              FROM risks WHERE program_id = ?1 ORDER BY created_at DESC",
         )?;
         st.query_map([&program_id], map_risk)?
@@ -278,6 +278,35 @@ pub(crate) async fn commit_sctm_changes(
                         "UPDATE requirements SET control_codes = ?1 WHERE id = ?2 AND program_id = ?3",
                         params![json, ch.row_id, program_id],
                     )?;
+                    if n > 0 {
+                        let existing_maps: Vec<(String, String)> = {
+                            let mut st = tx.prepare(
+                                "SELECT id, UPPER(control_code) FROM requirement_control_mappings WHERE requirement_id = ?1",
+                            )?;
+                            st.query_map([&ch.row_id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
+                                .collect::<rusqlite::Result<Vec<_>>>()?
+                        };
+                        for (mid, cc) in &existing_maps {
+                            if !codes.contains(cc) {
+                                tx.execute("DELETE FROM requirement_control_mappings WHERE id = ?1", [mid])?;
+                            }
+                        }
+                        for cc in &codes {
+                            let has_any: i64 = tx.query_row(
+                                "SELECT COUNT(*) FROM requirement_control_mappings WHERE requirement_id = ?1 AND UPPER(control_code) = UPPER(?2)",
+                                params![&ch.row_id, cc],
+                                |r| r.get(0),
+                            )?;
+                            if has_any == 0 {
+                                let mid = format!("{}-map-{cc}", ch.row_id);
+                                tx.execute(
+                                    "INSERT OR IGNORE INTO requirement_control_mappings (id, requirement_id, program_id, control_code, objective_id)
+                                     VALUES (?1, ?2, ?3, ?4, '')",
+                                    params![mid, ch.row_id, program_id, cc],
+                                )?;
+                            }
+                        }
+                    }
                     applied += n;
                 } else if let Some(col) = match ch.column.as_str() {
                     "title" => Some("title"),

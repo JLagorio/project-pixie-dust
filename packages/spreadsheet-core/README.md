@@ -1,7 +1,6 @@
-# Ledger spreadsheet core
+# Project Pixie Dust Spreadsheet Core
 
-Framework-independent workbook operations for Program Assurance, implemented
-independently of Macro. No Macro source is included. Calculation uses published
+Framework-independent workbook operations for Project Pixie Dust. Calculation uses published
 `@ironcalc/wasm` 0.8.4 (MIT/Apache-2.0); XLSX uses ExcelJS 4.4.0 (MIT).
 
 Cells use stable sheet, row and column IDs. A1 references are a calculation and
@@ -11,8 +10,8 @@ belong in freeform sheets. The host owns authorization, source loading, reviewed
 apply-back, persistence and audit events.
 
 ```ts
-import { createWorkbook, applyOperation } from "@ledger/spreadsheet-core";
-import { createCalculationClient } from "@ledger/spreadsheet-core/worker-client";
+import { createWorkbook, applyOperation } from "@project-pixie-dust/spreadsheet-core";
+import { createCalculationClient } from "@project-pixie-dust/spreadsheet-core/worker-client";
 
 const initial = createWorkbook("Coverage analysis");
 const workbook = applyOperation(initial, {
@@ -127,14 +126,6 @@ Run `npm test -w packages/spreadsheet-core` and
 compare retained versus fresh calculation after input/structure/spill changes,
 and cover delta recovery, atomic rich paste, literals, conditional JSON/XLSX,
 reference shifts, search/replacement and summaries.
-
-With Vite running, `node scripts/test-spreadsheet-core-browser.mjs` checks both
-browser workers, including retained deltas and cancel/recovery. Set `BROWSER` to
-`chromium` (default), `firefox` or `webkit` after installing the corresponding
-Playwright browser. `node scripts/test-assurance-workbench.mjs` additionally needs
-local Supabase and uses a disposable workspace for review/apply, persistence,
-interchange, mobile layout and lost-response recovery. Both default to
-`http://localhost:8080`; set `APP_TEST_URL` to override.
 
 Primary references:
 

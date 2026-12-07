@@ -1,64 +1,86 @@
+import { cn } from "cn";
+
 const TONE_STYLES = {
   ok: {
-    pill: "bg-[#eaf7f0] text-[#0b7a53]",
-    dot: "bg-[#109868]",
+    pill: "bg-success-soft text-success",
+    dot: "bg-success",
   },
   bad: {
-    pill: "bg-[#fef0ee] text-[#c43230]",
-    dot: "bg-[#d93f3d]",
+    pill: "bg-danger-soft text-danger",
+    dot: "bg-danger",
   },
   warn: {
-    pill: "bg-[#fef5e4] text-[#a86200]",
-    dot: "bg-[#d98200]",
+    pill: "bg-warning-soft text-warning",
+    dot: "bg-warning",
+  },
+  info: {
+    pill: "bg-info-soft text-info",
+    dot: "bg-info",
   },
   neutral: {
-    pill: "bg-[#f1f2f5] text-[#4a4f5c]",
-    dot: "bg-[#8c92a0]",
+    pill: "bg-muted text-muted-foreground",
+    dot: "bg-muted-foreground",
   },
 } as const;
 
-type Tone = keyof typeof TONE_STYLES;
+export type StatusTone = keyof typeof TONE_STYLES;
 
-function resolveTone(label: string): Tone {
-  const s = String(label || "").toLowerCase();
+function resolveTone(label: string): StatusTone {
+  const s = String(label || "").trim().toLowerCase();
+  if (!s) return "neutral";
+
   if (
-    /satisfied|accepted|approved|implemented|not a finding|completed|done|qualified|connected|authorized|adopted|cleared|effective|verified|published|mitigated|\bactive\b|\bpassed\b|\bready\b|\breviewed\b|in baseline/.test(
+    /\b(not reviewed|not assessed|not applicable|not listed|no evidence|no requirement|inactive|retired|archived|sunset|deactivated)\b/.test(
       s,
-    ) &&
-    !/partially|other than|not assessed|not implemented|inactive|disconnected/.test(s)
+    ) ||
+    s === "n/a"
   ) {
-    return "ok";
+    return "neutral";
   }
-  if (/critical|high|cat i\b|blocked|needs revision|rejected|other than satisfied|denied|expired|exposed|disconnected/.test(s)) {
-    return "bad";
-  }
-  if (s === "open") {
-    return "bad";
-  }
+
   if (
-    /partial|moderate|medium|cat ii\b|in progress|in review|in remediation|in assessment|in preparation|pending|due soon|conditions|monitoring|offer/.test(
+    /\b(fail|failed|critical|high|cat i|blocked|needs revision|needs remediation|rejected|other than satisfied|denied|expired|missing|not implemented|red|very high|exposed|disconnected)\b/.test(
+      s,
+    )
+  ) {
+    return "bad";
+  }
+
+  if (
+    /\b(delayed|stale|attention|partial|partially|moderate|medium|cat ii|in progress|in review|in remediation|in assessment|in preparation|pending|due soon|conditions|monitoring|offer|offered|planned|yellow|open|mitigating|requested|temporary)\b/.test(
       s,
     )
   ) {
     return "warn";
   }
+
+  if (
+    /\b(green|pass|passed|satisfied|accepted|approved|implemented|not a finding|completed|done|qualified|connected|authorized|adopted|cleared|effective|verified|published|mitigated|active|ready|reviewed|in baseline|fielded|fixed)\b/.test(
+      s,
+    )
+  ) {
+    return "ok";
+  }
+
   return "neutral";
 }
 
 export function StatusBadge({
   label,
   variant = "pill",
+  tone,
 }: {
   label: string;
   variant?: "pill" | "dot";
+  tone?: StatusTone;
 }) {
-  const tone = resolveTone(label);
-  const style = TONE_STYLES[tone];
+  const resolvedTone = tone ?? resolveTone(label);
+  const style = TONE_STYLES[resolvedTone];
 
   if (variant === "dot") {
     return (
-      <span className="inline-flex shrink-0 items-center gap-1.5 text-[12.5px] font-medium text-[#353a46] whitespace-nowrap">
-        <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${style.dot}`} aria-hidden="true" />
+      <span className="inline-flex shrink-0 items-center gap-1.5 text-[12.5px] font-medium text-foreground whitespace-nowrap">
+        <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", style.dot)} aria-hidden="true" />
         <span>{label}</span>
       </span>
     );
@@ -66,9 +88,12 @@ export function StatusBadge({
 
   return (
     <span
-      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[11.5px] font-medium whitespace-nowrap ${style.pill}`}
+      className={cn(
+        "inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[11.5px] font-medium whitespace-nowrap",
+        style.pill,
+      )}
     >
-      <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${style.dot}`} aria-hidden="true" />
+      <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", style.dot)} aria-hidden="true" />
       <span>{label}</span>
     </span>
   );
@@ -94,9 +119,9 @@ export function DueDate({
   value?: string | null;
   closed?: boolean;
 }) {
-  if (!value) return <span className="text-xs text-[#8c92a0]">—</span>;
+  if (!value) return <span className="text-xs text-muted-foreground">—</span>;
   const formatted = formatShortDate(value);
-  let toneClass = "text-[#4a4f5c]";
+  let toneClass = "text-muted-foreground";
   if (!closed) {
     const m = value.trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
     if (m) {
@@ -104,9 +129,9 @@ export function DueDate({
       const now = new Date();
       const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
       const diffDays = Math.round((target - today) / 86_400_000);
-      if (diffDays < 0) toneClass = "font-medium text-[#c43230]";
-      else if (diffDays <= 14) toneClass = "font-medium text-[#a86200]";
+      if (diffDays < 0) toneClass = "font-medium text-danger";
+      else if (diffDays <= 14) toneClass = "font-medium text-warning";
     }
   }
-  return <span className={`num whitespace-nowrap text-[12.5px] ${toneClass}`}>{formatted}</span>;
+  return <span className={cn("num whitespace-nowrap text-[12.5px]", toneClass)}>{formatted}</span>;
 }

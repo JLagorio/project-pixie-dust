@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Plus, ShieldAlert, SlidersHorizontal, X } from "lucide-react";
+import { AlertCircle, Plus, ShieldAlert, SlidersHorizontal, X } from "lucide-react";
 import { api } from "../api/client";
 import { useApp } from "../context/AppContext";
 import { DataTable, type ColumnDef, type FilterDef } from "../components/primitives/DataTable";
@@ -13,6 +13,23 @@ import {
   OwnerCell,
   ProgressSummaryCard,
 } from "../components/primitives/Visualizations";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Progress } from "@/components/ui/progress";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import {
   compareControlCodes,
   CONTROL_ASMT_STATUSES,
@@ -57,6 +74,8 @@ export function ControlsPage({
 
   const [controls, setControls] = useState<Control[]>([]);
   const [summary, setSummary] = useState<ControlsSummary | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [resiliencyTechs, setResiliencyTechs] = useState<RefResiliencyTechnique[]>([]);
   const [profiles, setProfiles] = useState<RefProfile[]>([]);
   const [previewTarget, setPreviewTarget] = useState<PreviewTarget | null>(null);
@@ -82,40 +101,75 @@ export function ControlsPage({
   const [tailorReason, setTailorReason] = useState("");
 
   useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setLoadError(null);
     void Promise.all([
       api.listControls(activeProgramId),
       api.getControlsSummary(activeProgramId),
-    ]).then(([ctls, sum]) => {
-      setControls([...ctls].sort((a, b) => compareControlCodes(a.code, b.code)));
-      setSummary(sum);
-    });
+    ])
+      .then(([ctls, sum]) => {
+        if (cancelled) return;
+        setControls([...ctls].sort((a, b) => compareControlCodes(a.code, b.code)));
+        setSummary(sum);
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setLoadError(err instanceof Error ? err.message : "Failed to load controls");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [activeProgramId, revision]);
 
   useEffect(() => {
-    void Promise.all([api.listReferenceResiliency(), api.listReferenceProfiles()]).then(
-      ([res, prof]) => {
+    let cancelled = false;
+    void Promise.all([api.listReferenceResiliency(), api.listReferenceProfiles()])
+      .then(([res, prof]) => {
+        if (cancelled) return;
         setResiliencyTechs(res);
         setProfiles(prof);
-      },
-    );
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          toast(
+            err instanceof Error ? err.message : "Failed to load reference profiles",
+            "error",
+          );
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
     if (!tailorOpen) return;
     let cancelled = false;
-    void api.listReferenceControls({ q: catQuery.trim() || undefined }).then((rows) => {
-      if (!cancelled) setCatResults(rows.slice(0, 60));
-    });
+    void api
+      .listReferenceControls({ q: catQuery.trim() || undefined })
+      .then((rows) => {
+        if (!cancelled) setCatResults(rows.slice(0, 60));
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          toast(err instanceof Error ? err.message : "Failed to search control catalog", "error");
+        }
+      });
     return () => {
       cancelled = true;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tailorOpen, catQuery]);
 
   const sortedProfiles = useMemo(
     () =>
-      [...profiles].sort(
-        (a, b) => formatProfileMeta(a).order - formatProfileMeta(b).order,
-      ),
+      [...profiles].sort((a, b) => formatProfileMeta(a).order - formatProfileMeta(b).order),
     [profiles],
   );
   const impactBaselines = useMemo(
@@ -172,9 +226,7 @@ export function ControlsPage({
   };
 
   const toggleOverlay = (id: string, checked: boolean) => {
-    const next = checked
-      ? [...pickedProfiles, id]
-      : pickedProfiles.filter((x) => x !== id);
+    const next = checked ? [...pickedProfiles, id] : pickedProfiles.filter((x) => x !== id);
     void refreshLayerDiff(next, pruneOnApply);
   };
 
@@ -259,10 +311,10 @@ export function ControlsPage({
         className: "max-w-[265px]",
         render: (c) => (
           <div className="flex items-baseline gap-2 min-w-0">
-            <span className="shrink-0 whitespace-nowrap font-mono text-[12.5px] font-semibold text-[#0b5cff]">
+            <span className="shrink-0 whitespace-nowrap font-mono text-[12.5px] font-semibold text-primary">
               {c.code}
             </span>
-            <span className="truncate font-medium text-[#1f2128]">{c.title}</span>
+            <span className="truncate font-medium text-foreground">{c.title}</span>
           </div>
         ),
       },
@@ -273,7 +325,9 @@ export function ControlsPage({
         sortValue: (c) => c.family,
         className: "max-w-[165px]",
         render: (c) => (
-          <span className="whitespace-nowrap text-[12.5px] text-[#5e6370]">{c.family}</span>
+          <span className="whitespace-nowrap text-[12.5px] text-muted-foreground">
+            {c.family}
+          </span>
         ),
       },
     ];
@@ -286,7 +340,9 @@ export function ControlsPage({
         sortValue: (c) => c.baseline_status,
         render: (c) =>
           c.baseline_status === "In baseline" ? (
-            <span className="whitespace-nowrap text-[12.5px] text-[#6e7380]">In baseline</span>
+            <span className="whitespace-nowrap text-[12.5px] text-muted-foreground">
+              In baseline
+            </span>
           ) : (
             <StatusBadge label={c.baseline_status} />
           ),
@@ -314,7 +370,9 @@ export function ControlsPage({
         nowrap: true,
         sortValue: (c) => c.responsibility,
         render: (c) => (
-          <span className="whitespace-nowrap text-[12.5px] text-[#5e6370]">{c.responsibility}</span>
+          <span className="whitespace-nowrap text-[12.5px] text-muted-foreground">
+            {c.responsibility}
+          </span>
         ),
       },
       {
@@ -378,7 +436,10 @@ export function ControlsPage({
   const otsCount =
     summary?.other_than_satisfied ??
     filteredControls.filter((c) => c.assessment_status === "Other than satisfied").length;
-  const notAssessedCount = Math.max(0, filteredControls.length - satCount - partialSatCount - otsCount);
+  const notAssessedCount = Math.max(
+    0,
+    filteredControls.length - satCount - partialSatCount - otsCount,
+  );
   const implPct = activeControls ? Math.round((implCount / activeControls) * 100) : 0;
   const partialImplPct = activeControls ? Math.round((partialImplCount / activeControls) * 100) : 0;
   const plannedImplPct = activeControls ? Math.round((plannedImplCount / activeControls) * 100) : 0;
@@ -391,7 +452,8 @@ export function ControlsPage({
     const baseLayer = layers.find((l) => /^nist-(low|moderate|high)$/i.test(l.profile_id));
     const overlayCount = baseLayer ? layers.length - 1 : layers.length;
     if (baseLayer) {
-      const baseName = formatProfileMeta({ id: baseLayer.profile_id, name: baseLayer.name }).shortName;
+      const baseName = formatProfileMeta({ id: baseLayer.profile_id, name: baseLayer.name })
+        .shortName;
       return overlayCount > 0
         ? `${baseName} + ${overlayCount} overlay${overlayCount === 1 ? "" : "s"}`
         : baseName;
@@ -418,31 +480,26 @@ export function ControlsPage({
 
   return (
     <div className="space-y-4">
-      {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1>Controls</h1>
         <div className="flex flex-wrap items-center gap-2">
-          <button
+          <Button
             type="button"
+            variant="outline"
+            size="sm"
             onClick={openLayersModal}
             title={layerSummaryTitle || undefined}
-            className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#d5d9e2] bg-white px-3 text-[12.5px] font-medium text-[#1f2128] hover:border-[#b8bfcc] hover:bg-[#fafbfc] cursor-pointer"
           >
-            <SlidersHorizontal className="h-3.5 w-3.5 text-[#5e6370]" />
+            <SlidersHorizontal className="h-3.5 w-3.5" />
             Baseline &amp; overlays
-          </button>
-          <button
-            type="button"
-            onClick={() => setTailorOpen(true)}
-            className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#0b5cff] px-3 text-[12.5px] font-medium text-white hover:bg-[#0a4fdb] cursor-pointer"
-          >
+          </Button>
+          <Button type="button" size="sm" onClick={() => setTailorOpen(true)}>
             <Plus className="h-3.5 w-3.5" />
             Tailor control
-          </button>
+          </Button>
         </div>
       </div>
 
-      {/* Line Tabs */}
       <LineTabs
         ariaLabel="Controls views"
         tabs={[
@@ -465,20 +522,24 @@ export function ControlsPage({
           tab === "register" && (selectedResTech || groupBy !== "none") ? (
             <>
               {selectedResTech && (
-                <button
+                <Button
                   type="button"
+                  variant="secondary"
+                  size="xs"
                   onClick={() => setSelectedResTech("")}
-                  className="inline-flex h-7 items-center gap-1.5 rounded-md border border-[#b9d0ff] bg-[#eef4ff] px-2 text-xs font-medium text-[#0b5cff] hover:bg-[#e2ecff] cursor-pointer"
+                  className="bg-info-soft text-primary hover:bg-info-soft/80"
                 >
                   <span>800-160v2: {activeResTechTitle}</span>
                   <X className="h-3 w-3" />
-                </button>
+                </Button>
               )}
               {groupBy !== "none" && (
-                <button
+                <Button
                   type="button"
+                  variant="secondary"
+                  size="xs"
                   onClick={() => setGroupBy("none")}
-                  className="inline-flex h-7 items-center gap-1.5 rounded-md border border-[#b9d0ff] bg-[#eef4ff] px-2 text-xs font-medium text-[#0b5cff] hover:bg-[#e2ecff] cursor-pointer"
+                  className="bg-info-soft text-primary hover:bg-info-soft/80"
                 >
                   <span>
                     Grouped by{" "}
@@ -489,82 +550,103 @@ export function ControlsPage({
                         : "Implementation"}
                   </span>
                   <X className="h-3 w-3" />
-                </button>
+                </Button>
               )}
             </>
           ) : undefined
         }
       />
 
+      {loadError && (
+        <Alert variant="destructive">
+          <AlertCircle className="h-4 w-4" />
+          <AlertTitle>Unable to load controls</AlertTitle>
+          <AlertDescription>{loadError}</AlertDescription>
+        </Alert>
+      )}
+
       {tab === "register" && (
-        <div className="grid gap-4 lg:grid-cols-12">
-          <div className="lg:col-span-5">
-            <DonutSummaryCard
-              title="Assessment"
-              centerValue={`${satPct}%`}
-              centerLabel="Satisfied"
-              activeKey={tableFilterValues.asmt || null}
-              onSelect={toggleAssessmentFilter}
-              segments={[
-                { key: "Satisfied", label: "Satisfied", value: satCount, color: "#109868" },
-                {
-                  key: "Partially satisfied",
-                  label: "Partially satisfied",
-                  value: partialSatCount,
-                  color: "#e58f00",
-                },
-                {
-                  key: "Other than satisfied",
-                  label: "Other than satisfied",
-                  value: otsCount,
-                  color: "#d93f3d",
-                },
-                ...(notAssessedCount > 0
-                  ? [
-                      {
-                        key: "Not assessed",
-                        label: "Not assessed",
-                        value: notAssessedCount,
-                        color: "#9aa0ae",
-                      },
-                    ]
-                  : []),
-              ]}
-            />
+        loading && controls.length === 0 ? (
+          <div className="grid gap-4 lg:grid-cols-12">
+            <Skeleton className="h-44 rounded-xl lg:col-span-5" />
+            <Skeleton className="h-44 rounded-xl lg:col-span-7" />
           </div>
-          <div className="lg:col-span-7">
-            <ProgressSummaryCard
-              title="Implementation & baseline"
-              headline={`${implPct}%`}
-              subtitle={`${implCount} of ${activeControls} controls implemented`}
-              segments={[
-                { pct: implPct, color: "#109868" },
-                { pct: partialImplPct, color: "#e58f00" },
-                { pct: plannedImplPct, color: "#0b5cff" },
-              ]}
-              footerLeft={`${implCount} implemented`}
-              footerRight={`${activeControls} total`}
-              insetMetrics={[
-                {
-                  label: "Assessed satisfied",
-                  fraction: `${satCount}/${activeControls}`,
-                  pct: satPct,
-                  barColor: "#109868",
-                },
-                {
-                  label: "Baseline stack",
-                  fraction: `${layers.length || 1} ${layers.length === 1 ? "layer" : "layers"}`,
-                  detail: layerSummaryText,
-                  onClick: openLayersModal,
-                },
-              ]}
-            />
+        ) : (
+          <div className="grid gap-4 lg:grid-cols-12">
+            <div className="lg:col-span-5">
+              <DonutSummaryCard
+                title="Assessment"
+                centerValue={`${satPct}%`}
+                centerLabel="Satisfied"
+                activeKey={tableFilterValues.asmt || null}
+                onSelect={toggleAssessmentFilter}
+                segments={[
+                  {
+                    key: "Satisfied",
+                    label: "Satisfied",
+                    value: satCount,
+                    color: "var(--success)",
+                  },
+                  {
+                    key: "Partially satisfied",
+                    label: "Partially satisfied",
+                    value: partialSatCount,
+                    color: "var(--warning)",
+                  },
+                  {
+                    key: "Other than satisfied",
+                    label: "Other than satisfied",
+                    value: otsCount,
+                    color: "var(--danger)",
+                  },
+                  ...(notAssessedCount > 0
+                    ? [
+                        {
+                          key: "Not assessed",
+                          label: "Not assessed",
+                          value: notAssessedCount,
+                          color: "var(--muted-foreground)",
+                        },
+                      ]
+                    : []),
+                ]}
+              />
+            </div>
+            <div className="lg:col-span-7">
+              <ProgressSummaryCard
+                title="Implementation & baseline"
+                headline={`${implPct}%`}
+                subtitle={`${implCount} of ${activeControls} controls implemented`}
+                segments={[
+                  { pct: implPct, color: "var(--success)" },
+                  { pct: partialImplPct, color: "var(--warning)" },
+                  { pct: plannedImplPct, color: "var(--primary)" },
+                ]}
+                footerLeft={`${implCount} implemented`}
+                footerRight={`${activeControls} total`}
+                insetMetrics={[
+                  {
+                    label: "Assessed satisfied",
+                    fraction: `${satCount}/${activeControls}`,
+                    pct: satPct,
+                    barColor: "var(--success)",
+                  },
+                  {
+                    label: "Baseline stack",
+                    fraction: `${layers.length || 1} ${layers.length === 1 ? "layer" : "layers"}`,
+                    detail: layerSummaryText,
+                    onClick: openLayersModal,
+                  },
+                ]}
+              />
+            </div>
           </div>
-        </div>
+        )
       )}
 
       {tab === "register" && !groupedEntries && (
         <DataTable
+          loading={loading}
           rows={filteredControls}
           rowKey={(c) => c.id}
           columns={columns}
@@ -577,13 +659,13 @@ export function ControlsPage({
           extraExports={[
             {
               label: "Full SCTM (CSV)",
-              href: `/api/programs/${encodeURIComponent(activeProgramId)}/export/sctm`,
+              href: api.exportProgramCsvUrl(activeProgramId, "sctm"),
             },
           ]}
           displayExtra={
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[12px] font-medium text-[#4a4f5c]">Group by</span>
+                <span className="text-[12px] font-medium text-muted-foreground">Group by</span>
                 <div className="w-32">
                   <Select
                     variant="compact"
@@ -602,13 +684,11 @@ export function ControlsPage({
                 </div>
               </div>
               {((summary?.tailored_out ?? 0) > 0 || showTailoredOut) && (
-                <label className="flex items-center justify-between gap-2 text-[12px] text-[#4a4f5c] cursor-pointer select-none">
+                <label className="flex items-center justify-between gap-2 text-[12px] text-muted-foreground cursor-pointer select-none">
                   <span>Show tailored-out ({summary?.tailored_out ?? 0})</span>
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     checked={showTailoredOut}
-                    onChange={(e) => setShowTailoredOut(e.target.checked)}
-                    className="rounded border-slate-300 accent-[#0b5cff]"
+                    onCheckedChange={(v) => setShowTailoredOut(Boolean(v))}
                   />
                 </label>
               )}
@@ -624,106 +704,122 @@ export function ControlsPage({
       {tab === "register" && groupedEntries && (
         <div className="space-y-3">
           {groupedEntries.map(([groupName, groupRows]) => (
-            <div key={groupName} className="overflow-hidden rounded-xl border border-[#e3e5e9] bg-white">
-              <div className="flex items-center justify-between border-b border-[#ebedf0] bg-[#f9f9fb] px-4 py-2">
-                <span className="text-xs font-semibold text-[#1f2128]">{groupName}</span>
-                <span className="num text-xs font-medium text-[#6e7380]">{groupRows.length}</span>
+            <Card key={groupName} className="overflow-hidden py-0">
+              <div className="flex items-center justify-between border-b border-border bg-muted/50 px-4 py-2">
+                <span className="text-xs font-semibold text-foreground">{groupName}</span>
+                <span className="num text-xs font-medium text-muted-foreground">
+                  {groupRows.length}
+                </span>
               </div>
-              <div className="divide-y divide-[#f1f2f5]">
+              <div className="divide-y divide-border">
                 {groupRows.map((c) => (
                   <div
                     key={c.id}
                     onClick={() => navigate(`/controls/${encodeURIComponent(c.code)}`)}
-                    className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 hover:bg-[#f6f8fc] cursor-pointer"
+                    className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 hover:bg-muted/40 cursor-pointer"
                   >
                     <div className="flex min-w-0 items-center gap-2">
-                      <span className="font-mono text-xs font-semibold text-[#0b5cff]">{c.code}</span>
-                      <span className="truncate text-[13px] font-medium text-[#1f2128]">{c.title}</span>
+                      <span className="font-mono text-xs font-semibold text-primary">{c.code}</span>
+                      <span className="truncate text-[13px] font-medium text-foreground">
+                        {c.title}
+                      </span>
                     </div>
                     <div className="flex items-center gap-2">
                       <StatusBadge label={c.implementation_status} />
                       <StatusBadge label={c.assessment_status} />
-                      <span className="text-xs text-[#5e6370]">{c.owner}</span>
+                      <span className="text-xs text-muted-foreground">{c.owner}</span>
                     </div>
                   </div>
                 ))}
               </div>
-            </div>
+            </Card>
           ))}
         </div>
       )}
 
       {tab === "matrix" && (
-        <div className="overflow-x-auto rounded-xl border border-[#e3e5e9] bg-white p-4 space-y-3">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-[#1f2128]">
-              Subsystem × Control Family
-            </h2>
-            <span className="text-xs text-[#6e7380]">Implemented / mapped</span>
-          </div>
-          {matrixSystems.length === 0 ? (
-            <div className="rounded-lg border border-dashed border-[#dfe2e8] p-6 text-center text-xs text-slate-500">
-              No subsystem control allocations yet.
+        <Card className="py-4">
+          <CardHeader className="px-4 pb-3">
+            <div className="flex items-center justify-between">
+              <CardTitle className="text-sm">Subsystem × Control Family</CardTitle>
+              <span className="text-xs text-muted-foreground">Implemented / mapped</span>
             </div>
-          ) : (
-            <table className="min-w-full divide-y divide-slate-200 text-xs">
-              <thead>
-                <tr className="bg-[#f9f9fb] text-left text-[11.5px] font-semibold text-slate-600">
-                  <th className="px-3 py-2">Subsystem</th>
-                  {matrixFamilies.map((f) => (
-                    <th key={f} className="px-2.5 py-2 text-center font-medium">
-                      {f}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {matrixSystems.map((sys) => (
-                  <tr key={sys.id} className="hover:bg-[#fafbfc]">
-                    <td className="px-3 py-2 font-medium text-[#1f2128] whitespace-nowrap">
-                      <button
-                        type="button"
-                        onClick={() => navigate(`/systems/${encodeURIComponent(sys.id)}`)}
-                        className="text-left hover:text-[#0b5cff] cursor-pointer"
+          </CardHeader>
+          <CardContent className="px-4">
+            {loading && !summary ? (
+              <Skeleton className="h-48 w-full rounded-lg" />
+            ) : matrixSystems.length === 0 ? (
+              <div className="rounded-lg border border-dashed border-border p-6 text-center text-xs text-muted-foreground">
+                No subsystem control allocations yet.
+              </div>
+            ) : (
+              <Table className="text-xs">
+                <TableHeader>
+                  <TableRow className="bg-muted/50 hover:bg-muted/50">
+                    <TableHead className="h-9 px-3 text-[11.5px] font-semibold text-muted-foreground">
+                      Subsystem
+                    </TableHead>
+                    {matrixFamilies.map((f) => (
+                      <TableHead
+                        key={f}
+                        className="h-9 px-2.5 text-center text-[11.5px] font-medium text-muted-foreground"
                       >
-                        <span className="font-mono font-semibold text-[#0b5cff] mr-1.5">
-                          {sys.code}
-                        </span>
-                        {sys.name}
-                      </button>
-                    </td>
-                    {matrixFamilies.map((fam) => {
-                      const cell = summary?.component_coverage.find(
-                        (x) => x.system_id === sys.id && x.family === fam,
-                      );
-                      if (!cell) {
-                        return (
-                          <td key={fam} className="px-2.5 py-2 text-center text-slate-300">
-                            —
-                          </td>
-                        );
-                      }
-                      const allDone = cell.implemented >= cell.count;
-                      return (
-                        <td key={fam} className="px-2.5 py-2 text-center">
-                          <span
-                            className={`num inline-block rounded px-1.5 py-0.5 font-mono text-[11px] font-semibold ${
-                              allDone
-                                ? "bg-emerald-50 text-emerald-700"
-                                : "bg-blue-50 text-blue-700"
-                            }`}
-                          >
-                            {cell.implemented}/{cell.count}
+                        {f}
+                      </TableHead>
+                    ))}
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {matrixSystems.map((sys) => (
+                    <TableRow key={sys.id}>
+                      <TableCell className="px-3 py-2 font-medium text-foreground">
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/systems/${encodeURIComponent(sys.id)}`)}
+                          className="text-left hover:text-primary cursor-pointer"
+                        >
+                          <span className="font-mono font-semibold text-primary mr-1.5">
+                            {sys.code}
                           </span>
-                        </td>
-                      );
-                    })}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </div>
+                          {sys.name}
+                        </button>
+                      </TableCell>
+                      {matrixFamilies.map((fam) => {
+                        const cell = summary?.component_coverage.find(
+                          (x) => x.system_id === sys.id && x.family === fam,
+                        );
+                        if (!cell) {
+                          return (
+                            <TableCell
+                              key={fam}
+                              className="px-2.5 py-2 text-center text-muted-foreground/50"
+                            >
+                              —
+                            </TableCell>
+                          );
+                        }
+                        const allDone = cell.implemented >= cell.count;
+                        return (
+                          <TableCell key={fam} className="px-2.5 py-2 text-center">
+                            <span
+                              className={`num inline-block rounded px-1.5 py-0.5 font-mono text-[11px] font-semibold ${
+                                allDone
+                                  ? "bg-success-soft text-success"
+                                  : "bg-info-soft text-info"
+                              }`}
+                            >
+                              {cell.implemented}/{cell.count}
+                            </span>
+                          </TableCell>
+                        );
+                      })}
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </CardContent>
+        </Card>
       )}
 
       {tab === "resiliency" && (
@@ -734,66 +830,69 @@ export function ControlsPage({
               const sat = famRows.filter((c) => c.assessment_status === "Satisfied").length;
               const pct = famRows.length ? Math.round((sat / famRows.length) * 100) : 0;
               return (
-                <div
-                  key={fam}
-                  className="min-w-0 rounded-xl border border-[#e3e5e9] bg-white p-4 space-y-2"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-[#1f2128]">{fam}</span>
-                    <span className="num text-xs font-semibold text-[#0b5cff]">{pct}%</span>
-                  </div>
-                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
-                    <div className="h-full bg-emerald-500" style={{ width: `${pct}%` }} />
-                  </div>
-                  <div className="num text-[11.5px] text-[#6e7380]">
-                    {sat} of {famRows.length} satisfied
-                  </div>
-                </div>
+                <Card key={fam} className="min-w-0 py-4">
+                  <CardContent className="space-y-2 px-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-foreground">{fam}</span>
+                      <span className="num text-xs font-semibold text-primary">{pct}%</span>
+                    </div>
+                    <Progress value={pct} className="h-1.5" />
+                    <div className="num text-[11.5px] text-muted-foreground">
+                      {sat} of {famRows.length} satisfied
+                    </div>
+                  </CardContent>
+                </Card>
               );
             })}
           </div>
 
-          <div className="rounded-xl border border-[#e3e5e9] bg-white p-5 space-y-3">
-            <h2 className="text-sm font-semibold text-[#1f2128]">
-              NIST SP 800-160 Vol. 2 techniques ({resiliencyTechs.length})
-            </h2>
-            <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3 text-xs">
-              {resiliencyTechs.map((tech) => {
-                const techCodes = new Set(tech.links.map((l) => l.control_code.toUpperCase()));
-                const covered = controls.filter((c) => techCodes.has(c.code.toUpperCase()));
-                const impl = covered.filter((c) => c.implementation_status === "Implemented").length;
-                return (
-                  <div
-                    key={tech.code}
-                    className="rounded-lg border border-[#ebedf0] bg-[#fafbfc] p-3.5 space-y-1.5"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-[#1f2128]">{tech.title}</span>
-                      <span className="num font-mono text-[11px] font-semibold text-[#0b5cff]">
-                        {impl}/{covered.length}
-                      </span>
+          <Card className="py-5">
+            <CardHeader className="px-5 pb-3">
+              <CardTitle className="text-sm">
+                NIST SP 800-160 Vol. 2 techniques ({resiliencyTechs.length})
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="px-5">
+              <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3 text-xs">
+                {resiliencyTechs.map((tech) => {
+                  const techCodes = new Set(tech.links.map((l) => l.control_code.toUpperCase()));
+                  const covered = controls.filter((c) => techCodes.has(c.code.toUpperCase()));
+                  const impl = covered.filter(
+                    (c) => c.implementation_status === "Implemented",
+                  ).length;
+                  return (
+                    <div
+                      key={tech.code}
+                      className="rounded-lg border border-border bg-muted/40 p-3.5 space-y-1.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-foreground">{tech.title}</span>
+                        <span className="num font-mono text-[11px] font-semibold text-primary">
+                          {impl}/{covered.length}
+                        </span>
+                      </div>
+                      <p className="text-muted-foreground line-clamp-2">{tech.prose}</p>
+                      <div className="pt-1 flex items-center justify-between text-[11px] text-muted-foreground">
+                        <span className="num">{tech.links.length} mappings</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedResTech(tech.code);
+                            setSearchParams((prev) => {
+                              prev.set("tab", "register");
+                            });
+                          }}
+                          className="font-medium text-primary hover:underline cursor-pointer"
+                        >
+                          Filter controls →
+                        </button>
+                      </div>
                     </div>
-                    <p className="text-[#5e6370] line-clamp-2">{tech.prose}</p>
-                    <div className="pt-1 flex items-center justify-between text-[11px] text-[#6e7380]">
-                      <span className="num">{tech.links.length} mappings</span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSelectedResTech(tech.code);
-                          setSearchParams((prev) => {
-                            prev.set("tab", "register");
-                          });
-                        }}
-                        className="font-medium text-[#0b5cff] hover:underline cursor-pointer"
-                      >
-                        Filter controls →
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
+                  );
+                })}
+              </div>
+            </CardContent>
+          </Card>
         </div>
       )}
 
@@ -804,15 +903,12 @@ export function ControlsPage({
         title="Baseline & overlays"
         footer={
           <>
-            <button
-              type="button"
-              onClick={() => setLayersOpen(false)}
-              className="rounded-lg border border-[#d6dae2] bg-white px-3.5 py-2 text-xs font-medium text-[#353a46] hover:bg-[#f6f7f8] cursor-pointer"
-            >
+            <Button type="button" variant="outline" size="sm" onClick={() => setLayersOpen(false)}>
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              size="sm"
               disabled={applyingLayers || pickedProfiles.length === 0}
               onClick={async () => {
                 setApplyingLayers(true);
@@ -835,17 +931,15 @@ export function ControlsPage({
                   setApplyingLayers(false);
                 }
               }}
-              className="rounded-lg bg-[#0b5cff] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#0a4fdb] cursor-pointer disabled:opacity-50"
             >
-              Apply baseline
-            </button>
+              {applyingLayers ? "Applying…" : "Apply baseline"}
+            </Button>
           </>
         }
       >
         <div className="space-y-5">
-          {/* Impact Baseline (single choice) */}
           <div className="space-y-2">
-            <div className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-[#6e7380]">
+            <div className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-muted-foreground">
               NIST 800-53 Rev 5 impact level
             </div>
             <div className="grid grid-cols-3 gap-2">
@@ -863,18 +957,18 @@ export function ControlsPage({
                     onClick={() => selectImpactBaseline(pr.id)}
                     className={`flex flex-col items-start rounded-lg border p-3 text-left transition cursor-pointer ${
                       selected
-                        ? "border-[#0b5cff] bg-[#eef4ff]/70 ring-1 ring-[#0b5cff]/20"
-                        : "border-[#e3e5e9] bg-white hover:border-[#bcc2cf]"
+                        ? "border-primary bg-info-soft/70 ring-1 ring-primary/20"
+                        : "border-border bg-card hover:border-primary/40"
                     }`}
                   >
                     <span
                       className={`text-[13px] font-semibold ${
-                        selected ? "text-[#0b5cff]" : "text-[#1f2128]"
+                        selected ? "text-primary" : "text-foreground"
                       }`}
                     >
                       {levelLabel}
                     </span>
-                    <span className="num mt-0.5 text-[11.5px] text-[#6e7380]">
+                    <span className="num mt-0.5 text-[11.5px] text-muted-foreground">
                       {pr.control_count} controls
                     </span>
                   </button>
@@ -883,13 +977,12 @@ export function ControlsPage({
             </div>
           </div>
 
-          {/* Additive Overlays */}
           {overlayProfiles.length > 0 && (
             <div className="space-y-2">
-              <div className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-[#6e7380]">
+              <div className="text-[11.5px] font-semibold uppercase tracking-[0.04em] text-muted-foreground">
                 Overlays
               </div>
-              <div className="divide-y divide-[#ebedf0] rounded-lg border border-[#e3e5e9] bg-white">
+              <div className="divide-y divide-border rounded-lg border border-border bg-card">
                 {overlayProfiles.map((pr) => {
                   const checked = pickedProfiles.includes(pr.id);
                   const meta = formatProfileMeta(pr);
@@ -897,24 +990,25 @@ export function ControlsPage({
                     <label
                       key={pr.id}
                       className={`flex items-start gap-2.5 px-3 py-2.5 text-xs cursor-pointer transition ${
-                        checked ? "bg-[#f5f8ff]" : "hover:bg-[#fafbfc]"
+                        checked ? "bg-info-soft/50" : "hover:bg-muted/40"
                       }`}
                     >
-                      <input
-                        type="checkbox"
+                      <Checkbox
                         checked={checked}
-                        onChange={(e) => toggleOverlay(pr.id, e.target.checked)}
-                        className="mt-0.5 rounded border-slate-300 accent-[#0b5cff]"
+                        onCheckedChange={(v) => toggleOverlay(pr.id, Boolean(v))}
+                        className="mt-0.5"
                       />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-medium text-[#1f2128]">{meta.shortName}</span>
-                          <span className="num text-[11px] text-[#6e7380]">
+                          <span className="font-medium text-foreground">{meta.shortName}</span>
+                          <span className="num text-[11px] text-muted-foreground">
                             {pr.control_count} controls
                           </span>
                         </div>
                         {meta.hint && (
-                          <div className="mt-0.5 text-[11.5px] text-[#6e7380]">{meta.hint}</div>
+                          <div className="mt-0.5 text-[11.5px] text-muted-foreground">
+                            {meta.hint}
+                          </div>
                         )}
                       </div>
                     </label>
@@ -924,31 +1018,32 @@ export function ControlsPage({
             </div>
           )}
 
-          <label className="flex items-center gap-2 text-xs text-[#4a4f5c] cursor-pointer">
-            <input
-              type="checkbox"
+          <label className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer">
+            <Checkbox
               checked={pruneOnApply}
-              onChange={(e) => {
-                setPruneOnApply(e.target.checked);
-                void refreshLayerDiff(pickedProfiles, e.target.checked);
+              onCheckedChange={(v) => {
+                const next = Boolean(v);
+                setPruneOnApply(next);
+                void refreshLayerDiff(pickedProfiles, next);
               }}
-              className="rounded border-slate-300 accent-[#0b5cff]"
             />
             Tailor out controls not in the selected stack
           </label>
 
           {layerDiff && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#e3e5e9] bg-[#f8f9fb] px-3.5 py-2.5 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/40 px-3.5 py-2.5 text-xs">
               <div className="flex flex-wrap items-center gap-3">
-                <span className="num font-medium text-[#0b7a53]">+{layerDiff.added.length} added</span>
+                <span className="num font-medium text-success">+{layerDiff.added.length} added</span>
                 {layerDiff.removed.length > 0 && (
-                  <span className="num font-medium text-[#a86200]">
+                  <span className="num font-medium text-warning">
                     {layerDiff.removed.length} outside stack
                   </span>
                 )}
-                <span className="num text-[#6e7380]">{layerDiff.unchanged_count} unchanged</span>
+                <span className="num text-muted-foreground">
+                  {layerDiff.unchanged_count} unchanged
+                </span>
               </div>
-              <span className="num font-medium text-[#1f2128]">
+              <span className="num font-medium text-foreground">
                 {layerDiff.total_target} total
               </span>
             </div>
@@ -963,15 +1058,12 @@ export function ControlsPage({
         title="Tailor control"
         footer={
           <>
-            <button
-              type="button"
-              onClick={() => setTailorOpen(false)}
-              className="rounded-lg border border-[#d6dae2] bg-white px-3.5 py-2 text-xs font-medium text-[#353a46] hover:bg-[#f6f7f8] cursor-pointer"
-            >
+            <Button type="button" variant="outline" size="sm" onClick={() => setTailorOpen(false)}>
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              size="sm"
               disabled={!pickedCode}
               onClick={async () => {
                 if (!pickedCode) return;
@@ -990,26 +1082,25 @@ export function ControlsPage({
                   toast((err as Error).message, "error");
                 }
               }}
-              className="rounded-lg bg-[#0b5cff] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#0a4fdb] cursor-pointer disabled:opacity-50"
             >
               Add to baseline
-            </button>
+            </Button>
           </>
         }
       >
         <div className="space-y-3">
-          <div>
-            <label className="mb-1 block text-xs font-medium text-[#353a46]">
+          <div className="space-y-1.5">
+            <Label htmlFor="tailor-search" className="text-xs">
               Find control
-            </label>
-            <input
+            </Label>
+            <Input
+              id="tailor-search"
               value={catQuery}
               onChange={(e) => setCatQuery(e.target.value)}
               placeholder="Code or title (e.g. AC-4(21), SC-29)…"
-              className="w-full rounded-lg border border-[#d6dae2] px-3 py-2 text-sm focus:border-[#0b5cff] focus:outline-none"
             />
           </div>
-          <div className="max-h-52 divide-y divide-[#ebedf0] overflow-y-auto rounded-lg border border-[#e3e5e9]">
+          <div className="max-h-52 divide-y divide-border overflow-y-auto rounded-lg border border-border">
             {catResults.map((rc) => {
               const sel = pickedCode === rc.code;
               return (
@@ -1018,29 +1109,33 @@ export function ControlsPage({
                   type="button"
                   onClick={() => setPickedCode(rc.code)}
                   className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs cursor-pointer ${
-                    sel ? "bg-[#eef4ff] text-[#0b5cff]" : "bg-white hover:bg-[#fafbfc]"
+                    sel ? "bg-info-soft text-primary" : "bg-card hover:bg-muted/50"
                   }`}
                 >
                   <div className="min-w-0 flex-1 truncate">
-                    <span className="font-mono font-semibold text-[#0b5cff] mr-2">{rc.code}</span>
-                    <span className="font-medium text-[#1f2128]">{rc.title}</span>
+                    <span className="font-mono font-semibold text-primary mr-2">{rc.code}</span>
+                    <span className="font-medium text-foreground">{rc.title}</span>
                   </div>
-                  <span className="shrink-0 text-[11px] text-[#6e7380]">{rc.family}</span>
+                  <Badge variant="outline" className="shrink-0 text-[11px] font-normal">
+                    {rc.family}
+                  </Badge>
                 </button>
               );
             })}
           </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-[#353a46]">Rationale</label>
-            <input
+          <div className="space-y-1.5">
+            <Label htmlFor="tailor-reason" className="text-xs">
+              Rationale
+            </Label>
+            <Input
+              id="tailor-reason"
               value={tailorReason}
               onChange={(e) => setTailorReason(e.target.value)}
               placeholder="Reason for tailoring into baseline"
-              className="w-full rounded-lg border border-[#d6dae2] px-3 py-2 text-sm focus:border-[#0b5cff] focus:outline-none"
             />
           </div>
           {users.length === 0 && (
-            <div className="flex items-center gap-1.5 text-xs text-amber-700">
+            <div className="flex items-center gap-1.5 text-xs text-warning">
               <ShieldAlert className="h-3.5 w-3.5" /> No users loaded yet.
             </div>
           )}
