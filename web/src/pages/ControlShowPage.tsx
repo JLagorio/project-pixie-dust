@@ -302,21 +302,16 @@ export function ControlShowPage({ id }: { id: string }) {
           { label: "Controls", route: "/controls" },
         ]}
         currentTrailLabel={ctl.code}
-        controlCode={ctl.code}
         title={ctl.title}
         subtitle={`${ctl.family}${refCtl ? ` · Scope: ${refCtl.implementation_level}` : ""}`}
-        badges={
-          <>
-            <StatusBadge label={ctl.baseline_status} />
-            <StatusBadge label={ctl.implementation_status} />
-            <StatusBadge label={ctl.assessment_status} />
-          </>
-        }
         facts={[
+          { label: "Implementation", value: <StatusBadge label={ctl.implementation_status} /> },
+          { label: "Assessment", value: <StatusBadge label={ctl.assessment_status} /> },
+          { label: "Baseline", value: <StatusBadge label={ctl.baseline_status} /> },
           { label: "Responsibility", value: ctl.responsibility },
-          { label: "Requirements", value: bundle.requirements.length },
-          { label: "Evidence", value: bundle.evidence.length },
           { label: "800-53A Satisfied", value: `${satisfiedObjs}/${objectives.length}` },
+          { label: "Evidence", value: bundle.evidence.length },
+          { label: "Requirements", value: bundle.requirements.length },
         ]}
         stepper={
           programControls.length > 0 ? (

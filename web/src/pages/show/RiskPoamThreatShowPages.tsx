@@ -71,15 +71,10 @@ export function PoamShowPage({ id }: { id: string }) {
           { label: "POA&M", route: "/poam" },
         ]}
         currentTrailLabel={p.code}
-        controlCode={p.code}
         title={p.title}
-        badges={
-          <>
-            <StatusBadge label={p.severity} />
-            <StatusBadge label={p.status} />
-          </>
-        }
         facts={[
+          { label: "Status", value: <StatusBadge label={p.status} /> },
+          { label: "Severity", value: <StatusBadge label={p.severity} /> },
           { label: "Control", value: p.control_code || "—" },
           { label: "Owner", value: p.owner || "Unassigned" },
           { label: "Due", value: p.due_date || "—" },
@@ -443,13 +438,6 @@ export function RiskShowPage({ id }: { id: string }) {
         ]}
         currentTrailLabel={r.title}
         title={r.title}
-        badges={
-          <>
-            <StatusBadge label={r.severity} />
-            <StatusBadge label={r.status} />
-            {r.response && <StatusBadge label={r.response} />}
-          </>
-        }
         actions={
           r.status !== "Accepted" ? (
             <Button
@@ -465,8 +453,10 @@ export function RiskShowPage({ id }: { id: string }) {
           ) : undefined
         }
         facts={[
+          { label: "Status", value: <StatusBadge label={r.status} /> },
+          { label: "Severity", value: <StatusBadge label={r.severity} /> },
+          { label: "Response", value: <StatusBadge label={r.response || "Mitigate"} /> },
           { label: "Control", value: r.control_code || "—" },
-          { label: "Response", value: r.response || "Mitigate" },
           { label: "AO decision", value: r.ao_decision || "Pending review" },
           { label: "Owner", value: r.owner || "Unassigned" },
         ]}
@@ -777,15 +767,10 @@ export function ThreatShowPage({ id }: { id: string }) {
           { label: "Threats & ATT&CK", route: "/threats" },
         ]}
         currentTrailLabel={threat.mitre_id}
-        controlCode={threat.mitre_id}
         title={threat.name}
-        badges={
-          <>
-            <StatusBadge label={threat.mitigation_status} />
-            <StatusBadge label={riskSeverity} />
-          </>
-        }
         facts={[
+          { label: "Mitigation", value: <StatusBadge label={threat.mitigation_status} /> },
+          { label: "Risk level", value: <StatusBadge label={riskSeverity} /> },
           { label: "Tactic", value: threat.tactic },
           { label: "Likelihood", value: threat.likelihood },
           { label: "Impact", value: threat.impact },

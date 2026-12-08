@@ -157,9 +157,15 @@ export function ProgramSettingsPage() {
           { label: prog.code, route: "/overview" },
         ]}
         currentTrailLabel="Settings"
-        controlCode={prog.code}
         title="Baseline & program settings"
-        badges={<StatusBadge label={prog.archived ? "Archived" : prog.status} />}
+        facts={[
+          {
+            label: "Status",
+            value: <StatusBadge label={prog.archived ? "Archived" : prog.status} />,
+          },
+          { label: "Phase", value: prog.acq_phase },
+          { label: "RMF step", value: prog.rmf_step },
+        ]}
       />
 
       {loadError && (

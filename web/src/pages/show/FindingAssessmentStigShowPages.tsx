@@ -94,12 +94,6 @@ export function FindingShowPage({ id }: { id: string }) {
         ]}
         currentTrailLabel={f.title}
         title={f.title}
-        badges={
-          <>
-            <StatusBadge label={f.severity} />
-            <StatusBadge label={f.status} />
-          </>
-        }
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {bundle.poam_items.length > 0 ? (
@@ -139,6 +133,8 @@ export function FindingShowPage({ id }: { id: string }) {
           </div>
         }
         facts={[
+          { label: "Status", value: <StatusBadge label={f.status} /> },
+          { label: "Severity", value: <StatusBadge label={f.severity} /> },
           { label: "Control", value: f.control_code || "—" },
           { label: "Asset", value: f.asset || "—" },
           { label: "Due", value: f.due_date || "—" },
@@ -352,8 +348,8 @@ export function AssessmentShowPage({ id }: { id: string }) {
         ]}
         currentTrailLabel={asmt.title}
         title={asmt.title}
-        badges={<StatusBadge label={asmt.status} />}
         facts={[
+          { label: "Status", value: <StatusBadge label={asmt.status} /> },
           { label: "Kind", value: asmt.kind },
           { label: "Lead", value: asmt.lead_assessor || "Unassigned" },
           { label: "Controls", value: bundle.controls.length },
@@ -728,15 +724,10 @@ export function StigShowPage({ id }: { id: string }) {
           { label: "STIG checklist", route: "/stig" },
         ]}
         currentTrailLabel={rule.vuln_id}
-        controlCode={rule.vuln_id}
         title={rule.title}
-        badges={
-          <>
-            <StatusBadge label={rule.severity} />
-            <StatusBadge label={rule.status} />
-          </>
-        }
         facts={[
+          { label: "Status", value: <StatusBadge label={rule.status} /> },
+          { label: "Severity", value: <StatusBadge label={rule.severity} /> },
           { label: "Rule ID", value: rule.rule_id },
           { label: "Control", value: rule.control_code || "—" },
         ]}

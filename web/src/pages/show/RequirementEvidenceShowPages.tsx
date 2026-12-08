@@ -136,9 +136,7 @@ export function RequirementShowPage({ id }: { id: string }) {
           { label: "Requirements", route: "/requirements" },
         ]}
         currentTrailLabel={req.code}
-        controlCode={req.code}
         title={req.title}
-        badges={<StatusBadge label={req.status} />}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Button type="button" size="sm" onClick={() => setFedModalOpen(true)}>
@@ -170,9 +168,10 @@ export function RequirementShowPage({ id }: { id: string }) {
           </div>
         }
         facts={[
+          { label: "Status", value: <StatusBadge label={req.status} /> },
           { label: "Allocated", value: req.allocated_to || "—" },
-          { label: "Owner", value: req.owner || "Unassigned" },
           { label: "Controls", value: req.control_codes.join(", ") || "None" },
+          { label: "Owner", value: req.owner || "Unassigned" },
         ]}
         tabs={[
           { key: "spec", label: "Specification & Controls", count: req.control_codes.length },
@@ -642,14 +641,7 @@ export function EvidenceShowPage({ id }: { id: string }) {
           { label: "Evidence", route: "/evidence" },
         ]}
         currentTrailLabel={ev.code}
-        controlCode={ev.code}
         title={ev.title}
-        badges={
-          <>
-            <StatusBadge label={ev.status} />
-            <SourceSystemBadge source={ev.source_system} />
-          </>
-        }
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Button
@@ -690,9 +682,11 @@ export function EvidenceShowPage({ id }: { id: string }) {
           </div>
         }
         facts={[
-          { label: "Source", value: ev.source_system || "Local upload" },
+          { label: "Status", value: <StatusBadge label={ev.status} /> },
+          { label: "Source", value: <SourceSystemBadge source={ev.source_system} /> },
           { label: "Controls", value: ev.control_code || "—" },
           { label: "Requirement", value: ev.requirement_code || "—" },
+          { label: "Owner", value: ev.owner || "Unassigned" },
         ]}
         tabs={[
           { key: "preview", label: "Document Preview" },

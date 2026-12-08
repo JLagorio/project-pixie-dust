@@ -53,12 +53,9 @@ export interface DiagramSpec {
 export function SourceSystemBadge({ source }: { source?: string }) {
   const label = (source || "Local").trim() || "Local";
   return (
-    <Badge
-      variant="outline"
-      className="shrink-0 whitespace-nowrap rounded border-border bg-muted px-1.5 py-0.5 text-[11px] font-medium text-foreground"
-    >
+    <span className="inline-flex h-[22px] shrink-0 items-center whitespace-nowrap rounded-md border border-border bg-muted px-2 text-[12px] font-medium text-foreground">
       {label}
-    </Badge>
+    </span>
   );
 }
 

@@ -72,8 +72,6 @@ export function RecordPageHeader({
   trail,
   currentTrailLabel,
   title,
-  controlCode,
-  badges,
   subtitle,
   actions,
   facts,
@@ -85,8 +83,6 @@ export function RecordPageHeader({
   trail: BreadcrumbItem[];
   currentTrailLabel: string;
   title: string;
-  controlCode?: string;
-  badges?: React.ReactNode;
   subtitle?: string;
   actions?: React.ReactNode;
   facts?: RecordHeaderFact[];
@@ -139,17 +135,9 @@ export function RecordPageHeader({
 
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="min-w-0 flex-1 space-y-1">
-              <div className="flex flex-wrap items-center gap-2.5">
-                {controlCode && (
-                  <span className="shrink-0 rounded-md bg-muted px-2 py-0.5 font-mono text-xs font-medium text-muted-foreground">
-                    {controlCode}
-                  </span>
-                )}
-                <h1 className="min-w-0 text-[26px] leading-[34px] font-semibold tracking-[-0.02em] text-foreground">
-                  {title}
-                </h1>
-                {badges && <div className="flex flex-wrap items-center gap-1.5">{badges}</div>}
-              </div>
+              <h1 className="min-w-0 text-[26px] leading-[34px] font-semibold tracking-[-0.02em] text-foreground">
+                {title}
+              </h1>
               {subtitle && <div className="text-[13.5px] text-muted-foreground">{subtitle}</div>}
             </div>
             {actions && (
@@ -160,11 +148,11 @@ export function RecordPageHeader({
           </div>
 
           {facts && facts.length > 0 && (
-            <dl className="flex flex-wrap gap-x-8 gap-y-3 pt-1">
+            <dl className="flex flex-wrap items-start gap-x-7 gap-y-3 pt-1.5">
               {facts.map((f) => (
-                <div key={f.label} className="grid min-w-0 gap-0.5">
-                  <dt className="text-[12px] font-medium text-muted-foreground">{f.label}</dt>
-                  <dd className="min-w-0 whitespace-nowrap text-[13.5px] font-medium text-foreground">
+                <div key={f.label} className="flex min-w-0 flex-col gap-1">
+                  <dt className="text-[11.5px] font-medium text-muted-foreground">{f.label}</dt>
+                  <dd className="flex min-h-[22px] min-w-0 items-center whitespace-nowrap text-[13.5px] font-medium text-foreground">
                     {f.value || "—"}
                   </dd>
                 </div>
@@ -192,17 +180,9 @@ export function RecordPageHeader({
           >
             <div className="mx-auto flex max-w-[1380px] flex-wrap items-center justify-between gap-3 px-4 py-2 sm:px-7">
               <div className="flex min-w-0 items-center gap-2.5">
-                {controlCode && (
-                  <span className="shrink-0 rounded-md bg-muted px-2 py-0.5 font-mono text-xs font-medium text-muted-foreground">
-                    {controlCode}
-                  </span>
-                )}
                 <span className="max-w-[260px] truncate text-sm font-semibold text-foreground sm:max-w-[380px]">
                   {title}
                 </span>
-                {badges && (
-                  <div className="hidden shrink-0 items-center gap-1 xl:flex">{badges}</div>
-                )}
               </div>
 
               {hasTabs && tabs && onTabChange && (

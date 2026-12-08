@@ -217,16 +217,13 @@ export function ProductShowPage({ id }: { id: string }) {
           { label: "Workspace", route: "/home" },
           { label: "Products", route: "/products" },
         ]}
-        currentTrailLabel={prod.name}
-        controlCode={prod.code}
+        currentTrailLabel={prod.code}
         title={prod.name}
-        badges={
-          <>
-            <StatusBadge label={prod.status} />
-            {wb?.published && <StatusBadge label="Published standing" variant="dot" />}
-          </>
-        }
         facts={[
+          { label: "Status", value: <StatusBadge label={prod.status} /> },
+          ...(wb?.published
+            ? [{ label: "Standing", value: <StatusBadge label="Published standing" variant="dot" /> }]
+            : []),
           { label: "Business line", value: prod.business_line },
           ...(wb?.version ? [{ label: "Version", value: `v${wb.version}` }] : []),
           { label: "Assessed", value: `${satCount}/${assessments.length} satisfied` },
@@ -1031,11 +1028,10 @@ export function ComponentShowPage({ id }: { id: string }) {
           { label: "Workspace", route: "/home" },
           { label: "Components", route: "/components" },
         ]}
-        currentTrailLabel={cmp.name}
-        controlCode={cmp.code}
+        currentTrailLabel={cmp.code}
         title={cmp.name}
-        badges={<StatusBadge label={cmp.status} />}
         facts={[
+          { label: "Status", value: <StatusBadge label={cmp.status} /> },
           { label: "Version", value: `v${cmp.version}` },
           { label: "Claimed controls", value: claims.length },
           { label: "Adopted", value: `${cmp.adopted_programs.length} programs` },
@@ -1293,16 +1289,11 @@ export function SupplierShowPage({ id }: { id: string }) {
           { label: "Workspace", route: "/home" },
           { label: "Suppliers", route: "/suppliers" },
         ]}
-        currentTrailLabel={sup.name}
-        controlCode={sup.code}
+        currentTrailLabel={sup.code}
         title={sup.name}
-        badges={
-          <>
-            <StatusBadge label={sup.scrm_status} />
-            <StatusBadge label={sup.risk_level} />
-          </>
-        }
         facts={[
+          { label: "SCRM status", value: <StatusBadge label={sup.scrm_status} /> },
+          { label: "Risk level", value: <StatusBadge label={sup.risk_level} /> },
           { label: "CMMC", value: sup.cmmc_level },
           { label: "800-171 Score", value: `${sup.nist_171_score} / 110` },
           { label: "Contact", value: sup.contact || "—" },

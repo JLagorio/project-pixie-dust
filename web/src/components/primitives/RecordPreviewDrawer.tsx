@@ -1,5 +1,4 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { cn } from "cn";
@@ -110,17 +109,6 @@ const KIND_META: Record<
 };
 
 const toOptions = (opts: readonly string[]) => toSelectOptions(opts);
-
-function CodeChip({ children }: { children: ReactNode }) {
-  return (
-    <Badge
-      variant="secondary"
-      className="shrink-0 rounded-md bg-muted px-2 py-0.5 font-mono text-[11.5px] font-medium text-muted-foreground"
-    >
-      {children}
-    </Badge>
-  );
-}
 
 function PropRow({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -280,29 +268,26 @@ export function RecordPreviewDrawer({
       const p = rec as unknown as Program;
       return (
         <div className="space-y-3 border-b border-border pb-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex min-w-0 flex-1 items-center gap-2">
-              <CodeChip>{p.code}</CodeChip>
-              <EditableText
-                value={p.name}
-                ariaLabel="Program name"
-                displayClassName="text-[17px] font-semibold text-foreground"
+          <EditableText
+            value={p.name}
+            ariaLabel="Program name"
+            displayClassName="text-[17px] font-semibold text-foreground"
+            onSave={(next) =>
+              saveAndToast(() => api.updateProgram(p.id, { name: next }), "Program name updated")
+            }
+          />
+          <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
+            <PropRow label="Status">
+              <EditableSelect
+                value={p.status}
+                ariaLabel="Program status"
+                options={toOptions(["Active", "In Assessment", "Authorized", "Hold", "Archived"])}
+                renderValue={(sel) => <StatusBadge label={sel?.label || p.status} />}
                 onSave={(next) =>
-                  saveAndToast(() => api.updateProgram(p.id, { name: next }), "Program name updated")
+                  saveAndToast(() => api.updateProgram(p.id, { status: next }), "Status updated")
                 }
               />
-            </div>
-            <EditableSelect
-              value={p.status}
-              ariaLabel="Program status"
-              options={toOptions(["Active", "In Assessment", "Authorized", "Hold", "Archived"])}
-              renderValue={(sel) => <StatusBadge label={sel?.label || p.status} />}
-              onSave={(next) =>
-                saveAndToast(() => api.updateProgram(p.id, { status: next }), "Status updated")
-              }
-            />
-          </div>
-          <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
+            </PropRow>
             <PropRow label="Phase">
               <EditableSelect
                 value={p.acq_phase}
@@ -400,20 +385,14 @@ export function RecordPreviewDrawer({
       return (
         <>
           <div className="space-y-2 border-b border-border pb-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex min-w-0 flex-1 items-center gap-2">
-                <CodeChip>{s.code}</CodeChip>
-                <EditableText
-                  value={s.name}
-                  ariaLabel="System name"
-                  displayClassName="text-[17px] font-semibold text-foreground"
-                  onSave={(next) =>
-                    saveAndToast(() => api.updateSystem(s.id, { name: next }), "System updated")
-                  }
-                />
-              </div>
-              <StatusBadge label={s.status} />
-            </div>
+            <EditableText
+              value={s.name}
+              ariaLabel="System name"
+              displayClassName="text-[17px] font-semibold text-foreground"
+              onSave={(next) =>
+                saveAndToast(() => api.updateSystem(s.id, { name: next }), "System updated")
+              }
+            />
             <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
               <PropRow label="Kind">
                 <EditableSelect
@@ -488,10 +467,9 @@ export function RecordPreviewDrawer({
         <>
           <div className="space-y-2 border-b border-border pb-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex min-w-0 flex-1 items-center gap-2">
-                <CodeChip>{c.code}</CodeChip>
-                <span className="truncate text-[17px] font-semibold text-foreground">{c.title}</span>
-              </div>
+              <span className="min-w-0 flex-1 truncate text-[17px] font-semibold text-foreground">
+                {c.title}
+              </span>
               {c.assessment_status !== "Satisfied" && (
                 <Button
                   type="button"
@@ -596,23 +574,17 @@ export function RecordPreviewDrawer({
       return (
         <>
           <div className="space-y-2 border-b border-border pb-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex min-w-0 flex-1 items-center gap-2">
-                <CodeChip>{r.code}</CodeChip>
-                <EditableText
-                  value={r.title}
-                  ariaLabel="Requirement title"
-                  displayClassName="text-[17px] font-semibold text-foreground"
-                  onSave={(next) =>
-                    saveAndToast(
-                      () => api.updateRequirement(r.id, { title: next }),
-                      "Requirement updated",
-                    )
-                  }
-                />
-              </div>
-              <StatusBadge label={r.status} />
-            </div>
+            <EditableText
+              value={r.title}
+              ariaLabel="Requirement title"
+              displayClassName="text-[17px] font-semibold text-foreground"
+              onSave={(next) =>
+                saveAndToast(
+                  () => api.updateRequirement(r.id, { title: next }),
+                  "Requirement updated",
+                )
+              }
+            />
             <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
               <PropRow label="Status">
                 <EditableSelect
@@ -700,9 +672,7 @@ export function RecordPreviewDrawer({
         <>
           <div className="space-y-2 border-b border-border pb-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex min-w-0 flex-1 items-center gap-2">
-                <CodeChip>{e.code}</CodeChip>
-                <SourceSystemBadge source={e.source_system} />
+              <div className="min-w-0 flex-1">
                 <EditableText
                   value={e.title}
                   ariaLabel="Evidence title"
@@ -712,27 +682,30 @@ export function RecordPreviewDrawer({
                   }
                 />
               </div>
-              <div className="flex items-center gap-1.5">
-                <StatusBadge label={e.status} />
-                {e.status !== "Accepted" && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="xs"
-                    onClick={() =>
-                      void saveAndToast(
-                        () => api.reviewEvidence(e.id, { status: "Accepted" }),
-                        `${e.code} accepted`,
-                      )
-                    }
-                    className="rounded-lg bg-success-soft px-2.5 py-1 text-[11.5px] font-semibold text-success hover:bg-success-soft/80 hover:text-success"
-                  >
-                    Approve
-                  </Button>
-                )}
-              </div>
+              {e.status !== "Accepted" && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  onClick={() =>
+                    void saveAndToast(
+                      () => api.reviewEvidence(e.id, { status: "Accepted" }),
+                      `${e.code} accepted`,
+                    )
+                  }
+                  className="rounded-lg bg-success-soft px-2.5 py-1 text-[11.5px] font-semibold text-success hover:bg-success-soft/80 hover:text-success"
+                >
+                  Approve
+                </Button>
+              )}
             </div>
             <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
+              <PropRow label="Status">
+                <StatusBadge label={e.status} />
+              </PropRow>
+              <PropRow label="Source">
+                <SourceSystemBadge source={e.source_system} />
+              </PropRow>
               <PropRow label="Kind">
                 <EditableSelect
                   value={e.kind}
@@ -791,13 +764,7 @@ export function RecordPreviewDrawer({
       return (
         <>
           <div className="space-y-2 border-b border-border pb-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex min-w-0 flex-1 items-center gap-2">
-                <CodeChip>{f.control_code || f.kind}</CodeChip>
-                <span className="truncate text-[17px] font-semibold text-foreground">{f.title}</span>
-              </div>
-              <StatusBadge label={f.severity} />
-            </div>
+            <div className="truncate text-[17px] font-semibold text-foreground">{f.title}</div>
             <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
               <PropRow label="Status">
                 <EditableSelect
@@ -866,14 +833,11 @@ export function RecordPreviewDrawer({
       return (
         <>
           <div className="space-y-2 border-b border-border pb-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex min-w-0 flex-1 items-center gap-2">
-                <CodeChip>{p.code}</CodeChip>
-                <span className="truncate text-[17px] font-semibold text-foreground">{p.title}</span>
-              </div>
-              <StatusBadge label={p.severity} />
-            </div>
+            <div className="truncate text-[17px] font-semibold text-foreground">{p.title}</div>
             <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
+              <PropRow label="Severity">
+                <StatusBadge label={p.severity} />
+              </PropRow>
               <PropRow label="Status">
                 <EditableSelect
                   value={p.status}
@@ -940,14 +904,11 @@ export function RecordPreviewDrawer({
       return (
         <>
           <div className="space-y-2 border-b border-border pb-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex min-w-0 flex-1 items-center gap-2">
-                <CodeChip>{r.control_code || "RISK"}</CodeChip>
-                <span className="truncate text-[17px] font-semibold text-foreground">{r.title}</span>
-              </div>
-              <StatusBadge label={r.severity} />
-            </div>
+            <div className="truncate text-[17px] font-semibold text-foreground">{r.title}</div>
             <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
+              <PropRow label="Severity">
+                <StatusBadge label={r.severity} />
+              </PropRow>
               <PropRow label="Status">
                 <EditableSelect
                   value={r.status}
@@ -1016,14 +977,11 @@ export function RecordPreviewDrawer({
       return (
         <>
           <div className="space-y-2 border-b border-border pb-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex min-w-0 flex-1 items-center gap-2">
-                <CodeChip>{s.vuln_id}</CodeChip>
-                <span className="truncate text-base font-semibold text-foreground">{s.title}</span>
-              </div>
-              <StatusBadge label={s.severity} />
-            </div>
+            <div className="truncate text-base font-semibold text-foreground">{s.title}</div>
             <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
+              <PropRow label="Severity">
+                <StatusBadge label={s.severity} />
+              </PropRow>
               <PropRow label="Status">
                 <EditableSelect
                   value={s.status}
@@ -1073,23 +1031,17 @@ export function RecordPreviewDrawer({
       return (
         <>
           <div className="space-y-2 border-b border-border pb-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex min-w-0 flex-1 items-center gap-2">
-                <CodeChip>{a.kind}</CodeChip>
-                <EditableText
-                  value={a.title}
-                  ariaLabel="Assessment title"
-                  displayClassName="text-[17px] font-semibold text-foreground"
-                  onSave={(next) =>
-                    saveAndToast(
-                      () => api.updateAssessment(a.id, { title: next }),
-                      "Assessment updated",
-                    )
-                  }
-                />
-              </div>
-              <StatusBadge label={a.status} />
-            </div>
+            <EditableText
+              value={a.title}
+              ariaLabel="Assessment title"
+              displayClassName="text-[17px] font-semibold text-foreground"
+              onSave={(next) =>
+                saveAndToast(
+                  () => api.updateAssessment(a.id, { title: next }),
+                  "Assessment updated",
+                )
+              }
+            />
             <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
               <PropRow label="Status">
                 <EditableSelect
@@ -1166,13 +1118,7 @@ export function RecordPreviewDrawer({
       return (
         <>
           <div className="space-y-2 border-b border-border pb-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex min-w-0 flex-1 items-center gap-2">
-                <CodeChip>{p.code}</CodeChip>
-                <span className="truncate text-[17px] font-semibold text-foreground">{p.title}</span>
-              </div>
-              <StatusBadge label={p.status} />
-            </div>
+            <div className="truncate text-[17px] font-semibold text-foreground">{p.title}</div>
             <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
               <PropRow label="Status">
                 <EditableSelect
@@ -1240,13 +1186,7 @@ export function RecordPreviewDrawer({
       return (
         <>
           <div className="space-y-2 border-b border-border pb-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex min-w-0 flex-1 items-center gap-2">
-                <CodeChip>{p.code}</CodeChip>
-                <span className="truncate text-[17px] font-semibold text-foreground">{p.title}</span>
-              </div>
-              <StatusBadge label={p.status} />
-            </div>
+            <div className="truncate text-[17px] font-semibold text-foreground">{p.title}</div>
             <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
               <PropRow label="Status">
                 <EditableSelect
@@ -1320,14 +1260,11 @@ export function RecordPreviewDrawer({
       );
       return (
         <div className="space-y-3 border-b border-border pb-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex min-w-0 flex-1 items-center gap-2">
-              <CodeChip>{codeVal}</CodeChip>
-              <span className="truncate text-[17px] font-semibold text-foreground">{titleVal}</span>
-            </div>
-            <StatusBadge label={statusVal} />
-          </div>
+          <div className="truncate text-[17px] font-semibold text-foreground">{titleVal}</div>
           <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
+            <PropRow label="Status">
+              <StatusBadge label={statusVal} />
+            </PropRow>
             {Boolean(rec.owner) && (
               <PropRow label="Owner">
                 <span className="px-1.5 text-[13px] font-medium text-foreground">
@@ -1362,13 +1299,7 @@ export function RecordPreviewDrawer({
     const asset = rec as unknown as InventoryAsset;
     return (
       <div className="space-y-2 border-b border-border pb-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex min-w-0 flex-1 items-center gap-2">
-            <CodeChip>{asset.code}</CodeChip>
-            <span className="truncate text-[17px] font-semibold text-foreground">{asset.name}</span>
-          </div>
-          <StatusBadge label={asset.status} />
-        </div>
+        <div className="truncate text-[17px] font-semibold text-foreground">{asset.name}</div>
         <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
           <PropRow label="Status">
             <EditableSelect
@@ -1443,6 +1374,9 @@ export function RecordPreviewDrawer({
     );
   };
 
+  const previewCode = String(
+    rec.code || rec.vuln_id || rec.rule_id || rec.mitre_id || "",
+  );
   const titleLabel =
     String(
       rec.title || rec.name || rec.code || rec.vuln_id || current.id,
@@ -1468,7 +1402,7 @@ export function RecordPreviewDrawer({
       open={Boolean(target)}
       onClose={onClose}
       title={titleLabel}
-      recordKind={meta.label}
+      recordKind={previewCode ? `${meta.label} · ${previewCode}` : meta.label}
       positionLabel={isNested ? `Nested · ${stack.length}` : positionLabel}
       onBack={isNested ? popPreview : undefined}
       backLabel="Back"

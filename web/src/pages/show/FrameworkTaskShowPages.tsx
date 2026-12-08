@@ -54,11 +54,10 @@ export function FrameworkShowPage({ id }: { id: string }) {
           { label: "Workspace", route: "/home" },
           { label: "Frameworks & overlays", route: "/frameworks" },
         ]}
-        currentTrailLabel={fw.name}
-        controlCode={fw.code}
+        currentTrailLabel={fw.code || fw.name}
         title={fw.name}
-        badges={<StatusBadge label={fw.status} />}
         facts={[
+          { label: "Status", value: <StatusBadge label={fw.status} /> },
           { label: "Kind", value: fw.kind },
           { label: "Controls", value: fw.control_count },
           { label: "Applied", value: `${fw.applied_programs.length} programs` },
@@ -171,12 +170,6 @@ export function TaskShowPage({ id }: { id: string }) {
         ]}
         currentTrailLabel={task.title}
         title={task.title}
-        badges={
-          <>
-            <StatusBadge label={task.priority} />
-            <StatusBadge label={task.status} />
-          </>
-        }
         actions={
           <RowActionsMenu
             triggerVariant="header"
@@ -192,8 +185,9 @@ export function TaskShowPage({ id }: { id: string }) {
           />
         }
         facts={[
+          { label: "Status", value: <StatusBadge label={task.status} /> },
+          { label: "Priority", value: <StatusBadge label={task.priority} /> },
           { label: "Kind", value: task.kind },
-          { label: "Priority", value: task.priority },
           { label: "Owner", value: task.owner || "Unassigned" },
         ]}
       />

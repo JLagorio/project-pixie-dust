@@ -433,10 +433,12 @@ export function ProgramOverviewPage() {
       <RecordPageHeader
         trail={[{ label: "Home", route: "/home" }]}
         currentTrailLabel={program.code}
-        controlCode={program.code}
         title={program.name}
-        badges={<StatusBadge label={program.archived ? "Archived" : program.status} />}
         facts={[
+          {
+            label: "Status",
+            value: <StatusBadge label={program.archived ? "Archived" : program.status} />,
+          },
           { label: "Phase", value: program.acq_phase },
           { label: "RMF step", value: program.rmf_step },
           {

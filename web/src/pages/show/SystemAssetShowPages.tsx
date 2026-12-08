@@ -318,20 +318,7 @@ export function SystemShowPage({ id }: { id: string }) {
             : []),
         ]}
         currentTrailLabel={sys.code}
-        controlCode={sys.code}
         title={sys.name}
-        badges={
-          <>
-            <StatusBadge label={sys.boundary_status || sys.status} />
-            <StatusBadge label={sys.assessment_status || "In Progress"} />
-            <StatusBadge label={sys.kind} />
-            {linkedProduct && (
-              <span className="rounded-md bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
-                Product {linkedProduct.code}
-              </span>
-            )}
-          </>
-        }
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <a
@@ -364,10 +351,18 @@ export function SystemShowPage({ id }: { id: string }) {
           </div>
         }
         facts={[
-          { label: "Baseline", value: sys.baseline_name || "Unassigned" },
-          { label: "Owner", value: sys.owner || "Unassigned" },
+          { label: "Boundary", value: <StatusBadge label={sys.boundary_status || sys.status} /> },
+          {
+            label: "Assessment",
+            value: <StatusBadge label={sys.assessment_status || "In Progress"} />,
+          },
+          { label: "Type", value: sys.kind },
+          ...(linkedProduct
+            ? [{ label: "Product", value: linkedProduct.code }]
+            : [{ label: "Baseline", value: sys.baseline_name || "Unassigned" }]),
           { label: "LRUs / Assets", value: bundle.inventory_assets.length },
           { label: "SW / Firmware", value: sysSoftware.length },
+          { label: "Owner", value: sys.owner || "Unassigned" },
         ]}
         tabs={[
           { key: "overview", label: "Overview" },
@@ -754,15 +749,10 @@ export function AssetShowPage({ id }: { id: string }) {
           { label: "System inventory", route: "/inventory" },
         ]}
         currentTrailLabel={asset.code}
-        controlCode={asset.code}
         title={asset.name}
-        badges={
-          <>
-            <StatusBadge label={asset.status} />
-            <StatusBadge label={asset.sbom_status} />
-          </>
-        }
         facts={[
+          { label: "Status", value: <StatusBadge label={asset.status} /> },
+          { label: "SBOM", value: <StatusBadge label={asset.sbom_status} /> },
           { label: "Type", value: asset.asset_type },
           { label: "Enclave", value: asset.enclave || "—" },
           { label: "Version", value: asset.version || "—" },

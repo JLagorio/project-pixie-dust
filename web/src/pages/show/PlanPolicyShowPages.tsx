@@ -57,9 +57,7 @@ export function PlanShowPage({ id }: { id: string }) {
           { label: "Security plans", route: "/plans" },
         ]}
         currentTrailLabel={plan.code}
-        controlCode={plan.code}
         title={plan.title}
-        badges={<StatusBadge label={plan.status} />}
         actions={
           <RowActionsMenu
             triggerVariant="header"
@@ -75,6 +73,7 @@ export function PlanShowPage({ id }: { id: string }) {
           />
         }
         facts={[
+          { label: "Status", value: <StatusBadge label={plan.status} /> },
           { label: "Type", value: plan.plan_type },
           { label: "Version", value: plan.version },
           { label: "Owner", value: plan.owner || "Unassigned" },
@@ -239,9 +238,7 @@ export function PolicyShowPage({ id }: { id: string }) {
           { label: "Policies", route: "/policies" },
         ]}
         currentTrailLabel={policy.code}
-        controlCode={policy.code}
         title={policy.title}
-        badges={<StatusBadge label={policy.status} />}
         actions={
           <RowActionsMenu
             triggerVariant="header"
@@ -257,6 +254,7 @@ export function PolicyShowPage({ id }: { id: string }) {
           />
         }
         facts={[
+          { label: "Status", value: <StatusBadge label={policy.status} /> },
           { label: "Category", value: policy.category },
           { label: "Next review", value: policy.next_review || "—" },
           { label: "Owner", value: policy.owner || "Unassigned" },
